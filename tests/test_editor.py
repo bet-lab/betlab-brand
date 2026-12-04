@@ -235,3 +235,44 @@ def test_wide_manual_preview_scrolls_inside_the_stage(page_for, engine):
     right = p.evaluate("(() => { const s = document.querySelector('.stage'); return s.scrollLeft + s.clientWidth - s.scrollWidth; })()")
     assert abs(right) <= 1
     assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_overflowing_stage_is_keyboard_reachable_and_both_edges_show(page_for, engine):
+    p = page_for(engine, "?size=240")
+    p.set_viewport_size({"width": 390, "height": 800})
+    stage = "document.getElementById('stage')"
+    p.wait_for_function(f"{stage}.getAttribute('tabindex') === '0'", timeout=3000)
+    assert p.evaluate(f"{stage}.getAttribute('aria-label')") == "워드마크 미리보기"
+    edges = "(() => { const a = document.getElementById('stage').getBoundingClientRect(), b = document.querySelector('.preview').getBoundingClientRect(); return [b.left - a.left, a.right - b.right]; })()"
+    p.evaluate(f"{stage}.scrollLeft = 0")
+    assert p.evaluate(edges)[0] >= -1
+    p.evaluate(f"{stage}.scrollLeft = 1e6")
+    assert p.evaluate(edges)[1] >= -1
+    p.click("#size-fit")
+    assert p.evaluate(f"{stage}.scrollLeft") == 0
+    assert p.evaluate(f"{stage}.hasAttribute('tabindex')") is False
+    left, right = p.evaluate(edges)
+    assert abs(left - right) <= 2
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_editing_height_after_auto_fit_unchecks_and_survives_reload(page_for, engine):
+    p = page_for(engine, "?size=240")
+    p.click("#size-fit")
+    p.fill("#size-num", "64")
+    p.dispatch_event("#size-num", "change")
+    assert p.evaluate("document.getElementById('size-fit').checked") is False
+    p.wait_for_function("new URLSearchParams(location.search).get('size') === '64'", timeout=3000)
+    p.reload()
+    p.wait_for_function("window.betlab && betlab.getState", timeout=10000)
+    assert p.evaluate("betlab.getState().size") == 64
+    assert p.evaluate("document.getElementById('size-fit').checked") is False
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_height_slider_stays_usable_at_320(page_for, engine):
+    p = page_for(engine, "")
+    p.set_viewport_size({"width": 320, "height": 800})
+    assert p.evaluate("document.getElementById('size').getBoundingClientRect().width") >= 120

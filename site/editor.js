@@ -145,10 +145,25 @@ function setWord(node, h) {
   node.style.marginRight = `${-state.ls / 1000}em`;
 }
 
+// A stage that scrolls sideways must be reachable from the keyboard; one that fits is not a tab stop.
+function syncStageFocus() {
+  const scrolls = el.stage.scrollWidth > el.stage.clientWidth;
+  el.stage.toggleAttribute("tabindex", scrolls);
+  if (scrolls) {
+    el.stage.tabIndex = 0;
+    el.stage.setAttribute("role", "region");
+    el.stage.setAttribute("aria-label", "워드마크 미리보기");
+  } else {
+    el.stage.removeAttribute("role");
+    el.stage.removeAttribute("aria-label");
+  }
+}
+
 function render() {
   const h = currentHeight();
   setWord(el.preview, h);
   paintGround(el.stage);
+  syncStageFocus();
   el.meta.textContent = `S ${state.S} · 모서리 ${state.cr} · 높이 ${h} px · opsz ${fmt(opszFor(h))}`;
   el.samples.forEach((sample, i) => {
     const sh = SAMPLE_HEIGHTS[i];
@@ -244,7 +259,7 @@ function bind() {
     const s = { ...state };
     download(await exportPNG(PNG_HEIGHT, s), `${fileStem(s)}.png`);
   });
-  window.addEventListener("resize", () => { if (state.size === null) render(); });
+  window.addEventListener("resize", () => { if (state.size === null) render(); else syncStageFocus(); });
 }
 
 async function start() {
