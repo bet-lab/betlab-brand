@@ -8,7 +8,8 @@ from helpers import area_iou, e_slot, ink_gaps, instance, outline_of, reference_
 
 def test_axes_and_glyphs(built):
     f = TTFont(built.with_suffix(".ttf"))
-    assert {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in f["fvar"].axes} == {"wght": (320, 640, 800), "opsz": (16, 33, 33), "CRNR": (0, 100, 100)}
+    assert {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in f["fvar"].axes} == {"wght": (320, 640, 800), "opsz": (16, 33, 33), "CRNR": (0, 100, 100),
+                                                                                       "CNTR": (60, 100, 100), "EBAR": (0, 0, 6)}
     assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", "b", "e", "t", "l", "a"]
 
 
@@ -114,3 +115,47 @@ def test_corner_instances_follow_reference_outline(built, S, fs, crnr):
         ref = reference.glyph(ch, S, op, crnr / 100)
         d = outline_of(inst, ch, unscale=2.0).boundary.hausdorff_distance(ref.boundary)
         assert d <= 1.0, (ch, d)
+
+
+# (S, font-size, CNTR, EBAR, CRNR): between the CNTR and EBAR sources and at their ends, at weights and sizes
+# where the default-contrast font itself is within 1 drawing unit of the oracle (between weight masters at
+# small sizes it is not: 2.46 at S 72, font-size 16, before these axes).
+CE_POINTS = [(48, 33, 70, 1.5, 100), (64, 33, 85, 4.5, 100), (80, 33, 60, 6, 100), (56, 33, 65, 4, 100),
+             (32, 33, 100, 6, 100), (40, 16, 75, 3, 100), (64, 16, 90, 6, 100), (80, 16, 70, 2, 100),
+             (48, 16, 60, 0, 100), (64, 33, 80, 3, 50), (80, 16, 85, 4.5, 0)]
+
+
+@pytest.mark.parametrize("S,fs,cntr,ebar,crnr", CE_POINTS)
+def test_contrast_and_ebar_instances_match_reference(built, S, fs, cntr, ebar, crnr):
+    """CNTR c, EBAR e is the oracle at contrast c / 100 and the bar e drawing units up: IoU >= 0.99 (raster and
+    area) and the outline within 1 drawing unit (Hausdorff) for every glyph."""
+    inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr, cntr, ebar)
+    h = 0.73 * fs; op = h if h <= 24 else None
+    for ch in "betla":
+        ref = reference.glyph(ch, S, op, crnr / 100, cntr / 100, ebar)
+        ours = outline_of(inst, ch, unscale=2.0)
+        assert raster.iou(ours, ref) >= 0.99, ch
+        assert area_iou(ours, ref) >= 0.99, ch
+        d = ours.boundary.hausdorff_distance(ref.boundary)
+        assert d <= 1.0, (ch, d)
+
+
+def test_contrast_and_ebar_change_only_e_and_t(built):
+    """CNTR moves e and t, EBAR only e; b, l, a and the spacing stay as at the default."""
+    ttf = built.with_suffix(".ttf")
+    base, light = instance(ttf, 640, 33), instance(ttf, 640, 33, 100, 60, 6)
+    for ch in "bla":
+        assert area_iou(outline_of(light, ch), outline_of(base, ch)) >= 0.9999, ch
+    assert area_iou(outline_of(instance(ttf, 640, 33, 100, 100, 6), "t"), outline_of(base, "t")) >= 0.9999
+    for ch in "et":
+        assert area_iou(outline_of(light, ch), outline_of(base, ch)) < 0.99, ch
+    assert ink_gaps(ttf, "betlab", 640, 33, 100, 60, 6) == pytest.approx(ink_gaps(ttf, "betlab", 640, 33), abs=1)
+
+
+@pytest.mark.parametrize("cntr,ebar", [(60, 0), (60, 6), (100, 6)])
+@pytest.mark.parametrize("h", [12, 16, 24])
+@pytest.mark.parametrize("S", GRID_S)
+def test_small_sizes_keep_white_open_at_contrast_and_ebar_ends(built, S, h, cntr, ebar):
+    """The e slot stays open (>= 1 px) at the CNTR and EBAR ends: the bar moves up and the slot with it."""
+    inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h), 100, cntr, ebar)
+    assert e_slot(inst) * h / 730 >= 1.0

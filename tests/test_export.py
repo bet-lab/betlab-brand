@@ -100,10 +100,41 @@ def test_two_axis_font_still_exports(built, tmp_path):
     from fontTools.ttLib import TTFont
     from fontTools.varLib import instancer
 
-    two = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CRNR": 100})
+    two = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CRNR": 100, "CNTR": 100, "EBAR": 0})
     assert {a.axisTag for a in two["fvar"].axes} == {"wght", "opsz"}
     path = tmp_path / "two-axis.ttf"
     two.save(path)
     assert export.wordmark_svg(56, 33, font=path) == _svg(built, 56, 33)
     with pytest.raises(ValueError, match="no corner axis"):
         export.wordmark_svg(56, 33, font=path, corner=0)
+    with pytest.raises(ValueError, match="no contrast axis"):
+        export.wordmark_svg(56, 33, font=path, contrast=60)
+    with pytest.raises(ValueError, match="no e bar axis"):
+        export.wordmark_svg(56, 33, font=path, ebar=6)
+
+
+def test_three_axis_font_still_exports(built, tmp_path):
+    """A font with CRNR but without CNTR and EBAR (the build before them) draws at their defaults and refuses others."""
+    import pytest
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib import instancer
+
+    three = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CNTR": 100, "EBAR": 0})
+    path = tmp_path / "three-axis.ttf"
+    three.save(path)
+    assert export.wordmark_svg(56, 33, font=path, corner=0) == _svg(built, 56, 33, corner=0)
+    with pytest.raises(ValueError, match=r"no contrast axis \(CNTR\), so contrast=70"):
+        export.wordmark_svg(56, 33, font=path, contrast=70)
+    with pytest.raises(ValueError, match="no e bar axis"):
+        export.wordmark_svg(56, 33, font=path, ebar=3)
+
+
+def test_contrast_and_ebar_change_the_wordmark(built):
+    """The defaults are the logo; CNTR 60 thins the e and t, EBAR moves the e bar; the spacing stays."""
+    base = _svg(built, 56, 33)
+    assert base == _svg(built, 56, 33, contrast=100, ebar=0)
+    light, raised = _svg(built, 56, 33, contrast=60), _svg(built, 56, 33, ebar=6)
+    assert light != base and raised != base and light != raised
+    assert _view_box(light) == _view_box(raised) == _view_box(base)
+    ink = [int((np.asarray(_alpha(export.png(svg, 365))) > 127).sum()) for svg in (base, light)]
+    assert ink[1] < ink[0]  # thinner horizontals, less ink
