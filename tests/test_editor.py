@@ -66,6 +66,8 @@ def test_export_svg_background(page_for):  # Review Focus 4
 def test_state_from_query_and_fallbacks(page_for):
     p = page_for("chromium", "?w=48&fg=ffffff&bg=101114&size=40")
     assert p.evaluate("betlab.getState()") == {"S": 48, "ls": 0, "cr": 100, "fg": "ffffff", "bg": "101114", "size": 40}
+    assert page_for("chromium", "?ls=12px").evaluate("betlab.getState().ls") == 0
+    assert page_for("chromium", "?w=60abc").evaluate("betlab.getState().S") == 54
     p = page_for("chromium", "?w=abc&fg=red&bg=xyz")
     state = p.evaluate("betlab.getState()")
     assert (state["S"], state["fg"], state["bg"]) == (54, "17181b", "none")  # S_DEFAULT
@@ -158,3 +160,23 @@ def test_rapid_weight_changes_keep_the_url(page_for):  # WebKit rate-limits hist
     assert p.evaluate("betlab.getState().S") == 68
     p.wait_for_function("new URLSearchParams(location.search).get('w') === '68'", timeout=3000)
     assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("ls", [4, -5])
+def test_preview_letter_spacing_is_exact(page_for, engine, ls):
+    measure = """() => {
+        const e = document.querySelector('.preview'), cs = getComputedStyle(e);
+        return [parseFloat(cs.fontSize), parseFloat(cs.letterSpacing), e.getBoundingClientRect().width];
+    }"""
+    p = page_for(engine, f"?w=56&size=240&ls={ls}")
+    fs, spacing, width = p.evaluate(measure)
+    assert spacing == pytest.approx(ls / 1000 * fs, abs=0.01)
+    vb = float(ET.fromstring(p.evaluate("betlab.exportSVG()")).get("viewBox").split()[2])
+    width0 = page_for(engine, "?w=56&size=240&ls=0").evaluate(measure)[2]
+    # The tracking itself: the box grows by one gap per letter (the trailing one is the box's, cancelled by the
+    # negative margin), so preview and export differ by exactly the tracking — independent of how the engine
+    # rounds glyph advances (Linux Chromium snaps them to pixels, ~0.1 % narrower than the font's advances).
+    assert width - width0 == pytest.approx(6 * spacing, abs=0.5)
+    # the box includes the trailing gap, which the negative margin cancels
+    assert width - spacing == pytest.approx(vb * 240 / 730, rel=0.003)

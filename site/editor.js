@@ -29,7 +29,8 @@ const opszFor = (h) => clamp(fontSize(h), ...OPSZ_RANGE);
 const variations = (S, h, cr) => `"wght" ${10 * S}, "opsz" ${fmt(opszFor(h))}, "CRNR" ${cr}`;
 
 function parseNumber(raw, [lo, hi], fallback) {
-  const n = Number.parseFloat(raw);
+  const str = String(raw ?? "").trim();
+  const n = /^-?\d+(\.\d+)?$/.test(str) ? Number.parseFloat(str) : NaN;
   return Number.isFinite(n) ? clamp(Math.round(n), lo, hi) : fallback;
 }
 
@@ -113,8 +114,15 @@ async function exportPNG(height = PNG_HEIGHT, s = { ...state }) {
 function fitHeight() {
   const cs = getComputedStyle(el.stage);
   const avail = el.stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const { advance } = layout(state.S, LOGO_OPSZ, state.ls, state.cr);
-  return clamp(Math.floor((avail * BOX) / advance), SIZE_RANGE[0], FIT_MAX);
+  const fit = (opsz) =>
+    clamp(Math.floor((avail * BOX) / layout(state.S, opsz, state.ls, state.cr).advance), SIZE_RANGE[0], FIT_MAX);
+  let h = fit(LOGO_OPSZ);
+  for (let i = 0; i < 3; i++) { // the preview uses opsz for h, so measure with that
+    const next = fit(opszFor(h));
+    if (next === h) break;
+    h = next;
+  }
+  return h;
 }
 
 const currentHeight = () => state.size ?? fitHeight();
@@ -133,8 +141,8 @@ function setWord(node, h) {
   node.style.fontVariationSettings = variations(state.S, h, state.cr);
   node.style.color = `#${state.fg}`;
   // Same gap as the export: ls/1000 em after each letter, the one after the last cancelled.
-  node.style.letterSpacing = `${fmt(state.ls / 1000)}em`;
-  node.style.marginRight = `${fmt(-state.ls / 1000)}em`;
+  node.style.letterSpacing = `${state.ls / 1000}em`;
+  node.style.marginRight = `${-state.ls / 1000}em`;
 }
 
 function render() {
