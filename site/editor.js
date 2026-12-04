@@ -77,7 +77,8 @@ const previewOpsz = (h, s = state) => CUT_OPSZ[s.cut] ?? opszFor(h);
 /** opsz of the exported wordmark: the forced cut, or the normal cut in "auto" (exports are large). */
 const exportOpsz = (s) => CUT_OPSZ[s.cut] ?? LOGO_OPSZ;
 const variations = (h) => `"wght" ${10 * state.S}, "opsz" ${fmt(previewOpsz(h))}, "CRNR" ${state.cr}`;
-const cutName = (opsz) => (opsz <= OPSZ_RANGE[0] ? "작은 판" : opsz >= OPSZ_RANGE[1] ? "보통 판" : "사이 판");
+// Wordmark height ≤ 24 px (opsz < 33) uses the small cut — the smaller, the wider the e slot and letter gaps.
+const cutName = (opsz) => (opsz < OPSZ_RANGE[1] ? "작은 판" : "보통 판");
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -367,8 +368,8 @@ function render() {
   el.weightPreset.value = [44, 54, 64].includes(state.S) ? String(state.S) : "";
   el.cut.value = state.cut;
   el.cutNote.textContent = {
-    auto: "미리보기 높이에 따라 약 12 px 이하는 작은 판, 약 24 px 이상은 보통 판으로 그리고 그 사이는 섞습니다. 내려받는 파일은 보통 판입니다.",
-    small: "작은 판은 획 사이와 글자 사이가 넓어 작게 쓸 때 잘 읽힙니다. 미리보기와 내려받기 모두 작은 판입니다.",
+    auto: "미리보기 높이가 24 px 이하이면 작은 판(작을수록 e 틈과 글자 사이를 넓힘), 그보다 크면 보통 판으로 그립니다. 내려받는 파일은 보통 판입니다.",
+    small: "작은 판은 e 틈과 글자 사이가 넓어 작게 쓸 때 잘 읽힙니다. 미리보기와 내려받기 모두 작은 판입니다.",
     normal: "보통 판은 로고 파일의 기준 판입니다. 미리보기와 내려받기 모두 보통 판입니다.",
   }[state.cut];
   el.pngPreset.value = ["256", "512", "1024", "2048"].includes(String(state.png)) ? String(state.png) : "";
