@@ -249,9 +249,15 @@ def _e(p: dict) -> list[Contour]:
     _check_fits(0.0, bar_end[0] - start[0], "e bar underside")
     _check_fits(0.0, slot_end[0] - a[0], "e slot bottom")
     _check_fits(0.0, t3 - t_end, "e lower counter arc")
+    _check_fits(0.0, -a1, "e outer circle: right extreme")
+    _check_fits(0.0, a2 - 270, "e outer circle: bottom extreme")
+    # The circle's inner on-curve points sit at its four extremes in every master. Points that slide along
+    # the circle between masters would interpolate along a chord and cut into the ring (IoU 0.983 at S 48
+    # between the S 32 and S 64 masters), and on-curve extremes keep the control box equal to the ink box.
     outer = (Pen(start).line_to(bar_end)
              .arc_to(on_circle1, o1, pieces=1)
-             .arc(C, R, a1, a2, end=on_circle2, pieces=4)
+             .arc(C, R, a1, 0, pieces=1).arc(C, R, 0, 90).arc(C, R, 90, 180).arc(C, R, 180, 270)
+             .arc(C, R, 270, a2, end=on_circle2, pieces=1)
              .arc_to(slot_end, o2, pieces=2)
              .line_to(a)
              .arc_to(_ellipse_point(C, rx, ry, t3), o3, pieces=1)

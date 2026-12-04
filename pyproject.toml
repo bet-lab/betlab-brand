@@ -7,7 +7,7 @@ dependencies = [
     "shapely",
     "numpy",
     "pillow",
-    "fonttools",
+    "fonttools[woff]",
     "ufoLib2",
     "fontmake",
 ]

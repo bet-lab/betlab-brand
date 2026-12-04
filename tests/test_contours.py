@@ -3,11 +3,11 @@ import math
 import pytest
 from shapely.geometry import Point, Polygon
 
-from betlab_font import contours, raster, reference
+from betlab_font import build, contours, raster, reference
 
-# The font masters: weights S x optical sizes (None = large, 24 px, 0.73 * 16 px).
-LOC = [(S, op) for S in (32, 64, 80) for op in (None, 24, 0.73 * 16)]
-IOU_LOC = LOC + [(48, None), (56, None), (32, 16), (64, 16), (80, 16)]
+# The font masters: weights S x optical sizes (opsz_h None = large, 24, 16 and 0.73 * 16 px).
+LOC = [(S, op) for S in build.WEIGHTS for _, op in build.OPSZ_MASTERS]
+IOU_LOC = LOC + [(56, None), (40, 16), (72, 16)]
 GLYPHS = ["b", "e", "t", "l", "a"]
 
 
