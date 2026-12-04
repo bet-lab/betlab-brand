@@ -6,8 +6,8 @@
 ## 현재 상태
 
 - 디자인을 정하는 단계다. 정한 것과 남은 것은 [설계 문서](docs/superpowers/specs/2026-12-04-betlab-brand-design.md)에 있다.
-- 워드마크는 소문자 `betlab`을 Comfortaa 바탕으로 다듬는 중이다. 고친 글자와 간격을 담은 전용 가변 서체로 만들 계획이다.
-- 정사각형 틀에서 그린 연구실 로고(파비콘 겸용)는 방향을 고르는 중이다.
+- 워드마크는 옛 로고의 글자를 규칙으로 다시 지은 시스템 서체로 만든다(굵기 축 S 32~80, 작은 크기 판).
+- 정사각형 틀에서 그린 연구실 심볼은 보류했다.
 
 ## 폴더
 
@@ -31,6 +31,5 @@ uv run --with fonttools --with skia-pathops python poc/tools/poc_compare.py
 
 ## 라이선스
 
-- 워드마크 서체는 Comfortaa(SIL Open Font License 1.1, 예약 이름 "Comfortaa")를 고쳐 만든다.
-  고친 서체는 OFL 1.1로 내고, 예약 이름을 쓰지 않는 새 이름을 붙인다.
-- 로고 파일의 사용 조건은 아직 정하지 않았다.
+- 워드마크 서체는 다른 서체의 윤곽 데이터를 쓰지 않고 잰 치수와 규칙으로 새로 그린다. 서체와 로고 파일의 라이선스는 아직 정하지 않았다.
+- PoC 비교에 쓰는 Comfortaa·Poiret One·Limn Sans는 각자의 OFL 1.1을 따르며, `poc/fetch-fonts.sh`로 받아 쓰고 리포에 넣지 않는다.
