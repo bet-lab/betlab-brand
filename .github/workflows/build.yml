@@ -39,15 +39,38 @@ jobs:
         with:
           path: site
 
-  deploy:
+  # 오래된 실행은 Pages 대기열에 들어가기 전에 여기서 걸러, 최신 배포를 밀어내지 못하게 한다.
+  head:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$head" = "${{ github.sha }}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main 의 머리($head)가 이 실행(${{ github.sha }})보다 새로워 게시를 건너뛴다."
+          fi
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.head.outputs.current == 'true'
+    needs: [build, head]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    # 게시는 한 번에 하나씩, 취소 없이 차례로 돈다.
+    # 오래된 실행은 이 그룹에 들어오지 못하므로, 가장 늦게 온 것이 최신 커밋이라 앞선 게시를 취소해도 된다.
     concurrency:
       group: pages
-      cancel-in-progress: false
+      cancel-in-progress: true
     permissions:
       contents: read
       pages: write
@@ -56,8 +79,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # 늦게 끝난 옛 실행이 새 빌드를 덮지 않게, 이 실행의 커밋이 아직 main 의 머리일 때만 게시한다.
-      - id: head
+      # 기다리는 사이 더 새 커밋이 main 에 올라왔으면 게시하지 않는다.
+      - id: recheck
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,5 +92,5 @@ jobs:
             echo "::notice::main 의 머리($head)가 이 실행(${{ github.sha }})보다 새로워 게시를 건너뛴다."
           fi
       - id: deployment
-        if: steps.head.outputs.current == 'true'
+        if: steps.recheck.outputs.current == 'true'
         uses: actions/deploy-pages@v5
