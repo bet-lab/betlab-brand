@@ -39,10 +39,37 @@ jobs:
         with:
           path: site
 
-  # 실행마다 자기가 빌드·시험한 산출물만 게시한다. 차례가 왔을 때 더 새 커밋이 있으면 게시하지 않고 main 최신으로 워크플로를 다시 돌려, 순서와 상관없이 결국 시험을 통과한 최신이 게시된다. 최신 커밋의 실행이 이미 성공했거나 진행 중이면 다시 돌리지 않는다.
-  deploy:
+  # 오래된 실행은 배포 잡에 들어가기 전에 걸러, 게시하지 않은 실행이 배포 성공으로 남지 않게 한다.
+  gate:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          scripts/pages_gate.sh
+          rc=$?
+          set -e
+          case "$rc" in
+            0) echo current=true >> "$GITHUB_OUTPUT";;
+            10) echo current=false >> "$GITHUB_OUTPUT";;
+            *) exit "$rc";;
+          esac
+
+  # 기다리는 사이 더 새 커밋이 오면 게시하지 않고 실패로 남긴다(최신은 다시 돌린 실행이 게시한다).
+  deploy:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.gate.outputs.current == 'true'
+    needs: [build, gate]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -57,25 +84,22 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: recheck
+      - uses: actions/checkout@v7
+      - name: recheck
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
-          if [ "$head" = "${{ github.sha }}" ]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::더 새 커밋($head)이 main 에 있어 이 실행은 게시하지 않고, main 최신으로 워크플로를 다시 돌린다."
-            active=$(gh api "repos/${{ github.repository }}/actions/workflows/build.yml/runs?head_sha=$head&branch=main&per_page=20" \
-              --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | select(.status != "completed" or .conclusion == "success")] | length')
-            if [ "$active" = "0" ]; then
-              echo "::notice::최신 커밋을 게시한 실행이 없어 main 최신으로 다시 돌린다."
-              gh workflow run build.yml --repo "${{ github.repository }}" --ref main
-            else
-              echo "::notice::최신 커밋의 실행이 이미 성공했거나 진행 중이라 다시 돌리지 않는다."
-            fi
-          fi
+          set +e
+          scripts/pages_gate.sh
+          rc=$?
+          set -e
+          case "$rc" in
+            0) ;;
+            10)
+              echo "::error::기다리는 사이 더 새 커밋이 main 에 들어와 이 실행은 게시하지 않았다. 최신은 다시 돌린 실행이 게시한다."
+              exit 1
+              ;;
+            *) exit "$rc";;
+          esac
       - id: deployment
-        if: steps.recheck.outputs.current == 'true'
         uses: actions/deploy-pages@v5
