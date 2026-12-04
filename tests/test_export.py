@@ -92,3 +92,18 @@ def test_corner_cuts_the_wordmark_sharp(built):
     ink = [_alpha(export.png(svg, 365)) for svg in (sharp, round_)]
     assert _ink(ink[0], (0, 0, ink[0].width, 2)) > _ink(ink[1], (0, 0, ink[1].width, 2))
 
+
+
+def test_two_axis_font_still_exports(built, tmp_path):
+    """A font without the CRNR axis (the older wght/opsz build) draws at the default corner; other corners fail clearly."""
+    import pytest
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib import instancer
+
+    two = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CRNR": 100})
+    assert {a.axisTag for a in two["fvar"].axes} == {"wght", "opsz"}
+    path = tmp_path / "two-axis.ttf"
+    two.save(path)
+    assert export.wordmark_svg(56, 33, font=path) == _svg(built, 56, 33)
+    with pytest.raises(ValueError, match="no corner axis"):
+        export.wordmark_svg(56, 33, font=path, corner=0)

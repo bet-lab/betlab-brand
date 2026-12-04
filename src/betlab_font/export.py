@@ -43,7 +43,13 @@ CORNER_DEFAULT = 100  # CRNR of the logo files and the default everywhere: the f
 
 @lru_cache(maxsize=None)
 def _instance(font: Path, wght: float, opsz: float, corner: float = CORNER_DEFAULT) -> TTFont:
-    return instancer.instantiateVariableFont(TTFont(font), {"wght": wght, "opsz": opsz, "CRNR": corner})
+    ttf = TTFont(font)
+    location = {"wght": wght, "opsz": opsz}
+    if "CRNR" in {a.axisTag for a in ttf["fvar"].axes}:
+        location["CRNR"] = corner
+    elif corner != CORNER_DEFAULT:
+        raise ValueError(f"{Path(font).name} has no corner axis (CRNR), so corner={corner:g} cannot be drawn")
+    return instancer.instantiateVariableFont(ttf, location)
 
 
 def _opsz(font_size: float) -> float:
