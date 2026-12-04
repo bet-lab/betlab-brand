@@ -18,7 +18,7 @@
 | `src/` | 서체 소스(윤곽·굵기 축 정의)와 빌드 코드 |
 | `tests/` | 서체·내보내기·편집 페이지 시험(pytest, Playwright chromium·webkit) |
 | `scripts/` | `build_font.sh`, `export_logos.sh`, `build_site.sh` |
-| `site/` | 워드마크 편집 페이지(굵기 S 32~70·자간·색·크기 미리보기, SVG·PNG 내려받기). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
+| `site/` | 워드마크 편집 페이지(굵기 S 32~70·자간·모서리 0~100·색·크기 미리보기, SVG·PNG 내려받기). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
 | `poc/tools/` | 디자인 결정을 위해 만든 PoC 스크립트(Python, fontTools·skia-pathops) |
 | `poc/sheets/` | 초기 견본 페이지(대소문자 구성, 서체, 굵기, 쓰임) |
 
@@ -46,7 +46,7 @@ GitHub Pages 뿌리 기준 경로다.
 | 경로 | 내용 |
 | --- | --- |
 | `index.html` | 워드마크 편집 페이지 |
-| `font/betlabWordmarkDraft-VF.woff2`, `font/betlabWordmarkDraft-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~33) |
+| `font/betlabWordmarkDraft-VF.woff2`, `font/betlabWordmarkDraft-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~33, 모서리 `CRNR` 0~100 — 100은 지금의 둥근 모서리, 0은 날카롭게 자른 모서리) |
 | `font/betlabWordmarkDraft-S54.woff2`, `font/betlabWordmarkDraft-S54.ttf` | 기본 굵기(S 54, 보통 판) 정적 서체 |
 | `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 밝은 바탕용 워드마크 |
 | `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 어두운 바탕용 워드마크 |

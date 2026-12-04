@@ -38,9 +38,12 @@ FAVICON_PAD = 0.08  # share of the canvas left empty on each side
 FAVICON_GAP = 0.5  # b-to-dot gap, in dot diameters
 
 
+CORNER_DEFAULT = 100  # CRNR of the logo files and the default everywhere: the full rounded corners
+
+
 @lru_cache(maxsize=None)
-def _instance(font: Path, wght: float, opsz: float) -> TTFont:
-    return instancer.instantiateVariableFont(TTFont(font), {"wght": wght, "opsz": opsz})
+def _instance(font: Path, wght: float, opsz: float, corner: float = CORNER_DEFAULT) -> TTFont:
+    return instancer.instantiateVariableFont(TTFont(font), {"wght": wght, "opsz": opsz, "CRNR": corner})
 
 
 def _opsz(font_size: float) -> float:
@@ -63,10 +66,11 @@ def _svg(width: float, height: float, body: str, bg: str | None) -> str:
 
 
 def wordmark_svg(S: float, fs: float, fg: str = FG_LIGHT_BG, bg: str | None = None,
-                 font: Path | None = None, tracking: float = 0) -> str:
+                 font: Path | None = None, tracking: float = 0, corner: float = CORNER_DEFAULT) -> str:
     """The word "betlab" at stroke thickness S and CSS font-size fs (px); transparent unless bg is given.
-    `tracking` (font units) is added to every gap between letters, not after the last one."""
-    ttf = _instance(Path(font or DEFAULT_FONT), 10 * S, _opsz(fs))
+    `tracking` (font units) is added to every gap between letters, not after the last one. `corner` is the
+    CRNR axis value: 100 = rounded corners (the logo files), 0 = sharp."""
+    ttf = _instance(Path(font or DEFAULT_FONT), 10 * S, _opsz(fs), corner)
     cmap, hmtx = ttf.getBestCmap(), ttf["hmtx"]
     x, paths = 0, []
     for ch in "betlab":
@@ -141,6 +145,8 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 
 
 # Path data for morphing: per-glyph outlines whose command structure is identical in every state.
+# The states all have the default rounded corners (round 1, CRNR 100); glyph_contours(..., round) gives
+# the same command structure at any corner rounding if sharp states are ever wanted.
 PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
 PATH_STATES = tuple((S, 33, None) for S in (32, 48, 56, 64, 72, 80)) + \
     tuple((S, 16, 0.73 * 16) for S in (32, 64, 80))  # (S, opsz, opsz_h)
