@@ -34,13 +34,17 @@ jobs:
           path: |
             dist/font/
             dist/logo/
+      - uses: actions/upload-pages-artifact@v5
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        with:
+          path: site
 
-  # 게시는 언제나 그 시점 main 의 최신 커밋을 빌드해 올리므로, 대기열 순서와 상관없이 마지막 게시가 최신이다.
+  # 실행마다 자기가 빌드·시험한 산출물만 게시한다. 차례가 왔을 때 더 새 커밋이 있으면 게시하지 않고 main 최신으로 워크플로를 다시 돌려, 순서와 상관없이 결국 시험을 통과한 최신이 게시된다.
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -48,21 +52,23 @@ jobs:
       contents: read
       pages: write
       id-token: write
+      actions: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          enable-cache: true
-      - run: uv sync --locked
-      - run: uv run playwright install --with-deps chromium
-      - run: scripts/build_site.sh
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
+      - id: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$head" = "${{ github.sha }}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::더 새 커밋($head)이 main 에 있어 이 실행은 게시하지 않고, main 최신으로 워크플로를 다시 돌린다."
+            gh workflow run build.yml --repo "${{ github.repository }}" --ref main
+          fi
       - id: deployment
+        if: steps.recheck.outputs.current == 'true'
         uses: actions/deploy-pages@v5
