@@ -105,29 +105,29 @@
         <label class="check"><input type="checkbox" id="size-fit"> 자동 맞춤</label>
       </div>
     </section>
-
-    <section class="group" aria-labelledby="g-export">
-      <h2 id="g-export">내려받기</h2>
-      <div class="png-row">
-        <sl-radio-group id="png-preset" label="PNG 높이" size="small" class="seg">
-          <sl-radio-button value="256">256</sl-radio-button>
-          <sl-radio-button value="512">512</sl-radio-button>
-          <sl-radio-button value="1024">1024</sl-radio-button>
-          <sl-radio-button value="2048">2048</sl-radio-button>
-        </sl-radio-group>
-        <span class="num-unit"><input type="number" id="png-num" min="16" max="4096" step="1" class="num" aria-label="PNG 높이 직접 입력"> px</span>
-      </div>
-      <div class="actions">
-        <sl-button variant="primary" id="dl-svg">SVG 내려받기</sl-button>
-        <sl-button id="dl-png">PNG 내려받기</sl-button>
-        <sl-button id="copy-svg">SVG 코드 복사</sl-button>
-        <sl-button id="copy-png">PNG 복사</sl-button>
-        <sl-button id="dl-icons" class="wide">아이콘 묶음 내려받기 (ZIP)</sl-button>
-      </div>
-      <p class="note">모든 파일은 바탕 없이 투명하게 저장됩니다. 아이콘 묶음에는 b와 점으로 된 정사각형 표시가 16 · 32 · 180 · 512 px PNG와 SVG로 들어 있습니다.</p>
-      <p class="note file" id="file-name"></p>
-    </section>
   </div>
+
+  <section class="export" aria-labelledby="g-export">
+    <h2 id="g-export">내려받기</h2>
+    <div class="png-row">
+      <sl-radio-group id="png-preset" label="PNG 높이" size="small" class="seg">
+        <sl-radio-button value="256">256</sl-radio-button>
+        <sl-radio-button value="512">512</sl-radio-button>
+        <sl-radio-button value="1024">1024</sl-radio-button>
+        <sl-radio-button value="2048">2048</sl-radio-button>
+      </sl-radio-group>
+      <span class="num-unit"><input type="number" id="png-num" min="16" max="4096" step="1" class="num" aria-label="PNG 높이 직접 입력"> px</span>
+    </div>
+    <div class="actions">
+      <sl-button variant="primary" id="dl-svg">SVG 내려받기</sl-button>
+      <sl-button id="dl-png">PNG 내려받기</sl-button>
+      <sl-button id="copy-svg">SVG 코드 복사</sl-button>
+      <sl-button id="copy-png">PNG 복사</sl-button>
+      <sl-button id="dl-icons" class="wide">아이콘 묶음 내려받기 (ZIP)</sl-button>
+    </div>
+    <p class="note">모든 파일은 바탕 없이 투명하게 저장됩니다. 아이콘 묶음에는 b와 점으로 된 정사각형 표시가 16 · 32 · 180 · 512 px PNG와 SVG로 들어 있습니다.</p>
+    <p class="note file" id="file-name"></p>
+  </section>
 </main>
 </body>
 </html>

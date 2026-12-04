@@ -18,7 +18,7 @@
 | `src/` | 서체 소스(윤곽·굵기 축 정의)와 빌드 코드 |
 | `tests/` | 서체·내보내기·편집 페이지 시험(pytest, Playwright chromium·webkit) |
 | `scripts/` | `build_font.sh`, `export_logos.sh`, `build_site.sh` |
-| `site/` | 워드마크 편집 페이지(굵기 S 32~70·자간·모서리 0~100·색·크기 미리보기, SVG·PNG 내려받기). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
+| `site/` | 워드마크 편집 페이지(아래 「편집 페이지」). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
 | `poc/tools/` | 디자인 결정을 위해 만든 PoC 스크립트(Python, fontTools·skia-pathops) |
 | `poc/sheets/` | 초기 견본 페이지(대소문자 구성, 서체, 굵기, 쓰임) |
 
@@ -36,6 +36,18 @@ scripts/build_site.sh                       # dist/ 와 site/font·site/logo 를
 ```sh
 scripts/build_site.sh && uv run python -m http.server -d site -b 127.0.0.1 8000
 ```
+
+## 편집 페이지
+
+워드마크를 고쳐 보고 파일로 받는 페이지다. 설정은 모두 주소(URL)에 남아 링크로 그대로 나눌 수 있다.
+
+- **글자**: 굵기 S 32~70(바로 고르기: 가볍게 S 44, 기본 S 54, 옛 로고 S 64), 자간(−40~120, 글자 사이마다 더하는 폰트 단위), 모서리 0~100(0 각지게, 100 둥글게).
+- **색**: 글자색 프리셋(먹색 `#17181b`, 검정, 회색, 흰색, 남색, 청록)과 미리보기 바탕색 프리셋(흰색, 연회색, 짙은 남색, 검정), 색 고르개와 16진수 입력. 미리보기 바탕은 흰색이 기본이다. 글자색과 바탕색이 거의 같으면 미리보기의 글자에 가는 윤곽을 두르고 알림과 「글자색 바꾸기」를 보인다.
+- **크기**: 크기 판(자동·작은 판·보통 판)과 미리보기 높이·자동 맞춤. 자동은 미리보기 높이로 판을 고르고(워드마크 높이 약 12 px 이하 작은 판, 약 24 px 이상 보통 판), 작은 판·보통 판을 고르면 미리보기·24·14 px 견본·내려받기 모두 그 판으로 그린다. 자동일 때 내려받는 파일은 보통 판이다.
+- **내려받기**: SVG, PNG(높이 256·512·1024·2048 px 또는 16~4096 px 직접 입력), SVG 코드 복사, PNG 복사, 아이콘 묶음 ZIP(b와 점으로 된 정사각형 표시 — `logo/favicon-*.png`와 같은 그림을 지금 굵기·모서리·글자색으로 — 16·32·512 px PNG, 180 px `apple-touch-icon.png`, SVG). **내려받거나 복사하는 파일은 모두 바탕 없이 투명하다.** 바탕색은 미리보기에만 쓰인다.
+- **그 밖**: 링크 복사, 처음 값으로.
+
+주소의 값: `w`(굵기 S), `ls`(자간), `cr`(모서리), `fg`·`bg`(16진수 색, `bg` 기본 `ffffff`), `cut`(`small`·`normal`, 없으면 자동), `png`(PNG 높이, 기본 512), `size`(미리보기 높이, 없으면 자동 맞춤). 범위를 벗어난 값은 가장 가까운 끝값으로, 읽을 수 없는 값은 기본값으로 바뀐다.
 
 GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`, 모핑용 글자별 경로 데이터 `dist/paths/betlab-paths.json`, 무게·모서리 상태별 경로)로 받을 수 있다. `main`에서 도는 실행은 자기가 빌드·시험한 `site/`만 GitHub Pages로 게시하고, 차례가 왔을 때 `main`에 더 새 커밋이 있으면 배포 잡에 들어가기 전에(기다리다 새 커밋이 오면 그 배포를 실패로 남기고) `main` 최신으로 워크플로를 다시 돌려 결국 시험을 통과한 최신이 게시되는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
 
@@ -71,5 +83,5 @@ uv run --with fonttools --with skia-pathops python poc/tools/poc_compare.py
 ## 라이선스
 
 - 워드마크 서체는 다른 서체의 윤곽 데이터를 쓰지 않고 잰 치수와 규칙으로 새로 그린다. 서체와 로고 파일의 라이선스는 아직 정하지 않았다.
-- 편집 페이지에 넣은 harfbuzzjs 1.6.4는 MIT 라이선스다(`site/vendor/harfbuzzjs/`).
+- 편집 페이지에 넣은 harfbuzzjs 1.6.4(`site/vendor/harfbuzzjs/`)와 Shoelace 2.20.1의 컴포넌트 다섯(`site/vendor/shoelace/`, 약 240 KB)은 MIT 라이선스다.
 - PoC 비교에 쓰는 Comfortaa·Poiret One·Limn Sans는 각자의 OFL 1.1을 따르며, `poc/fetch-fonts.sh`로 받아 쓰고 리포에 넣지 않는다.

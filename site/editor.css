@@ -49,6 +49,7 @@ body {
   background: var(--page);
   color: var(--ink);
   font: 14px/1.5 var(--ui-font);
+  word-break: keep-all; /* Korean wraps between words, not inside them */
 }
 
 .bar {
@@ -72,13 +73,24 @@ h1 {
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 384px;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "view panel" "export panel";
   align-items: start;
 }
 
 .view {
+  grid-area: view;
   min-width: 0;
-  padding: 28px;
+  padding: 28px 28px 0;
 }
+
+.export {
+  grid-area: export;
+  min-width: 0;
+  padding: 28px 28px 40px;
+}
+
+.export h2 { margin-bottom: 12px; }
 
 /* The wordmark box: font-size = h / 0.73, line-height 0.73 em = ascender 730 - descender 0. */
 .preview, .sample-word {
@@ -130,6 +142,7 @@ h1 {
 .sample .meta { margin: 0; opacity: 0.75; }
 
 .panel {
+  grid-area: panel;
   position: sticky;
   top: 0;
   max-height: 100vh;
@@ -307,6 +320,7 @@ input[type="color"] {
 
 .note {
   margin: 12px 0 0;
+  text-wrap: pretty;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.55;
@@ -321,6 +335,7 @@ input[type="color"] {
 
 .png-row {
   display: flex;
+  max-width: 440px;
   align-items: flex-end;
   gap: 10px;
 }
@@ -329,14 +344,11 @@ input[type="color"] {
 .png-row .num { height: 32px; }
 
 .actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 16px;
 }
-
-.actions sl-button { width: 100%; }
-.actions .wide { grid-column: 1 / -1; }
 
 button:focus-visible, input:focus-visible, .stage:focus-visible {
   outline: 2px solid var(--ink);
@@ -344,16 +356,21 @@ button:focus-visible, input:focus-visible, .stage:focus-visible {
 }
 
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: "view" "panel" "export"; }
+  .export { padding: 22px 16px 36px; border-top: 1px solid var(--line); }
+  .png-row { max-width: none; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .actions sl-button { width: 100%; }
+  .actions .wide { grid-column: 1 / -1; }
   .bar { padding: 10px 16px; }
-  .view { padding: 16px; }
+  .view { padding: 16px 16px 24px; }
   .stage { min-height: 200px; padding: 32px 16px; }
   .samples { grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
   .panel {
     position: static;
     max-height: none;
     overflow: visible;
-    padding: 0 16px 32px;
+    padding: 0 16px 4px;
     border-left: 0;
     border-top: 1px solid var(--line);
   }
