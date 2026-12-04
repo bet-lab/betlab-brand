@@ -1,0 +1,67 @@
+import re
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from betlab_font import export
+
+SVG = "{http://www.w3.org/2000/svg}"
+ENGINES = ["chromium", "webkit"]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_clamps_weight(page_for, engine):  # Review Focus 3
+    p = page_for(engine, "?w=100"); assert p.evaluate("betlab.getState().S") == 80
+    p = page_for(engine, "?w=20");  assert p.evaluate("betlab.getState().S") == 32
+
+
+def test_small_preview_uses_small_master(page_for):  # Review Focus 2
+    p = page_for("webkit", "?size=10"); assert "opsz\" 16" in p.evaluate("getComputedStyle(document.querySelector('.preview')).fontVariationSettings")
+
+
+def test_export_svg_background(page_for):  # Review Focus 4
+    p = page_for("chromium", "?bg=none"); assert "<rect" not in p.evaluate("betlab.exportSVG()")
+    p = page_for("chromium", "?bg=101114"); assert 'fill="#101114"' in p.evaluate("betlab.exportSVG()")
+
+
+def test_state_from_query_and_fallbacks(page_for):
+    p = page_for("chromium", "?w=48&fg=ffffff&bg=101114&size=40")
+    assert p.evaluate("betlab.getState()") == {"S": 48, "fg": "ffffff", "bg": "101114", "size": 40}
+    p = page_for("chromium", "?w=abc&fg=red&bg=xyz")
+    state = p.evaluate("betlab.getState()")
+    assert (state["S"], state["fg"], state["bg"]) == (56, "17181b", "none")
+
+
+def test_exported_svg_matches_the_python_convention(page_for, built):
+    svg = page_for("chromium", "?w=56&fg=17181b").evaluate("betlab.exportSVG()")
+    root = ET.fromstring(svg)
+    x, y, w, h = [float(v) for v in root.get("viewBox").split()]
+    assert (x, y, h) == (0, 0, 730)
+    paths = root.findall(f"{SVG}path")
+    assert paths and all(p.get("d") and p.get("fill") == "#17181b" for p in paths)
+    reference = export.wordmark_svg(56, 33, font=built.with_suffix(".ttf"))
+    ref_w = float(ET.fromstring(reference).get("viewBox").split()[2])
+    assert w == pytest.approx(ref_w, abs=0.5)
+    # Same glyph outlines as the Python exporter: compare the first point of every path.
+    def first(d):
+        return [float(v) for v in re.match(r"M\s*([\d.\-e]+)[ ,]([\d.\-e]+)", d).groups()]
+
+    ref_paths = ET.fromstring(reference).findall(f"{SVG}path")
+    assert len(paths) == len(ref_paths)
+    for path, ref in zip(paths, ref_paths):
+        assert first(path.get("d")) == pytest.approx(first(ref.get("d")), abs=1)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_export_png_is_a_png_blob(page_for, engine):
+    p = page_for(engine, "?bg=none")
+    kind, size = p.evaluate("betlab.exportPNG().then(b => [b.type, b.size])")
+    assert kind == "image/png" and size > 0
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_no_external_requests_or_console_errors(page_for, engine):
+    p = page_for(engine, "?w=60&bg=101114")
+    p.evaluate("betlab.exportPNG()")
+    assert p.external_requests == []
+    assert p.console_errors == []

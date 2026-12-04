@@ -1,0 +1,190 @@
+@font-face {
+  font-family: "betlab Wordmark";
+  src: url("font/betlabWordmarkDraft-VF.woff2") format("woff2");
+  font-weight: 320 800;
+  font-display: block;
+}
+
+:root {
+  --page: #f6f6f4;
+  --surface: #ffffff;
+  --line: #dcdcd8;
+  --text: #17181b;
+  --muted: #6b6d72;
+  --accent: #2f5d8a;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--page);
+  color: var(--text);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+}
+
+.top, main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.top { padding-top: 28px; padding-bottom: 20px; }
+
+h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* The wordmark box: font-size = h / 0.73, line-height 0.73 em = ascender 730 - descender 0. */
+.preview, .sample-word {
+  font-family: "betlab Wordmark";
+  line-height: 0.73;
+  white-space: nowrap;
+}
+
+.stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  padding: 48px 24px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.transparent {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #f0f0ee 25%, transparent 25%, transparent 75%, #f0f0ee 75%),
+    linear-gradient(45deg, #f0f0ee 25%, transparent 25%, transparent 75%, #f0f0ee 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+}
+
+.meta {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.samples {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.sample {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--line);
+}
+
+.sample .meta { margin: 0; }
+
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 40px;
+  margin: 40px 0 64px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.field > label:first-child {
+  flex: 0 0 96px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.field input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.num {
+  width: 64px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.unit { color: var(--muted); font-size: 13px; margin-left: -6px; }
+
+input[type="color"] {
+  width: 40px;
+  height: 28px;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+code {
+  color: var(--muted);
+  font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.check input { accent-color: var(--accent); }
+
+.actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 12px;
+}
+
+button {
+  padding: 9px 16px;
+  border: 1px solid var(--text);
+  background: var(--text);
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+button + button {
+  background: var(--surface);
+  color: var(--text);
+}
+
+button:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .top, main { padding: 0 16px; }
+  .top { padding-top: 20px; padding-bottom: 16px; }
+  .stage { min-height: 200px; padding: 32px 16px; }
+  .samples, .controls { grid-template-columns: 1fr; }
+  .field > label:first-child { flex-basis: 84px; }
+  .actions { flex-wrap: wrap; }
+  .actions button { flex: 1; }
+}

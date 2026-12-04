@@ -14,6 +14,7 @@
 | 경로 | 내용 |
 | --- | --- |
 | `docs/superpowers/specs/` | 설계 문서 |
+| `site/` | 워드마크 편집 페이지(굵기·색·크기 미리보기, SVG·PNG 내려받기). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
 | `poc/tools/` | 디자인 결정을 위해 만든 PoC 스크립트(Python, fontTools·skia-pathops) |
 | `poc/sheets/` | 초기 견본 페이지(대소문자 구성, 서체, 굵기, 쓰임) |
 
@@ -32,4 +33,5 @@ uv run --with fonttools --with skia-pathops python poc/tools/poc_compare.py
 ## 라이선스
 
 - 워드마크 서체는 다른 서체의 윤곽 데이터를 쓰지 않고 잰 치수와 규칙으로 새로 그린다. 서체와 로고 파일의 라이선스는 아직 정하지 않았다.
+- 편집 페이지에 넣은 harfbuzzjs 1.6.4는 MIT 라이선스다(`site/vendor/harfbuzzjs/`).
 - PoC 비교에 쓰는 Comfortaa·Poiret One·Limn Sans는 각자의 OFL 1.1을 따르며, `poc/fetch-fonts.sh`로 받아 쓰고 리포에 넣지 않는다.

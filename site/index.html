@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>betlab 워드마크 편집기</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="editor.css">
+<script type="module" src="editor.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>betlab 워드마크 편집기</h1>
+</header>
+
+<main>
+  <section class="stage" id="stage">
+    <div class="preview" id="preview">betlab</div>
+  </section>
+  <p class="meta" id="meta"></p>
+
+  <section class="samples" id="samples">
+    <div class="sample"><span class="sample-word" data-h="24">betlab</span><span class="meta" data-label="24"></span></div>
+    <div class="sample"><span class="sample-word" data-h="14">betlab</span><span class="meta" data-label="14"></span></div>
+  </section>
+
+  <section class="controls">
+    <div class="field field-wide">
+      <label for="weight">굵기 S</label>
+      <input type="range" id="weight" min="32" max="80" step="1">
+      <input type="number" id="weight-num" min="32" max="80" step="1" class="num">
+    </div>
+    <div class="field field-wide">
+      <label for="size">미리보기 높이</label>
+      <input type="range" id="size" min="8" max="240" step="1">
+      <input type="number" id="size-num" min="8" max="240" step="1" class="num">
+      <span class="unit">px</span>
+    </div>
+    <div class="field">
+      <label for="fg">글자색</label>
+      <input type="color" id="fg">
+      <code id="fg-hex"></code>
+    </div>
+    <div class="field">
+      <label for="bg">바탕색</label>
+      <input type="color" id="bg">
+      <label class="check"><input type="checkbox" id="bg-none"> 투명</label>
+    </div>
+    <div class="actions">
+      <button type="button" id="dl-svg">SVG 내려받기</button>
+      <button type="button" id="dl-png">PNG 내려받기</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>
