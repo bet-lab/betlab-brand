@@ -6,16 +6,55 @@
 ## 현재 상태
 
 - 디자인을 정하는 단계다. 정한 것과 남은 것은 [설계 문서](docs/superpowers/specs/2026-12-04-betlab-brand-design.md)에 있다.
-- 워드마크는 소문자 `betlab`을 Comfortaa 바탕으로 다듬는 중이다. 고친 글자와 간격을 담은 전용 가변 서체로 만들 계획이다.
-- 정사각형 틀에서 그린 연구실 로고(파비콘 겸용)는 방향을 고르는 중이다.
+- 워드마크는 옛 로고의 글자를 규칙으로 다시 지은 시스템 서체로 만든다(굵기 축 S 32~80, 작은 크기 판).
+- 정사각형 틀에서 그린 연구실 심볼은 보류했다.
+- 워드마크 서체(가변 판과 기본 굵기 정적 판), 로고 파일, 편집 페이지가 생겼다. 기본 굵기는 S 54로 정했다. 서체 이름, 라이선스, 색, 함께 쓸 한글 서체는 아직 정하지 않았다.
 
 ## 폴더
 
 | 경로 | 내용 |
 | --- | --- |
 | `docs/superpowers/specs/` | 설계 문서 |
+| `src/` | 서체 소스(윤곽·굵기 축 정의)와 빌드 코드 |
+| `tests/` | 서체·내보내기·편집 페이지 시험(pytest, Playwright chromium·webkit) |
+| `scripts/` | `build_font.sh`, `export_logos.sh`, `build_site.sh` |
+| `site/` | 워드마크 편집 페이지(굵기·색·크기 미리보기, SVG·PNG 내려받기). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
 | `poc/tools/` | 디자인 결정을 위해 만든 PoC 스크립트(Python, fontTools·skia-pathops) |
 | `poc/sheets/` | 초기 견본 페이지(대소문자 구성, 서체, 굵기, 쓰임) |
+
+## 만들고 시험하기
+
+```sh
+uv sync --locked
+uv run playwright install chromium webkit   # 처음 한 번
+uv run pytest                               # 서체·내보내기·편집 페이지 시험
+scripts/build_site.sh                       # dist/ 와 site/font·site/logo 를 채운다
+```
+
+편집 페이지는 HTTP로 띄워야 열린다(`index.html`을 파일로 바로 열면 서체와 harfbuzzjs를 불러오지 못한다).
+
+```sh
+scripts/build_site.sh && uv run python -m http.server -d site -b 127.0.0.1 8000
+```
+
+GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`, 모핑용 글자별 경로 데이터 `dist/paths/betlab-paths.json`)로 받을 수 있다. `main`에서 도는 실행은 자기가 빌드·시험한 `site/`만 GitHub Pages로 게시하고, 차례가 왔을 때 `main`에 더 새 커밋이 있으면 배포 잡에 들어가기 전에(기다리다 새 커밋이 오면 그 배포를 실패로 남기고) `main` 최신으로 워크플로를 다시 돌려 결국 시험을 통과한 최신이 게시되는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
+
+## 게시되는 파일
+
+GitHub Pages 뿌리 기준 경로다.
+
+| 경로 | 내용 |
+| --- | --- |
+| `index.html` | 워드마크 편집 페이지 |
+| `font/betlabWordmarkDraft-VF.woff2`, `font/betlabWordmarkDraft-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~33) |
+| `font/betlabWordmarkDraft-S54.woff2`, `font/betlabWordmarkDraft-S54.ttf` | 기본 굵기(S 54, 보통 판) 정적 서체 |
+| `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 밝은 바탕용 워드마크 |
+| `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 어두운 바탕용 워드마크 |
+| `logo/favicon-16.png`, `logo/favicon-32.png` | 파비콘 자리표시 |
+
+가변 서체의 기본값은 마스터에 맞춰 굵기 640(S 64)이고, 로고와 편집 페이지의 기본은 S 54다. 서체를 웹에 넣을 때는 `font-weight: 540`을 주거나 S54 정적 파일을 쓴다.
+
+알려진 한계: S 54 아래 굵기에서 워드마크 높이가 24 px을 조금 넘는 크기부터 40 px 안팎까지(보통 판) e의 틈이 1 px보다 좁다. 작은 크기 판으로 넘어가는 구간을 넓히는 것이 후속 과제다.
 
 ## PoC 다시 만들기
 
@@ -26,10 +65,11 @@ uv run --with fonttools --with skia-pathops python poc/tools/poc_compare.py
 ```
 
 스크립트는 `poc/site/`에 HTML 페이지를, `poc/` 아래에 중간 JSON을 만든다(둘 다 git이 무시한다).
+`systematic.py`는 옛 로고 글자를 규칙(획 굵기·반지름·간격)으로 다시 짓는 생성기다. 옛 로고와 겹쳐 맞추는 검증에는 원본 그림이 필요하다(리포에 넣지 않음).
 `poc_symbols3.py`·`poc_symbols4.py`는 `poc/site/symbols2.html`의 스타일을 다시 쓰므로 `poc_symbols2.py`를 먼저 돌린다.
 
 ## 라이선스
 
-- 워드마크 서체는 Comfortaa(SIL Open Font License 1.1, 예약 이름 "Comfortaa")를 고쳐 만든다.
-  고친 서체는 OFL 1.1로 내고, 예약 이름을 쓰지 않는 새 이름을 붙인다.
-- 로고 파일의 사용 조건은 아직 정하지 않았다.
+- 워드마크 서체는 다른 서체의 윤곽 데이터를 쓰지 않고 잰 치수와 규칙으로 새로 그린다. 서체와 로고 파일의 라이선스는 아직 정하지 않았다.
+- 편집 페이지에 넣은 harfbuzzjs 1.6.4는 MIT 라이선스다(`site/vendor/harfbuzzjs/`).
+- PoC 비교에 쓰는 Comfortaa·Poiret One·Limn Sans는 각자의 OFL 1.1을 따르며, `poc/fetch-fonts.sh`로 받아 쓰고 리포에 넣지 않는다.

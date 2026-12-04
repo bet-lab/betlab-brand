@@ -1,0 +1,154 @@
+"""Test helpers that read outlines and spacing back out of a built font."""
+from functools import lru_cache
+from pathlib import Path
+
+from fontTools.pens.basePen import BasePen
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.recordingPen import RecordingPen
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
+from shapely import affinity
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+
+from betlab_font import reference
+
+
+class _FlattenPen(BasePen):
+    """Collects each contour as a closed polyline (curves cut into `steps` straight pieces)."""
+
+    def __init__(self, glyphset, steps: int = 32):
+        super().__init__(glyphset)
+        self.steps, self.rings, self._ring = steps, [], []
+
+    def _moveTo(self, p):
+        self._ring = [p]
+
+    def _lineTo(self, p):
+        self._ring.append(p)
+
+    def _curveToOne(self, c1, c2, p):
+        p0 = self._getCurrentPoint()
+        for i in range(1, self.steps + 1):
+            t = i / self.steps; s = 1 - t
+            self._ring.append(tuple(s ** 3 * a + 3 * s * s * t * b + 3 * s * t * t * c + t ** 3 * d
+                                    for a, b, c, d in zip(p0, c1, c2, p)))
+
+    def _qCurveToOne(self, c, p):
+        p0 = self._getCurrentPoint()
+        for i in range(1, self.steps + 1):
+            t = i / self.steps; s = 1 - t
+            self._ring.append(tuple(s * s * a + 2 * s * t * b + t * t * d for a, b, d in zip(p0, c, p)))
+
+    def _closePath(self):
+        self.rings.append(self._ring)
+        self._ring = []
+
+
+def _signed_area(ring) -> float:
+    return 0.5 * sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]))
+
+
+def _ink(font: TTFont, ch: str) -> Polygon:
+    """Ink of glyph `ch` in font units. TrueType orientation decides fill: clockwise contours fill,
+    counter-clockwise ones cut holes, so a font with reversed contours yields no ink instead of passing."""
+    pen = _FlattenPen(font.getGlyphSet())
+    font.getGlyphSet()[ch].draw(pen)
+    fills = [Polygon(r) for r in pen.rings if _signed_area(r) < 0]
+    holes = [Polygon(r) for r in pen.rings if _signed_area(r) > 0]
+    return unary_union(fills).difference(unary_union(holes))
+
+
+def outline_of(font: TTFont, ch: str, unscale: float = 1.0) -> Polygon:
+    """Ink of glyph `ch` as a shapely polygon, moved so the ink starts at x = 0 and divided by `unscale`
+    (2.0 brings font units back to drawing units)."""
+    ink = _ink(font, ch)
+    return affinity.scale(affinity.translate(ink, -ink.bounds[0], 0), 1 / unscale, 1 / unscale, origin=(0, 0))
+
+
+@lru_cache(maxsize=None)
+def instance(path: Path, wght: float, opsz: float) -> TTFont:
+    """Static instance of the variable font at (wght, opsz), user coordinates. Cached: do not modify."""
+    return instancer.instantiateVariableFont(TTFont(path), {"wght": wght, "opsz": opsz})
+
+
+def _font_ink_gaps(font: TTFont, text: str) -> list[float]:
+    """Horizontal white between the ink boxes of neighbouring glyphs, font units. The font has no
+    kerning or GPOS, so laying glyphs out by their hmtx advances is exactly what a shaper does."""
+    cmap, hmtx, glyphs = font.getBestCmap(), font["hmtx"], font.getGlyphSet()
+    x, boxes = 0, []
+    for ch in text:
+        name = cmap[ord(ch)]
+        pen = BoundsPen(glyphs)  # tight ink bounds, not the control box
+        glyphs[name].draw(pen)
+        x_min, _, x_max, _ = pen.bounds
+        boxes.append((x + x_min, x + x_max))
+        x += hmtx[name][0]
+    return [b[0] - a[1] for a, b in zip(boxes, boxes[1:])]
+
+
+def ink_gaps(path: Path, text: str, wght: float, opsz: float) -> list[float]:
+    """Ink gaps (font units) between neighbouring glyphs of `text` set in the built font at (wght, opsz)."""
+    return _font_ink_gaps(instance(path, wght, opsz), text)
+
+
+def area_iou(a: Polygon, b: Polygon) -> float:
+    """Intersection over union of two polygons by exact area. The raster IoU samples every 0.5 drawing
+    units, which is one font unit - the instancer's rounding step - so an integer-rounded edge that lands
+    on a sample column flips the whole column: the S 40 `l` scores 0.988 rastered, 0.997 by area."""
+    return a.intersection(b).area / a.union(b).area
+
+
+def reference_gaps(S: float, opsz_h: float | None = None, text: str = "betlab") -> list[float]:
+    """Ink gaps (drawing units) between neighbouring glyphs of the oracle word."""
+    polys = [poly for _, poly, _, _ in reference.word(S, opsz_h, text)]
+    return [b.bounds[0] - a.bounds[2] for a, b in zip(polys, polys[1:])]
+
+
+def e_slot(font: TTFont) -> float:
+    """Height (font units) of the e slot: the white gap on the right of e between the bar's underside
+    and the top of the lower terminal.
+
+    Both edges are straight horizontal lines in the outline, and the e has only one more (the bar top,
+    the upper counter's floor). The bar underside is the one horizontal line with ink above it; the slot
+    bottom is the highest line with ink below it that lies under the bar. Where the two lines overlap
+    in x the slot has exactly their height (beyond them the corner fillets only widen it), and a
+    vertical probe there must cross white only - so a closed slot cannot pass.
+    """
+    ink = _ink(font, "e")
+    rec = RecordingPen()
+    font.getGlyphSet()["e"].draw(rec)
+    lines, start, cur = [], None, None
+    for op, args in rec.value:
+        if op == "moveTo":
+            start = cur = args[0]
+        elif op == "lineTo":
+            lines.append((cur, args[0])); cur = args[0]
+        elif op in ("qCurveTo", "curveTo"):
+            cur = args[-1]
+        elif op == "closePath":
+            if cur != start:
+                lines.append((cur, start))  # the implicit closing line
+    flat = [(min(p[0], q[0]), max(p[0], q[0]), (p[1] + q[1]) / 2)
+            for p, q in lines if abs(p[1] - q[1]) <= 1 and abs(p[0] - q[0]) >= 4]
+
+    def ink_at(x, y):
+        return ink.contains(Point(x, y))
+
+    def side(e):  # (ink above, ink below) just off the middle of the edge
+        xm = (e[0] + e[1]) / 2
+        return ink_at(xm, e[2] + 1), ink_at(xm, e[2] - 1)
+
+    unders = [e for e in flat if side(e) == (True, False)]
+    assert len(unders) == 1, f"expected one bar underside, found {unders} among {flat}"
+    under = unders[0]
+    bottoms = [e for e in flat if side(e) == (False, True) and e[2] < under[2]]
+    assert bottoms, f"no slot bottom below the bar underside among {flat}"
+    bottom = max(bottoms, key=lambda e: e[2])
+    lo, hi = max(under[0], bottom[0]), min(under[1], bottom[1])
+    assert lo < hi, f"bar underside {under} and slot bottom {bottom} do not overlap in x"
+    xm = (lo + hi) / 2
+    probe = LineString([(xm, bottom[2] + 0.5), (xm, under[2] - 0.5)])
+    assert not ink.intersects(probe), f"the slot is not open at x = {xm}"
+    return under[2] - bottom[2]
+

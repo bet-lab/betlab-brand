@@ -1,0 +1,12 @@
+import { webkit, chromium } from 'playwright';
+const [,, file, out, engine='webkit'] = process.argv;
+const b = await ({webkit, chromium})[engine].launch();
+const p = await b.newPage({ viewport: { width: 744, height: 200 }, deviceScaleFactor: 3 });
+await p.goto('file://' + file);
+await p.addStyleTag({ content: `:root{--background:#111214;--foreground:#ececee;--muted-foreground:#9a9ba1;--radius:10px} html{background:#111214;color:#ececee;font-family:-apple-system,sans-serif;padding:8px}` });
+await p.evaluate(() => document.fonts.ready);
+await p.waitForTimeout(600);
+const fams = await p.evaluate(() => [...document.fonts].filter(f => f.status==='loaded').map(f => f.family + ' ' + f.weight));
+console.log('loaded fonts:', [...new Set(fams)].join(', '));
+await p.screenshot({ path: out, fullPage: true });
+await b.close();

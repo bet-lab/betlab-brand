@@ -1,0 +1,106 @@
+name: build
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 같은 PR에서 밀린 실행만 취소한다. main 실행은 취소하지 않는다.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-run-{1}', github.workflow, github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2  # v8 부터는 vN 이동 태그가 없다
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run playwright install --with-deps chromium webkit
+      - run: uv run pytest
+      - run: scripts/build_site.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: betlab-wordmark
+          path: |
+            dist/font/
+            dist/logo/
+            dist/paths/
+      - uses: actions/upload-pages-artifact@v5
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        with:
+          path: site
+
+  # 오래된 실행은 배포 잡에 들어가기 전에 걸러, 게시하지 않은 실행이 배포 성공으로 남지 않게 한다.
+  gate:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          scripts/pages_gate.sh
+          rc=$?
+          set -e
+          case "$rc" in
+            0) echo current=true >> "$GITHUB_OUTPUT";;
+            10) echo current=false >> "$GITHUB_OUTPUT";;
+            *) exit "$rc";;
+          esac
+
+  # 기다리는 사이 더 새 커밋이 오면 게시하지 않고 실패로 남긴다(최신은 다시 돌린 실행이 게시한다).
+  deploy:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.gate.outputs.current == 'true'
+    needs: [build, gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          scripts/pages_gate.sh
+          rc=$?
+          set -e
+          case "$rc" in
+            0) ;;
+            10)
+              echo "::error::기다리는 사이 더 새 커밋이 main 에 들어와 이 실행은 게시하지 않았다. 최신은 다시 돌린 실행이 게시한다."
+              exit 1
+              ;;
+            *) exit "$rc";;
+          esac
+      - id: deployment
+        uses: actions/deploy-pages@v5

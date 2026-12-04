@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>betlab 워드마크 둥근 서체</title>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300..700&family=Comfortaa:wght@300..700&family=Urbanist:wght@300..700&family=Montserrat+Alternates:wght@300;400;500;600&family=Jost:wght@300..700&family=Geist+Mono:wght@400&display=block" rel="stylesheet">
+<style>
+  @font-face { font-family: 'Limn Sans'; src: url(fonts/LimnSans-Regular.woff2) format('woff2'); font-weight: 400; }
+  @font-face { font-family: 'Limn Sans'; src: url(fonts/LimnSans-Medium.woff2) format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'Limn Sans'; src: url(fonts/LimnSans-SemiBold.woff2) format('woff2'); font-weight: 600; }
+  :root { --tile: #0c0e12; --ink: #f3f4f6; --paper: #f5f4f0; --paper-ink: #121316; }
+  * { box-sizing: border-box; margin: 0; }
+  .wrap { display: grid; gap: 22px; }
+  .intro { font-size: 13px; line-height: 1.55; color: var(--muted-foreground); }
+  .intro b { color: var(--foreground); font-weight: 600; }
+  .row h3 { font-size: 13px; font-weight: 600; color: var(--foreground); margin-bottom: 2px; }
+  .row p { font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tile { border-radius: var(--radius); overflow: hidden; display: grid; grid-template-rows: 104px auto; }
+  .dark { background: var(--tile); color: var(--ink); text-align: center; font-size: 40px; line-height: 104px; white-space: nowrap; }
+  .light { background: var(--paper); color: var(--paper-ink); display: flex; align-items: center; gap: 8px; padding: 9px 12px; }
+  .code { font-family: 'Geist Mono', monospace; font-size: 10.5px; color: #6b6d73; margin-right: auto; white-space: nowrap; }
+  .nav { font-size: 16px; white-space: nowrap; }
+  .fav { width: 22px; height: 22px; border-radius: 5px; background: var(--paper-ink); color: var(--paper); font-size: 18px;
+    display: grid; place-items: center; line-height: 1; padding-bottom: 2px; }
+  .limn  { font-family: 'Limn Sans'; font-weight: 500; letter-spacing: -0.01em; }
+  .quick { font-family: 'Quicksand'; font-weight: 600; letter-spacing: -0.01em; }
+  .comf  { font-family: 'Comfortaa'; font-weight: 500; letter-spacing: -0.03em; }
+  .urb   { font-family: 'Urbanist'; font-weight: 500; letter-spacing: -0.01em; }
+  .mont  { font-family: 'Montserrat Alternates'; font-weight: 500; letter-spacing: -0.03em; }
+  .jost  { font-family: 'Jost'; font-weight: 500; letter-spacing: -0.01em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <b>b가 동그란</b> 서체만 모았다. 여섯 개 모두 a가 한 층(동그라미 + 세로획)이라 b와 a가 서로 거울처럼 놓인다.
+    위는 어두운 첫 화면 위 40px, 아래 띠는 흰 바탕의 머리말 16px과 파비콘 자리. 눈에 보이는 굵기가 비슷하도록 서체마다 굵기를 맞췄다(Quicksand만 600, 나머지 500).
+  </div>
+  <section class="row">
+    <h3>R1~R3 · 획 끝이 둥근 쪽 — limn-sans의 결</h3>
+    <p>획 끝까지 둥글어 부드럽다. R1은 직접 만든 Limn Sans, R2는 그 바탕이 된 Quicksand.</p>
+    <div class="grid">
+      <div class="tile"><div class="dark limn">betlab</div><div class="light"><span class="code">R1 Limn Sans</span><span class="fav limn">b</span><span class="nav limn">betlab</span></div></div>
+      <div class="tile"><div class="dark quick">betlab</div><div class="light"><span class="code">R2 Quicksand</span><span class="fav quick">b</span><span class="nav quick">betlab</span></div></div>
+      <div class="tile"><div class="dark comf">betlab</div><div class="light"><span class="code">R3 Comfortaa</span><span class="fav comf">b</span><span class="nav comf">betlab</span></div></div>
+    </div>
+  </section>
+  <section class="row">
+    <h3>R4~R6 · 획 끝이 곧은 기하형 — Aramco 워드마크의 결</h3>
+    <p>동그라미와 직선으로 짠 글자. 둥글지만 끝이 곧아 더 단정하고 기계적이다.</p>
+    <div class="grid">
+      <div class="tile"><div class="dark urb">betlab</div><div class="light"><span class="code">R4 Urbanist</span><span class="fav urb">b</span><span class="nav urb">betlab</span></div></div>
+      <div class="tile"><div class="dark mont">betlab</div><div class="light"><span class="code">R5 Montserrat Alt.</span><span class="fav mont">b</span><span class="nav mont">betlab</span></div></div>
+      <div class="tile"><div class="dark jost">betlab</div><div class="light"><span class="code">R6 Jost</span><span class="fav jost">b</span><span class="nav jost">betlab</span></div></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

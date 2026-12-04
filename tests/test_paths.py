@@ -1,0 +1,61 @@
+import re
+
+from helpers import area_iou
+
+from betlab_font import contours, export, raster, reference
+
+NORMAL = [s for s in export.PATH_STATES if s[1] == 33]
+TOKEN = re.compile(r"([MLCZ])([^MLCZ]*)")
+
+
+def _letters(state):
+    return [c[0] for c in state["commands"]]
+
+
+def _poly(commands, to_draw):
+    """Polygon from commands via the repo's own contour flattening (to_polygon)."""
+    cons, cur = [], None
+    for c in commands:
+        op, v = c[0], c[1:]
+        pts = [to_draw(*v[i:i + 2]) for i in range(0, len(v), 2)]
+        if op == "M":
+            cur = []
+        elif op == "L":
+            cur.append(("line", tuple(pts)))
+        elif op == "C":
+            cur.append(("curve", tuple(pts)))
+        else:
+            cons.append(cur)
+    return contours.to_polygon(cons)
+
+
+def _parse_d(d):
+    return [[op, *[float(x) for x in re.findall(r"-?\d+\.?\d*(?:e-?\d+)?", args)]]
+            for op, args in TOKEN.findall(d)]
+
+
+def test_same_command_structure_in_every_state():
+    for ch, states in export.glyph_paths().items():
+        assert len({tuple(_letters(s)) for s in states}) == 1, ch
+
+
+def test_midpoint_of_extremes_matches_s56():
+    paths = export.glyph_paths(NORMAL[:1] + NORMAL[-1:])
+    for ch, (lo, hi) in paths.items():
+        lsb = (reference.sidebearings(32)[ch][0] + reference.sidebearings(80)[ch][0]) / 2
+        mid = [[a[0], *[(x + y) / 2 for x, y in zip(a[1:], b[1:])]] for a, b in zip(lo["commands"], hi["commands"])]
+        shape = _poly(mid, lambda x, y: (x / 2 - lsb, (730 - y) / 2))
+        iou = raster.iou(shape, reference.glyph(ch, 56))
+        # e is not linear in S (the font needs a S 48 master for it): the S 32/80 midpoint scores 0.957.
+        assert iou >= (0.95 if ch == 'e' else 0.97), (ch, iou)
+
+
+def test_d_matches_contours():
+    for S, opsz, opsz_h in export.PATH_STATES:
+        paths = export.glyph_paths([(S, opsz, opsz_h)])
+        for ch, (st,) in paths.items():
+            lsb = reference.sidebearings(S, opsz_h)[ch][0]
+            shape = _poly(_parse_d(st["d"]), lambda x, y: (x / 2 - lsb, (730 - y) / 2))
+            truth = contours.to_polygon(contours.glyph_contours(ch, S, opsz_h))
+            iou = area_iou(shape, truth)
+            assert iou >= 0.999, (ch, S, opsz)

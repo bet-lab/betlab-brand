@@ -1,0 +1,128 @@
+"""Oracle geometry for the betlab wordmark system typeface (ported from poc/tools).
+
+Every detail is a ratio of stroke thickness S, measured on the old logo (S = 64).
+`params` stays in the PoC picture coordinates (2000x365, y DOWN, top of the ascender = 0,
+baseline = 365): `bar` and `tbar` are NOT flipped. `glyph` and `word` return y-UP polygons
+(baseline y = 0, ascender top y = 365; y' = 365 - y).
+"""
+from shapely import affinity
+from shapely.geometry import Point, Polygon, box
+from shapely.ops import unary_union
+
+H = 365
+_P0 = dict(S=64, R=132.5, Rr=137, H=H, G=26, bar=(-25, 31), slot=18, tbar=(150, 215), tw_extra=0.5,
+           lw=None, x0=0, e_tb=None, a_S=None, corner=0)
+_K = dict(bar=56 / 64, slot=18 / 64, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
+
+
+def _hthick(S: float) -> float:
+    """Reference thickness of horizontal strokes (e bar, e top/bottom, t crossbar).
+    Above S = 64 they grow with the square root, slower than the verticals."""
+    return S if S <= 64 else 64 * (S / 64) ** 0.5
+
+
+def params(S: float, opsz_h: float | None = None) -> dict:
+    """Ratio-defined parameters (keys S, bar, slot, e_tb, lw, corner, tbar, G).
+
+    PoC image coordinates, y down: `bar` = (top, bottom) offsets from the e circle centre
+    (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
+    `opsz_h` (rendered height in px) enables the small-size cut: slot and G >= 1.3 px on screen.
+    """
+    k = _K; Hh = _hthick(S)
+    bar_t = k["bar"] * Hh; off = k["bar_off"] * Hh
+    slot = k["slot"] * S; G = 26
+    if opsz_h:
+        slot = max(slot, 1.3 * H / opsz_h); G = max(G, 1.3 * H / opsz_h)
+    c = min(k["corner"] * S, 0.45 * bar_t, 0.45 * slot + 6)
+    return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh, lw=k["lw"] * S,
+                corner=c, tbar=(150, 150 + 65 / 64 * Hh), G=G)
+
+
+def full_params(S: float, opsz_h: float | None = None) -> dict:
+    """`params` merged over the base constants (R, Rr, H, ...), still y down. For checks and tools."""
+    return dict(_P0, **params(S, opsz_h))
+
+
+def _disc(cx, cy, r):
+    return Point(cx, cy).buffer(r, 256)
+
+
+def _b(x0, p):
+    S, R, H_ = p["S"], p["R"], p["H"]; r = R - S; cx, cy = x0 + R, H_ - R
+    outer = _disc(cx, cy, R).union(box(x0, cy - R, cx, cy)); inner = _disc(cx, cy, r).union(box(x0 + S, cy - r, cx, cy))
+    return box(x0, 0, x0 + S, cy).union(outer.difference(inner)), 2 * R
+
+
+def _e(x0, p):
+    S, Rr, H_ = p["S"], p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H_ - Rr
+    ry = Rr - (p["e_tb"] or S)
+    inner = affinity.scale(_disc(cx, cy, 1), r, ry, origin=(cx, cy))
+    ring = _disc(cx, cy, Rr).difference(inner)
+    bt, bb = cy + p["bar"][0], cy + p["bar"][1]
+    bar = box(cx - r - 2, bt, cx + Rr, bb).intersection(_disc(cx, cy, Rr))
+    slot = box(cx, bb, cx + Rr + 5, bb + p["slot"])
+    return ring.union(bar).difference(slot), 2 * Rr
+
+
+def _t(x0, p):
+    S, R, H_ = p["S"], p["R"], p["H"]; r = R - S; cx, cy = x0 + R, H_ - R; tw = R + S / 2 + p["tw_extra"]
+    hook = _disc(cx, cy, R).difference(_disc(cx, cy, r)).intersection(box(x0, cy, cx, H_))
+    g = unary_union([box(x0, 0, x0 + S, cy), hook, box(cx, H_ - S, x0 + tw, H_), box(x0 + S, p["tbar"][0], x0 + tw, p["tbar"][1])])
+    return g, tw
+
+
+def _l(x0, p):
+    w = p["lw"] or p["S"]; return box(x0, 0, x0 + w, p["H"]), w
+
+
+def _a(x0, p):
+    S, Rr, H_ = (p["a_S"] or p["S"]), p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H_ - Rr
+    outer = _disc(cx, cy, Rr).union(box(cx, cy, cx + Rr, H_)); inner = _disc(cx, cy, r).union(box(cx, cy, cx + r, cy + r))
+    return outer.difference(inner), 2 * Rr
+
+
+_GLYPH = dict(b=_b, e=_e, t=_t, l=_l, a=_a)
+
+
+def _finish(g, p):
+    """Round convex corners and stroke ends with radius `corner` (opening), then flip to y up."""
+    c = p["corner"]
+    if c:
+        g = g.buffer(-c, join_style=1, quad_segs=32).buffer(c, join_style=1, quad_segs=32)
+    return affinity.scale(g, 1, -1, origin=(0, H / 2))
+
+
+def glyph(ch: str, S: float, opsz_h: float | None = None) -> Polygon:
+    """One glyph, y up (baseline 0, ascender top 365). Ink starts at x = 0; for `l` it spans 0..lw (lw = 1.05 S)."""
+    p = full_params(S, opsz_h)
+    g, _ = _GLYPH[ch](0, p)
+    return _finish(g, p)
+
+
+def word(S: float, opsz_h: float | None = None, text: str = "betlab") -> list[tuple[str, Polygon, float, float]]:
+    """The word, y up, as (char, polygon, nominal box left x, nominal width w); first glyph x0 = 0.
+
+    PoC semantics: w is 2R (b), 2Rr (e, a), tw = R + S/2 + 0.5 (t), S (l); next x = x + w + G.
+    The `l` polygon is wider (lw) and shifted left by (lw - S) / 2 from its nominal box,
+    so it grows into the gaps without pushing the next glyph.
+    """
+    p = full_params(S, opsz_h); x = p["x0"]; out = []
+    for ch in text:
+        if ch == "l" and p["lw"]:
+            g, _ = _l(x - (p["lw"] - p["S"]) / 2, p); w = p["S"]
+        else:
+            g, w = _GLYPH[ch](x, p)
+        out.append((ch, _finish(g, p), x, w)); x += w + p["G"]
+    return out
+
+
+def sidebearings(S: float, opsz_h: float | None = None) -> dict[str, tuple[float, float]]:
+    """Per glyph (left sidebearing, advance) in drawing units: LSB = RSB = G/2 around the nominal box,
+    advance = w + G; `l` (lw wide on a nominal width S) reaches (lw - S)/2 into each sidebearing."""
+    p = full_params(S, opsz_h)
+    G = p["G"]
+    out = {}
+    for ch, _, _, w in word(S, opsz_h, "betla"):
+        overhang = (p["lw"] - S) / 2 if ch == "l" else 0
+        out[ch] = (G / 2 - overhang, w + G)
+    return out
