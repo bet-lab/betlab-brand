@@ -39,7 +39,7 @@ jobs:
         with:
           path: site
 
-  # 실행마다 자기가 빌드·시험한 산출물만 게시한다. 차례가 왔을 때 더 새 커밋이 있으면 게시하지 않고 main 최신으로 워크플로를 다시 돌려, 순서와 상관없이 결국 시험을 통과한 최신이 게시된다.
+  # 실행마다 자기가 빌드·시험한 산출물만 게시한다. 차례가 왔을 때 더 새 커밋이 있으면 게시하지 않고 main 최신으로 워크플로를 다시 돌려, 순서와 상관없이 결국 시험을 통과한 최신이 게시된다. 최신 커밋의 실행이 이미 성공했거나 진행 중이면 다시 돌리지 않는다.
   deploy:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: build
@@ -67,7 +67,14 @@ jobs:
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
             echo "::notice::더 새 커밋($head)이 main 에 있어 이 실행은 게시하지 않고, main 최신으로 워크플로를 다시 돌린다."
-            gh workflow run build.yml --repo "${{ github.repository }}" --ref main
+            active=$(gh api "repos/${{ github.repository }}/actions/workflows/build.yml/runs?head_sha=$head&branch=main&per_page=20" \
+              --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | select(.status != "completed" or .conclusion == "success")] | length')
+            if [ "$active" = "0" ]; then
+              echo "::notice::최신 커밋을 게시한 실행이 없어 main 최신으로 다시 돌린다."
+              gh workflow run build.yml --repo "${{ github.repository }}" --ref main
+            else
+              echo "::notice::최신 커밋의 실행이 이미 성공했거나 진행 중이라 다시 돌리지 않는다."
+            fi
           fi
       - id: deployment
         if: steps.recheck.outputs.current == 'true'
