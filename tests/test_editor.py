@@ -103,12 +103,18 @@ def test_rapid_weight_changes_keep_the_url(page_for):  # WebKit rate-limits hist
 @pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("ls", [4, -5])
 def test_preview_letter_spacing_is_exact(page_for, engine, ls):
-    p = page_for(engine, f"?w=56&size=240&ls={ls}")
-    fs, spacing, width = p.evaluate("""() => {
+    measure = """() => {
         const e = document.querySelector('.preview'), cs = getComputedStyle(e);
         return [parseFloat(cs.fontSize), parseFloat(cs.letterSpacing), e.getBoundingClientRect().width];
-    }""")
+    }"""
+    p = page_for(engine, f"?w=56&size=240&ls={ls}")
+    fs, spacing, width = p.evaluate(measure)
     assert spacing == pytest.approx(ls / 1000 * fs, abs=0.01)
     vb = float(ET.fromstring(p.evaluate("betlab.exportSVG()")).get("viewBox").split()[2])
+    width0 = page_for(engine, "?w=56&size=240&ls=0").evaluate(measure)[2]
+    # The tracking itself: the box grows by one gap per letter (the trailing one is the box's, cancelled by the
+    # negative margin), so preview and export differ by exactly the tracking — independent of how the engine
+    # rounds glyph advances (Linux Chromium snaps them to pixels, ~0.1 % narrower than the font's advances).
+    assert width - width0 == pytest.approx(6 * spacing, abs=0.5)
     # the box includes the trailing gap, which the negative margin cancels
-    assert width - spacing == pytest.approx(vb * 240 / 730, abs=1)
+    assert width - spacing == pytest.approx(vb * 240 / 730, rel=0.003)
