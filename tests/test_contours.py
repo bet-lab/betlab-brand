@@ -9,7 +9,8 @@ from betlab_font import build, contours, raster, reference
 LOC = [(S, op) for S in build.WEIGHTS for _, op in build.OPSZ_MASTERS]
 IOU_LOC = LOC + [(56, None), (40, 16), (72, 16)]
 GLYPHS = ["b", "e", "t", "l", "a"]
-ROUNDS = [0.0, 0.5, 1.0]  # corner rounding: the CRNR 0 and 100 masters and the middle between them
+ROUNDS = [0.0, 0.5, 1.0]  # corner rounding: the CRNR 0, 50 and 100 masters
+SMALL_ROUNDS = [0.07, 0.25]  # between masters, where the small-radius approximation shows
 
 
 @pytest.mark.parametrize("r", ROUNDS)
@@ -29,7 +30,7 @@ def test_corners_match_reference_closely(ch, S, op, r):
     assert contours.to_polygon(contours.glyph_contours(ch, S, op, r)).symmetric_difference(ref).area <= 1e-3 * ref.area
 
 
-@pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("r", ROUNDS + SMALL_ROUNDS)
 @pytest.mark.parametrize("ch", GLYPHS)
 @pytest.mark.parametrize("S,op", IOU_LOC)
 def test_outline_follows_reference(ch, S, op, r):
@@ -42,7 +43,7 @@ def test_outline_follows_reference(ch, S, op, r):
 
 @pytest.mark.parametrize("ch", GLYPHS)
 def test_same_structure_at_every_master(ch):
-    """One point structure for every weight, size and corner rounding, so all 32 masters interpolate."""
+    """One point structure for every weight, size and corner rounding, so all 48 masters interpolate."""
     assert len({contours.signature(contours.glyph_contours(ch, S, op, r)) for S, op in LOC for r in ROUNDS}) == 1
 
 

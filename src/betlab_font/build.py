@@ -2,8 +2,8 @@
 
 Axes: wght = 10 S (stroke thickness S in drawing units), opsz = CSS font-size in px, with the wordmark
 height h = 0.73 * font-size, and CRNR ("Corner") = 100 x the corner rounding: 100 = the full fillets
-(the default look), 0 = sharp corners. Masters sit on a full grid of WEIGHTS x OPSZ_MASTERS x CORNERS,
-so the font interpolates trilinearly inside each cell. Drawing units (365 = ascender) are scaled by
+(the default look), 0 = sharp corners. Masters sit on a full grid of WEIGHTS x OPSZ_MASTERS x CORNERS
+(48 masters), so the font interpolates trilinearly inside each cell. Drawing units (365 = ascender) are scaled by
 FONT_SCALE.
 
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
@@ -41,10 +41,11 @@ WEIGHTS = (32, 48, 64, 80)
 OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (33, None))
 DEFAULT = (64, 33)  # (S, opsz): wght 640, opsz 33 (and CRNR 100)
 # Corner axis: CRNR user value = 100 x round (reference.params). The fillets shrink linearly with round,
-# so two masters per (S, opsz) carry it; the e's fillets onto its outer circle slide along the circle and
-# interpolate along a chord, up to 1.6 drawing units off the oracle at CRNR 50 (S 80, h 11.68).
+# so two masters would carry it, but the e's fillets onto its outer circle slide along the circle and the
+# deep-slot connection is nonlinear: with only CRNR 0 and 100 the font was up to 1.6 drawing units off the
+# oracle at CRNR 50 (S 80, h 11.68). A middle master at CRNR 50 brings that down.
 CORNER_TAG, CORNER_NAME = "CRNR", "Corner"
-CORNERS = (0, 100)
+CORNERS = (0, 50, 100)
 CORNER_DEFAULT = 100
 
 

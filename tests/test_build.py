@@ -99,3 +99,18 @@ def test_static_default_weight(built):  # spec "만들 것" 1: 기본 굵기 정
     # saving rounds coordinates to whole font units; the in-memory instance keeps fractions
     assert area_iou(outline_of(f, "b"), outline_of(vf, "b")) >= 0.999
     assert TTFont(static.with_suffix(".woff2")).getGlyphOrder() == build.GLYPH_ORDER
+
+
+@pytest.mark.parametrize("crnr", [25, 50, 75])
+@pytest.mark.parametrize("fs", [16, 33])
+@pytest.mark.parametrize("S", [48, 64, 80])
+def test_corner_instances_follow_reference_outline(built, S, fs, crnr):
+    """Between the corner masters the compiled font stays within 1 drawing unit (2 font units) of the oracle
+    outline at round = CRNR / 100, Hausdorff distance, for every glyph. With only CRNR 0 and 100 masters the
+    e was 1.6 units off at CRNR 50 (S 80, font-size 16)."""
+    inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
+    h = 0.73 * fs; op = h if h <= 24 else None
+    for ch in "betla":
+        ref = reference.glyph(ch, S, op, crnr / 100)
+        d = outline_of(inst, ch, unscale=2.0).boundary.hausdorff_distance(ref.boundary)
+        assert d <= 1.0, (ch, d)

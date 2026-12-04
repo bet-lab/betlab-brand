@@ -12,7 +12,8 @@ Concave corners stay sharp.
 """
 import math
 
-from shapely.geometry import LinearRing, MultiPolygon, Polygon
+from shapely.geometry import LinearRing, LineString, MultiPolygon, Polygon
+from shapely.geometry import Point as ShapelyPoint
 from shapely.ops import unary_union
 
 from .reference import full_params
@@ -177,6 +178,33 @@ def _t(p: dict) -> list[Contour]:
             .close()]
 
 
+
+def _step_handles(a: Point, b: Point, center: Point, end: Point) -> tuple[Point, Point]:
+    """Handles of one cubic from a up the straight step to b, then round the fillet (centre `center`, radius
+    |b - center|) to `end`. The cubic's two handle lengths are fitted so it stays within a few hundredths of
+    a drawing unit of that line-and-arc path: a blend of the arc's handles and the step's middle is 0.5 off
+    for small radii (round 0.07 at S 80, opsz_h 11.68)."""
+    (_, (_, g2, _)), = Pen(b).arc_to(end, center, pieces=1).segments
+    d = _unit(_sub(end, g2))
+    path = LineString([a, b] + _cubic(b, *(Pen(b).arc_to(end, center, pieces=1).segments[0][1]), 24))
+    L = math.dist(a, end)
+
+    def err(t0: float, t1: float) -> float:
+        pts = _cubic(a, (a[0], a[1] + t0), (end[0] - t1 * d[0], end[1] - t1 * d[1]), end, 24)
+        curve = LineString(pts)
+        return max(max(path.distance(ShapelyPoint(q)) for q in pts),
+                   max(curve.distance(ShapelyPoint(path.interpolate(i / 48, normalized=True))) for i in range(49)))
+
+    best = (L / 3, L / 3)
+    span = L
+    for _ in range(14):
+        cands = [(best[0] + i * span / 4, best[1] + j * span / 4) for i in range(-2, 3) for j in range(-2, 3)]
+        best = min(((max(t0, 0.0), max(t1, 0.0)) for t0, t1 in cands), key=lambda t: err(*t))
+        span /= 2.5
+    t0, t1 = best
+    return (a[0], a[1] + t0), (end[0] - t1 * d[0], end[1] - t1 * d[1])
+
+
 def _bisect(f, lo: float, hi: float, what: str) -> float:
     """Root of f on [lo, hi]; f(lo) and f(hi) must have opposite signs, else ValueError naming `what`."""
     flo = f(lo)
@@ -257,9 +285,7 @@ def _e(p: dict) -> list[Contour]:
                          f"e slot step {R - ry - yb:.2f} vs corner {c:.2f}: fillet on the step")
             o3 = _ellipse_point(C, rx, ry, t3, c)
             if o3[1] >= yb:  # the fillet starts above the lower corner: the step keeps a straight part
-                (_, (c1, c2, _)), = Pen((R, o3[1])).arc_to(_ellipse_point(C, rx, ry, t3), o3, pieces=1).segments
-                w = (o3[1] - yb) / (R - ry - yb)  # share of the step still straight: 1 at c = 0, 0 at the switch
-                step = tuple(((1 - w) * h[0] + w * mid[0], (1 - w) * h[1] + w * mid[1]) for h in (c1, c2))
+                step = _step_handles((R, yb), (R, o3[1]), o3, _ellipse_point(C, rx, ry, t3))
             else:  # the fillet would start below the lower corner: an arc through that corner instead
                 t3 = _bisect(lambda d: math.dist(_ellipse_point(C, rx, ry, d, c), a) - c, -180.0, -90.0,
                              f"e slot step {R - ry - yb:.2f} vs corner {c:.2f}: fillet through the step corner")
