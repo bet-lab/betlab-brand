@@ -10,6 +10,16 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-04-betlab-brand-design.md`
 
+## 진행 상황 (2026-12-04 18:20 KST)
+
+- Task 1–7 구현과 단계별 리뷰, 브랜치 전체 리뷰, 독립 Codex 리뷰를 마쳤다. 지적은 `2a5bd7e`에서 고쳤다. PR #1.
+- 계획과 달라진 점: 마스터 16개(wght 320·480·640·800 × opsz 16·16/0.73·24/0.73·33), harfbuzzjs 1.6.4를 `site/vendor/`에 둠(CDN 없음), 내보내기는 TTF를 읽음(harfbuzzjs가 WOFF2를 못 읽음), 기본 굵기 정적 판 S 56(자리표시).
+- 이어 갈 곳
+  1. Task 6 Step 5 — 편집 페이지 PoC를 소유자가 확인, 기본 굵기 결정 → `export.LOGO_S`, `site/editor.js`의 기본값, 정적 판 이름을 함께 바꾼다.
+  2. Task 7 Step 2 — PR #1의 `build` 검사가 초록인지, 산출물에 WOFF2·SVG가 있는지 확인.
+  3. 소유자 결정: 서체 이름(자리표시 `betlab Wordmark Draft`), 라이선스, 색, 한글 병기, Pages 켜기.
+  4. 후속: S 54 아래에서 높이 24px 초과 ~40px 구간의 e 틈(1px 미만) — 크기 축 전환 폭을 넓힌다.
+
 ## Global Constraints
 
 - 표기는 모두 소문자 `betlab`. 글리프는 b·e·t·l·a와 `space`·`.notdef`만.
@@ -42,7 +52,7 @@
 **Interfaces:**
 - Produces: `reference.params(S: float, opsz_h: float | None = None) -> dict`(키: S, bar, slot, e_tb, lw, corner, tbar, G — PoC `sysfont.params`와 같은 값), `reference.word(S, opsz_h=None) -> list[tuple[str, Polygon, float, float]]`(글자, 다각형, 상자 왼쪽 x, 전진폭; 첫 글자 x0 = 0), `reference.glyph(ch: str, S: float, opsz_h: float | None = None) -> Polygon`(상자 왼쪽 x = 0, y는 위로 — 기준선 0), `checks.white_features(S, opsz_h=None) -> dict[str, float]`, `checks.verdict(S, h: float | None, opsz_h=None) -> list[str]`(빈 목록 = 통과).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 from betlab_font import reference as R, checks as C
@@ -69,10 +79,10 @@ def test_glyph_y_up_and_box_at_zero():
     g = R.glyph("b", 64); assert g.bounds[0] == pytest.approx(0) and g.bounds[1] >= -1 and g.bounds[3] == pytest.approx(365)
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/test_reference.py -v` — Expected: FAIL (module not found).
-- [ ] **Step 3: Implement** — `reference.py`는 `poc/tools/systematic.py`와 `sysfont.py`를 합쳐 옮기되 y축을 뒤집어(기준선 0, 위로 +) 반환한다. `checks.py`는 `sysfont.features`와 PoC `poc_sysfont_check.verdict`(LIMIT 0.45, 1px)를 옮긴다. `pyproject.toml`에 의존성(shapely, numpy, pillow, fonttools, ufoLib2, fontmake, pytest, playwright)과 `src` 레이아웃.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git add pyproject.toml src tests && git commit -m "feat: 시스템 서체 기준 판과 검증 규칙을 패키지로 옮긴다"`
+- [x] **Step 2: Run** `uv run pytest tests/test_reference.py -v` — Expected: FAIL (module not found).
+- [x] **Step 3: Implement** — `reference.py`는 `poc/tools/systematic.py`와 `sysfont.py`를 합쳐 옮기되 y축을 뒤집어(기준선 0, 위로 +) 반환한다. `checks.py`는 `sysfont.features`와 PoC `poc_sysfont_check.verdict`(LIMIT 0.45, 1px)를 옮긴다. `pyproject.toml`에 의존성(shapely, numpy, pillow, fonttools, ufoLib2, fontmake, pytest, playwright)과 `src` 레이아웃.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git add pyproject.toml src tests && git commit -m "feat: 시스템 서체 기준 판과 검증 규칙을 패키지로 옮긴다"`
 
 ### Task 2: 점 구조가 고정된 윤곽 — b·l·t
 
@@ -84,7 +94,7 @@ def test_glyph_y_up_and_box_at_zero():
 - Consumes: `reference.params`, `reference.glyph`
 - Produces: `contours.Segment = tuple[str, tuple[tuple[float, float], ...]]`(`("line", (p,))` 또는 `("curve", (c1, c2, p))`), `contours.Contour = list[Segment]`(시작점은 마지막 세그먼트의 끝점, 닫힘), `contours.glyph_contours(ch: str, S: float, opsz_h: float | None = None) -> list[Contour]`(그림 단위, y 위로, 상자 왼쪽 x = 0), `contours.signature(contours) -> tuple`(윤곽 수·세그먼트 종류 순서), `raster.iou(a: list[Contour] | Polygon, b: Polygon, scale: float = 2.0) -> float`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 LOC = [(32, None), (64, None), (80, None), (32, 16), (64, 16), (80, 16)]
@@ -99,10 +109,10 @@ def test_same_structure_at_every_master(ch):
     assert len({contours.signature(contours.glyph_contours(ch, S, op)) for S, op in LOC}) == 1
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/test_contours.py -v` — Expected: FAIL.
-- [ ] **Step 3: Implement** — 원호는 4분의 1원 단위 3차 베지어(핸들 0.5523·r). 볼록 모서리는 반지름 `params["corner"]`의 4분의 1원 호로 바꾸고, 반지름이 아무리 작아도 그 호 세그먼트를 남겨 구조를 고정한다. 오목 모서리는 직각 그대로. b = 줄기(위 끝 두 모서리 둥글게) + 물방울 고리(왼쪽 위만 각짐), l = 둥근 모서리 막대(폭 lw), t = 줄기 + 왼쪽 아래 4분의 1 고리 + 아래 팔 + 오른쪽 가로획(높이 150 ~ `tbar[1]`).
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat: b·l·t 윤곽을 점 구조가 고정된 베지어로 짓는다"`
+- [x] **Step 2: Run** `uv run pytest tests/test_contours.py -v` — Expected: FAIL.
+- [x] **Step 3: Implement** — 원호는 4분의 1원 단위 3차 베지어(핸들 0.5523·r). 볼록 모서리는 반지름 `params["corner"]`의 4분의 1원 호로 바꾸고, 반지름이 아무리 작아도 그 호 세그먼트를 남겨 구조를 고정한다. 오목 모서리는 직각 그대로. b = 줄기(위 끝 두 모서리 둥글게) + 물방울 고리(왼쪽 위만 각짐), l = 둥근 모서리 막대(폭 lw), t = 줄기 + 왼쪽 아래 4분의 1 고리 + 아래 팔 + 오른쪽 가로획(높이 150 ~ `tbar[1]`).
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "feat: b·l·t 윤곽을 점 구조가 고정된 베지어로 짓는다"`
 
 ### Task 3: e·a 윤곽, `space`·`.notdef`
 
@@ -113,7 +123,7 @@ def test_same_structure_at_every_master(ch):
 **Interfaces:**
 - Produces: `glyph_contours("e" | "a", …)`, `contours.notdef() -> list[Contour]`(높이 530 사각형 + 안쪽 구멍), `contours.ADVANCE_SPACE = 132.5`(그림 단위).
 
-- [ ] **Step 1: Write the failing tests** — Task 2의 두 시험에 `"e"`, `"a"`를 더하고, 다음을 추가한다.
+- [x] **Step 1: Write the failing tests** — Task 2의 두 시험에 `"e"`, `"a"`를 더하고, 다음을 추가한다.
 
 ```python
 @pytest.mark.parametrize("S,op", [(64, None), (64, 16), (80, None)])
@@ -125,10 +135,10 @@ def test_e_slot_open(S, op):  # 틈이 열려 있어야 e가 o로 닫혀 보이�
 ```
 
 (`contours.to_polygon(contours) -> Polygon`도 이 Task에서 만든다. e·a의 원 중심은 (137, 137) — 상자 왼쪽 0, 기준선 0.)
-- [ ] **Step 2: Run** — Expected: FAIL.
-- [ ] **Step 3: Implement** — a = 물방울 고리(오른쪽 아래만 각짐). e = 원 고리 + 가로줄 − 오른쪽 틈. 위·아래 획 굵기가 옆과 달라(0.92·H) 속은 타원 호로 그린다. 아래 획 끝(틈 아래 변)은 수평이고 볼록 모서리 둘을 둥글게.
-- [ ] **Step 4: Run** — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat: e·a 윤곽과 빈 글리프를 더한다"`
+- [x] **Step 2: Run** — Expected: FAIL.
+- [x] **Step 3: Implement** — a = 물방울 고리(오른쪽 아래만 각짐). e = 원 고리 + 가로줄 − 오른쪽 틈. 위·아래 획 굵기가 옆과 달라(0.92·H) 속은 타원 호로 그린다. 아래 획 끝(틈 아래 변)은 수평이고 볼록 모서리 둘을 둥글게.
+- [x] **Step 4: Run** — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "feat: e·a 윤곽과 빈 글리프를 더한다"`
 
 ### Task 4: UFO 마스터·designspace·가변 서체 빌드
 
@@ -140,7 +150,7 @@ def test_e_slot_open(S, op):  # 틈이 열려 있어야 e가 o로 닫혀 보이�
 - Consumes: `glyph_contours`, `reference.params`, `contours.notdef`, `ADVANCE_SPACE`
 - Produces: `build.write_masters(out_dir: Path) -> Path`(designspace 경로), `build.build_variable(out_dir: Path) -> Path`(WOFF2 경로; TTF도 같은 폴더), 산출물 `dist/font/betlabWordmarkDraft-VF.ttf`·`.woff2`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_axes_and_glyphs(built):  # built = build_variable(tmp_path) 픽스처(세션 범위)
@@ -162,10 +172,10 @@ def test_spacing(built):  # 기본 위치(wght 640, opsz 33)에서 hb로 betlab�
 (`reference_gaps(S) -> list[float]` = `reference.word(S)`에서 이웃 다각형 사이 x 간격 — l 앞뒤만 26 − (lw − S)/2, 나머지 26. `ink_gaps(...)`도 `tests/helpers.py`.)
 
 (`outline_of(font, ch, unscale) -> Polygon`은 시험 도우미 `tests/helpers.py`에 둔다 — fontTools RecordingPen으로 펴서 shapely.)
-- [ ] **Step 2: Run** `uv run pytest tests/test_build.py -v` — Expected: FAIL.
-- [ ] **Step 3: Implement** — 마스터 여섯(wght 320·640·800 × opsz 16·33), opsz 16 마스터는 `opsz_h = 0.73 * 16`. 좌표 × FONT_SCALE, LSB·RSB = G/2(l은 G/2 − (lw − S)/2). designspace 축 매핑은 사용자값 그대로(wght = S·10). 이름 `betlab Wordmark Draft`. `build_variable`은 `fontmake -m … -o variable` 후 `fontTools.ttLib.woff2.compress`. `scripts/build_font.sh`는 `uv run python -m betlab_font.build dist/font`.
-- [ ] **Step 4: Run** — Expected: PASS(빌드 포함 수 분).
-- [ ] **Step 5: Commit** `git commit -m "feat: 굵기·크기 축 가변 서체를 빌드한다"`
+- [x] **Step 2: Run** `uv run pytest tests/test_build.py -v` — Expected: FAIL.
+- [x] **Step 3: Implement** — 마스터 여섯(wght 320·640·800 × opsz 16·33), opsz 16 마스터는 `opsz_h = 0.73 * 16`. 좌표 × FONT_SCALE, LSB·RSB = G/2(l은 G/2 − (lw − S)/2). designspace 축 매핑은 사용자값 그대로(wght = S·10). 이름 `betlab Wordmark Draft`. `build_variable`은 `fontmake -m … -o variable` 후 `fontTools.ttLib.woff2.compress`. `scripts/build_font.sh`는 `uv run python -m betlab_font.build dist/font`.
+- [x] **Step 4: Run** — Expected: PASS(빌드 포함 수 분).
+- [x] **Step 5: Commit** `git commit -m "feat: 굵기·크기 축 가변 서체를 빌드한다"`
 
 ### Task 5: 로고 파일 내보내기
 
@@ -177,11 +187,11 @@ def test_spacing(built):  # 기본 위치(wght 640, opsz 33)에서 hb로 betlab�
 - Consumes: `build_variable` 산출물
 - Produces: `export.wordmark_svg(S: float, fs: float, fg: str = "#17181b", bg: str | None = None) -> str`, `export.png(svg: str, height_px: int) -> bytes`, 산출물 `dist/logo/betlab-wordmark-{light,dark}.svg`·`.png`(기본 굵기는 자리표시 S 56), `dist/logo/favicon-{16,32}.png`(b + 점 자리표시).
 
-- [ ] **Step 1: Write the failing tests** — `wordmark_svg(56, 33)`이 `<path`를 하나 이상 담고 viewBox 높이 730이며 바탕 사각형이 없다; `bg="#101114"`이면 첫 요소가 그 색 사각형; PNG 높이가 요청값과 같다.
-- [ ] **Step 2: Run** — Expected: FAIL.
-- [ ] **Step 3: Implement** — 인스턴스(`instancer`) → `SVGPathPen`으로 SVG. PNG는 새 의존성 없이 Playwright chromium으로 SVG를 띄워 찍는다.
-- [ ] **Step 4: Run** — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "feat: 워드마크 SVG·PNG와 파비콘 자리표시를 내보낸다"`
+- [x] **Step 1: Write the failing tests** — `wordmark_svg(56, 33)`이 `<path`를 하나 이상 담고 viewBox 높이 730이며 바탕 사각형이 없다; `bg="#101114"`이면 첫 요소가 그 색 사각형; PNG 높이가 요청값과 같다.
+- [x] **Step 2: Run** — Expected: FAIL.
+- [x] **Step 3: Implement** — 인스턴스(`instancer`) → `SVGPathPen`으로 SVG. PNG는 새 의존성 없이 Playwright chromium으로 SVG를 띄워 찍는다.
+- [x] **Step 4: Run** — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "feat: 워드마크 SVG·PNG와 파비콘 자리표시를 내보낸다"`
 
 ### Task 6: 편집 페이지
 
@@ -193,7 +203,7 @@ def test_spacing(built):  # 기본 위치(wght 640, opsz 33)에서 hb로 betlab�
 - Consumes: `dist/font/betlabWordmarkDraft-VF.woff2`(빌드 때 `site/font/`로 복사)
 - Produces: 주소 인자 `?w=<S>&fg=<hex>&bg=<hex|none>&size=<px>`, 전역 `window.betlab = { getState(), exportSVG(): string, exportPNG(): Promise<Blob> }`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 @pytest.mark.parametrize("engine", ["chromium", "webkit"])
@@ -209,17 +219,17 @@ def test_export_svg_background(page_for):  # Review Focus 4
     p = page_for("chromium", "?bg=101114"); assert 'fill="#101114"' in p.evaluate("betlab.exportSVG()")
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/test_editor.py -v` — Expected: FAIL.
-- [ ] **Step 3: Implement** — 굵기 슬라이더(S 32–80, `font-variation-settings: "wght" S·10, "opsz" clamp(font-size, 16, 33)`), 글자색·바탕색, 미리보기 크기 셋(큰 크기·24px·14px), 내보내기는 harfbuzzjs(jsdelivr, 버전 고정)로 `setVariations` 후 `glyphToPath`로 SVG를 만들고 PNG는 그 SVG를 canvas에 그린다. 화면 글은 한국어, 밝은 바탕.
-- [ ] **Step 4: Run** — Expected: PASS.
+- [x] **Step 2: Run** `uv run pytest tests/test_editor.py -v` — Expected: FAIL.
+- [x] **Step 3: Implement** — 굵기 슬라이더(S 32–80, `font-variation-settings: "wght" S·10, "opsz" clamp(font-size, 16, 33)`), 글자색·바탕색, 미리보기 크기 셋(큰 크기·24px·14px), 내보내기는 harfbuzzjs(jsdelivr, 버전 고정)로 `setVariations` 후 `glyphToPath`로 SVG를 만들고 PNG는 그 SVG를 canvas에 그린다. 화면 글은 한국어, 밝은 바탕.
+- [x] **Step 4: Run** — Expected: PASS.
 - [ ] **Step 5: PoC** — 데스크톱·휴대폰 폭 캡처(WebKit 포함)를 사용자에게 보이고 확인받는다.
-- [ ] **Step 6: Commit** `git commit -m "feat: 굵기·색 편집 페이지를 더한다"`
+- [x] **Step 6: Commit** `git commit -m "feat: 굵기·색 편집 페이지를 더한다"`
 
 ### Task 7: CI와 Pages
 
 **Files:**
 - Create: `.github/workflows/build.yml`
 
-- [ ] **Step 1: Write** — `ubuntu-latest`: `uv sync`, `uv run playwright install --with-deps chromium webkit`, `uv run pytest`, `scripts/build_font.sh`, `scripts/export_logos.sh`, `site/`에 `font/`·`logo/` 복사, main push에서만 `actions/deploy-pages`. PR에서는 빌드·시험만.
+- [x] **Step 1: Write** — `ubuntu-latest`: `uv sync`, `uv run playwright install --with-deps chromium webkit`, `uv run pytest`, `scripts/build_font.sh`, `scripts/export_logos.sh`, `site/`에 `font/`·`logo/` 복사, main push에서만 `actions/deploy-pages`. PR에서는 빌드·시험만.
 - [ ] **Step 2: Verify** — PR에서 워크플로가 초록이고, 산출물(artifact)에 WOFF2·SVG가 있다.
-- [ ] **Step 3: Commit** `git commit -m "ci: 서체 빌드·시험과 Pages 게시를 더한다"`(Pages 켜기는 리포 설정 — 사용자 확인 뒤 `gh api`로)
+- [x] **Step 3: Commit** `git commit -m "ci: 서체 빌드·시험과 Pages 게시를 더한다"`(Pages 켜기는 리포 설정 — 사용자 확인 뒤 `gh api`로)
