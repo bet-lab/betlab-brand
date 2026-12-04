@@ -151,11 +151,12 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 
 
 # Path data for morphing: per-glyph outlines whose command structure is identical in every state.
-# The states all have the default rounded corners (round 1, CRNR 100); glyph_contours(..., round) gives
-# the same command structure at any corner rounding if sharp states are ever wanted.
+# Every state carries its CRNR value (`corner`, round = CRNR / 100): the weight states are fully rounded
+# (CRNR 100), plus normal-cut corner states S 32/56/80 at CRNR 0 and 50. Command structure is identical in all.
 PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
-PATH_STATES = tuple((S, 33, None) for S in (32, 48, 56, 64, 72, 80)) + \
-    tuple((S, 16, 0.73 * 16) for S in (32, 64, 80))  # (S, opsz, opsz_h)
+PATH_STATES = tuple((S, 33, None, 100) for S in (32, 48, 56, 64, 72, 80)) + \
+    tuple((S, 16, 0.73 * 16, 100) for S in (32, 64, 80)) + \
+    tuple((S, 33, None, c) for c in (0, 50) for S in (32, 56, 80))  # (S, opsz, opsz_h, CRNR)
 PATH_GLYPHS = "betla"
 
 
@@ -181,14 +182,14 @@ def _d(commands: list[list]) -> str:
 
 
 def glyph_paths(states=PATH_STATES) -> dict:
-    """{ch: [{S, opsz, advance, commands, d}, ...]} straight from glyph_contours, one entry per state."""
+    """{ch: [{S, opsz, corner, advance, commands, d}, ...]} straight from glyph_contours, one entry per state."""
     out = {ch: [] for ch in PATH_GLYPHS}
-    for S, opsz, opsz_h in states:
+    for S, opsz, opsz_h, corner in states:
         bearings = reference.sidebearings(S, opsz_h)
         for ch in PATH_GLYPHS:
             lsb, advance = bearings[ch]
-            cmds = _commands(glyph_contours(ch, S, opsz_h), lsb)
-            out[ch].append(dict(S=S, opsz=opsz, advance=_r(PATH_SCALE * advance), commands=cmds, d=_d(cmds)))
+            cmds = _commands(glyph_contours(ch, S, opsz_h, corner / 100), lsb)
+            out[ch].append(dict(S=S, opsz=opsz, corner=corner, advance=_r(PATH_SCALE * advance), commands=cmds, d=_d(cmds)))
     return out
 
 
@@ -203,6 +204,8 @@ def write_paths_json(out_dir: Path) -> Path:
             sidebearings="LSB = RSB = gap / 2 around each glyph's nominal box; l is 1.05 S wide, so its "
                          "sidebearings are reduced by (lw - S) in total (lw - S)/2 per side",
             advance="2 (w + G), w the nominal width in drawing units, G the gap in drawing units"),
+        interpolation="Interpolate between neighbouring states along one axis at a time (S, opsz or corner). "
+                      "For e prefer neighbouring weights (32, 48, 56, 64, 72, 80) over 32 <-> 80 directly.",
         glyphs=glyph_paths())
     path = out_dir / "betlab-paths.json"
     path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")

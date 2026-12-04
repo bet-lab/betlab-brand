@@ -204,7 +204,7 @@ def test_spacing(built):  # 기본 위치(wght 640, opsz 33)에서 hb로 betlab�
 - Test: `tests/test_paths.py`
 
 **Interfaces:**
-- Produces: `export.glyph_paths(states) -> dict`, `export.write_paths_json(out_dir) -> Path`(`betlab-paths.json`: `upm`, `ascender`, `descender`, `spacing`, `glyphs`). 글자마다 상태 목록 `{S, opsz, advance, commands, d}`, 명령은 `["M",x,y]`·`["L",x,y]`·`["C",x1,y1,x2,y2,x,y]`·`["Z"]`(글꼴 단위, y 아래로, x에 LSB 포함, 소수 둘째 자리). 산출물 `dist/paths/betlab-paths.json`.
+- Produces: `export.glyph_paths(states) -> dict`, `export.write_paths_json(out_dir) -> Path`(`betlab-paths.json`: `upm`, `ascender`, `descender`, `spacing`, `glyphs`). 글자마다 상태 목록 `{S, opsz, corner, advance, commands, d}`, 명령은 `["M",x,y]`·`["L",x,y]`·`["C",x1,y1,x2,y2,x,y]`·`["Z"]`(글꼴 단위, y 아래로, x에 LSB 포함, 소수 둘째 자리). 산출물 `dist/paths/betlab-paths.json`. 모서리 상태: 보통 컷 S 32·56·80을 CRNR 0·50으로 더하고(`corner` 필드, 기존 상태는 100), 최상위 `interpolation`이 한 축씩 이웃 상태 사이만 보간하라고 안내한다.
 
 - [x] **Step 1: Write the failing tests** — (1) 글자마다 모든 상태의 명령 문자열이 같다; (2) S 32·80 명령 숫자의 평균 모양이 `reference.glyph(ch, 56)`과 IoU ≥ 0.97(e는 S에 비선형이라 0.957이 나와 문턱 0.95); (3) `d`를 다시 읽은 다각형이 `to_polygon(glyph_contours)`와 면적 IoU ≥ 0.999.
 - [x] **Step 2: Run** — Expected: FAIL.

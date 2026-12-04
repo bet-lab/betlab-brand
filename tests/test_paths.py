@@ -4,7 +4,7 @@ from helpers import area_iou
 
 from betlab_font import contours, export, raster, reference
 
-NORMAL = [s for s in export.PATH_STATES if s[1] == 33]
+NORMAL = [s for s in export.PATH_STATES if s[1] == 33 and s[3] == 100]
 TOKEN = re.compile(r"([MLCZ])([^MLCZ]*)")
 
 
@@ -51,11 +51,22 @@ def test_midpoint_of_extremes_matches_s56():
 
 
 def test_d_matches_contours():
-    for S, opsz, opsz_h in export.PATH_STATES:
-        paths = export.glyph_paths([(S, opsz, opsz_h)])
+    for S, opsz, opsz_h, corner in export.PATH_STATES:
+        paths = export.glyph_paths([(S, opsz, opsz_h, corner)])
         for ch, (st,) in paths.items():
             lsb = reference.sidebearings(S, opsz_h)[ch][0]
             shape = _poly(_parse_d(st["d"]), lambda x, y: (x / 2 - lsb, (730 - y) / 2))
-            truth = contours.to_polygon(contours.glyph_contours(ch, S, opsz_h))
+            truth = contours.to_polygon(contours.glyph_contours(ch, S, opsz_h, corner / 100))
             iou = area_iou(shape, truth)
-            assert iou >= 0.999, (ch, S, opsz)
+            assert iou >= 0.999, (ch, S, opsz, corner)
+
+
+def test_corner_midpoint_matches_round_half():
+    paths = export.glyph_paths([(56, 33, None, 0), (56, 33, None, 100)])
+    for ch, (sharp, rnd) in paths.items():
+        lsb = reference.sidebearings(56)[ch][0]
+        mid = [[a[0], *[(x + y) / 2 for x, y in zip(a[1:], b[1:])]] for a, b in zip(sharp["commands"], rnd["commands"])]
+        shape = _poly(mid, lambda x, y: (x / 2 - lsb, (730 - y) / 2))
+        iou = raster.iou(shape, reference.glyph(ch, 56, round=0.5))
+        print("corner-mid IoU", ch, round(iou, 4))
+        assert iou >= 0.98, (ch, iou)
