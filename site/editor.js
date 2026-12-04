@@ -75,20 +75,20 @@ function layout(S, opsz) {
   return { glyphs, advance: x };
 }
 
-function exportSVG() {
-  const { glyphs, advance } = layout(state.S, LOGO_OPSZ);
+function exportSVG(s = { ...state }) {
+  const { glyphs, advance } = layout(s.S, LOGO_OPSZ);
   const w = fmt(advance);
-  const rect = state.bg === "none" ? "" : `<rect width="${w}" height="${BOX}" fill="#${state.bg}"/>`;
+  const rect = s.bg === "none" ? "" : `<rect width="${w}" height="${BOX}" fill="#${s.bg}"/>`;
   const paths = glyphs.map(({ gid, x }) => {
     const d = { out: [], dx: x };
     font.drawGlyph(gid, draw, d);
-    return `<path fill="#${state.fg}" d="${d.out.join("")}"/>`;
+    return `<path fill="#${s.fg}" d="${d.out.join("")}"/>`;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${BOX}">${rect}${paths.join("")}</svg>\n`;
 }
 
-async function exportPNG(height = PNG_HEIGHT) {
-  const svg = exportSVG();
+async function exportPNG(height = PNG_HEIGHT, s = { ...state }) {
+  const svg = exportSVG(s);
   const w = Number(svg.match(/viewBox="0 0 ([\d.]+) /)[1]);
   const width = Math.max(1, Math.ceil((height * w) / BOX));
   const img = new Image();
@@ -146,9 +146,35 @@ function render() {
   el.bgNone.checked = state.bg === "none";
   if (state.bg !== "none") el.bg.value = `#${state.bg}`;
 
+  scheduleURL();
+}
+
+// WebKit throws SecurityError past ~100 history.replaceState calls in 10 s, so the shareable URL is
+// written only when the query changed, URL_DELAY ms after the last change (at once on "change").
+const URL_DELAY = 250;
+let urlTimer = null;
+
+function urlQuery() {
   const params = new URLSearchParams({ w: state.S, fg: state.fg, bg: state.bg });
   if (state.size !== null) params.set("size", state.size);
-  history.replaceState(null, "", `?${params}`);
+  return `?${params}`;
+}
+
+function writeURL() {
+  clearTimeout(urlTimer);
+  urlTimer = null;
+  const q = urlQuery();
+  if (q === location.search) return;
+  try {
+    history.replaceState(null, "", q);
+  } catch (err) {
+    scheduleURL(); // rate-limited: try again after the next pause
+  }
+}
+
+function scheduleURL() {
+  clearTimeout(urlTimer);
+  urlTimer = setTimeout(writeURL, URL_DELAY);
 }
 
 function download(blob, name) {
@@ -173,10 +199,16 @@ function bind() {
     state.bg = el.bgNone.checked ? "none" : el.bg.value.slice(1);
     render();
   });
-  $("dl-svg").addEventListener("click", () =>
-    download(new Blob([exportSVG()], { type: "image/svg+xml" }), `betlab-wordmark-S${state.S}.svg`));
-  $("dl-png").addEventListener("click", async () =>
-    download(await exportPNG(), `betlab-wordmark-S${state.S}.png`));
+  for (const node of [el.weight, el.weightNum, el.size, el.sizeNum, el.fg, el.bg, el.bgNone])
+    node.addEventListener("change", writeURL); // after the handlers above, so state is current
+  $("dl-svg").addEventListener("click", () => {
+    const s = { ...state }; // one snapshot for the file and its name
+    download(new Blob([exportSVG(s)], { type: "image/svg+xml" }), `betlab-wordmark-S${s.S}.svg`);
+  });
+  $("dl-png").addEventListener("click", async () => {
+    const s = { ...state };
+    download(await exportPNG(PNG_HEIGHT, s), `betlab-wordmark-S${s.S}.png`);
+  });
   window.addEventListener("resize", () => { if (state.size === null) render(); });
 }
 

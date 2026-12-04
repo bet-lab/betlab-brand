@@ -2,14 +2,14 @@ import pytest
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-from betlab_font import raster, reference
+from betlab_font import build, export, raster, reference
 from helpers import area_iou, e_slot, ink_gaps, instance, outline_of, reference_gaps
 
 
 def test_axes_and_glyphs(built):
     f = TTFont(built.with_suffix(".ttf"))
     assert {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in f["fvar"].axes} == {"wght": (320, 640, 800), "opsz": (16, 33, 33)}
-    assert set(f.getGlyphOrder()) >= {".notdef", "space", "b", "e", "t", "l", "a"}
+    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", "b", "e", "t", "l", "a"]
 
 
 def test_names_and_cmap(built):
@@ -62,3 +62,15 @@ def test_grid_matches_reference(built, S, h):
     op = h if h <= 24 else None
     for ch in "betla":
         assert area_iou(outline_of(inst, ch, unscale=2.0), reference.glyph(ch, S, op)) >= 0.99, ch
+
+
+def test_static_default_weight(built):  # spec "만들 것" 1: 기본 굵기 정적 판
+    static = built.with_name(f"betlabWordmarkDraft-S{export.LOGO_S}.ttf")
+    assert static.exists() and static.with_suffix(".woff2").exists()
+    f = TTFont(static)
+    assert "fvar" not in f and f.getGlyphOrder() == build.GLYPH_ORDER
+    assert f["name"].getDebugName(1) == "betlab Wordmark Draft"
+    vf = instance(built.with_suffix(".ttf"), 10 * export.LOGO_S, export.LOGO_FS)
+    # saving rounds coordinates to whole font units; the in-memory instance keeps fractions
+    assert area_iou(outline_of(f, "b"), outline_of(vf, "b")) >= 0.999
+    assert TTFont(static.with_suffix(".woff2")).getGlyphOrder() == build.GLYPH_ORDER

@@ -4,7 +4,8 @@ Axes: wght = 10 S (stroke thickness S in drawing units), opsz = CSS font-size in
 height h = 0.73 * font-size. Masters sit on a full grid of WEIGHTS x OPSZ_MASTERS, so the font
 interpolates bilinearly inside each cell. Drawing units (365 = ascender) are scaled by FONT_SCALE.
 
-Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2)
+Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
+the static default-weight instance OUT_DIR/betlabWordmarkDraft-S56.ttf and .woff2)
 """
 import subprocess
 import sys
@@ -13,15 +14,18 @@ from pathlib import Path
 
 import ufoLib2
 from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, SourceDescriptor
-from fontTools.ttLib import woff2
+from fontTools.ttLib import TTFont, woff2
+from fontTools.varLib import instancer
 
 from . import reference
+from .export import LOGO_FS, LOGO_S
 from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notdef
 
 FONT_SCALE = 2  # drawing 365 -> 730 font units
 UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, 0
 FAMILY = "betlab Wordmark Draft"
 FILE_STEM = "betlabWordmarkDraft-VF"
+STATIC_STEM = f"betlabWordmarkDraft-S{LOGO_S}"  # placeholder default weight, normal cut
 UNICODES = {"space": 0x20, "b": 0x62, "e": 0x65, "t": 0x74, "l": 0x6C, "a": 0x61}
 GLYPH_ORDER = [".notdef", "space", "b", "e", "t", "l", "a"]
 
@@ -121,7 +125,26 @@ def build_variable(out_dir: Path) -> Path:
         raise RuntimeError(f"fontmake failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
     out = ttf.with_suffix(".woff2")
     woff2.compress(str(ttf), str(out))
+    build_static(ttf)
     return out
+
+
+def build_static(vf_ttf: Path) -> Path:
+    """Static instance of the variable font at the placeholder default weight (export.LOGO_S) and the
+    normal cut (opsz export.LOGO_FS), written beside it as STATIC_STEM.ttf and .woff2; return the TTF."""
+    vf_ttf = Path(vf_ttf)
+    inst = instancer.instantiateVariableFont(TTFont(vf_ttf), {"wght": 10 * LOGO_S, "opsz": LOGO_FS},
+                                             updateFontNames=False)
+    name = inst["name"]
+    for nid, value in ((1, FAMILY), (2, "Regular"), (4, f"{FAMILY} S{LOGO_S}"),
+                       (6, f"{FAMILY.replace(' ', '')}-S{LOGO_S}")):
+        name.setName(value, nid, 3, 1, 0x409)
+    for nid in (16, 17, 25):
+        name.removeNames(nameID=nid)
+    ttf = vf_ttf.with_name(f"{STATIC_STEM}.ttf")
+    inst.save(str(ttf))
+    woff2.compress(str(ttf), str(ttf.with_suffix(".woff2")))
+    return ttf
 
 
 if __name__ == "__main__":
@@ -130,3 +153,5 @@ if __name__ == "__main__":
     path = build_variable(Path(sys.argv[1]))
     print(path.with_suffix(".ttf"))
     print(path)
+    print(path.with_name(f"{STATIC_STEM}.ttf"))
+    print(path.with_name(f"{STATIC_STEM}.woff2"))

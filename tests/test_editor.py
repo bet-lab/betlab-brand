@@ -65,3 +65,19 @@ def test_no_external_requests_or_console_errors(page_for, engine):
     p.evaluate("betlab.exportPNG()")
     assert p.external_requests == []
     assert p.console_errors == []
+
+
+def test_rapid_weight_changes_keep_the_url(page_for):  # WebKit rate-limits history.replaceState
+    p = page_for("webkit", "?w=56")
+    p.evaluate("""() => {
+        const w = document.getElementById("weight");
+        for (let i = 0; i < 300; i++) {
+            w.value = 32 + (i % 49);
+            w.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        w.value = 72;
+        w.dispatchEvent(new Event("input", { bubbles: true }));
+    }""")
+    assert p.evaluate("betlab.getState().S") == 72
+    p.wait_for_function("new URLSearchParams(location.search).get('w') === '72'", timeout=3000)
+    assert p.console_errors == []
