@@ -47,6 +47,19 @@ DEFAULT = (64, 33)  # (S, opsz): wght 640, opsz 33 (and CRNR 100)
 CORNER_TAG, CORNER_NAME = "CRNR", "Corner"
 CORNERS = (0, 50, 100)
 CORNER_DEFAULT = 100
+# Horizontal-stroke contrast: CNTR user value = 100 x contrast (reference.params), 100 = today's strokes,
+# 60 = the lightest (e bar, e top/bottom and t crossbar at 0.6 of their thickness). Below about 0.57 the
+# corner radius would follow the thinner bar and change b, l and a too; at 0.6 it is still 0.2 S.
+CONTRAST_TAG, CONTRAST_NAME = "CNTR", "Contrast"
+CONTRAST_RANGE = (60, 100)
+CONTRAST_DEFAULT = 100
+# e bar height: EBAR user value = ebar, drawing units up. The axis must keep checks.verdict passing at every
+# weight and contrast: at S 80 and CNTR 100 the lower opening is already at its limit (0.45 S, room 0.38
+# down) and the upper counter has 7.09 of room up (checks.ebar_room), so the bar can only move up, by at
+# most 6 (about 1 unit of margin). At CNTR 60 or at lighter weights there is far more room.
+EBAR_TAG, EBAR_NAME = "EBAR", "E Bar"
+EBAR_RANGE = (0, 6)
+EBAR_DEFAULT = 0
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:

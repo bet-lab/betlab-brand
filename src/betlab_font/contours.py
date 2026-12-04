@@ -300,14 +300,19 @@ def _e(p: dict) -> list[Contour]:
     _check_fits(0.0, bar_end[0] - start[0], "e bar underside")
     _check_fits(0.0, slot_end[0] - a[0], "e slot bottom")
     _check_fits(0.0, t3 - t_end, "e lower counter arc")
-    _check_fits(0.0, -a1, "e outer circle: right extreme")
     _check_fits(0.0, a2 - 270, "e outer circle: bottom extreme")
     # The circle's inner on-curve points sit at its four extremes in every master. Points that slide along
     # the circle between masters would interpolate along a chord and cut into the ring (IoU 0.983 at S 48
     # between the S 32 and S 64 masters), and on-curve extremes keep the control box equal to the ink box.
-    outer = (Pen(start).line_to(bar_end)
-             .arc_to(on_circle1, o1, pieces=1)
-             .arc(C, R, a1, 0, pieces=1).arc(C, R, 0, 90).arc(C, R, 90, 180).arc(C, R, 180, 270)
+    # A thin or raised bar (low contrast, ebar up) can put the fillet's end above the right extreme (a1 > 0):
+    # the right extreme then lies in the slot, the ink's rightmost point is the fillet's end itself, and the
+    # piece up to the extreme becomes a zero-length curve there, so the structure stays the same.
+    outer = Pen(start).line_to(bar_end).arc_to(on_circle1, o1, pieces=1)
+    if a1 <= 0:
+        outer.arc(C, R, a1, 0, pieces=1).arc(C, R, 0, 90)
+    else:
+        outer.curve_to(on_circle1, on_circle1, on_circle1).arc(C, R, a1, 90, pieces=1)
+    outer = (outer.arc(C, R, 90, 180).arc(C, R, 180, 270)
              .arc(C, R, 270, a2, end=on_circle2, pieces=1)
              .arc_to(slot_end, o2, pieces=2)
              .line_to(a))
@@ -359,10 +364,13 @@ def notdef() -> list[Contour]:
     return [outer, hole]
 
 
-def glyph_contours(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> list[Contour]:
+def glyph_contours(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0,
+                   contrast: float = 1.0, ebar: float = 0.0) -> list[Contour]:
     """Contours of one glyph at weight S, optical size opsz_h and corner rounding `round` (1 = the full
-    fillets, 0 = sharp corners), in drawing units (y up, box left x = 0)."""
-    return _GLYPH[ch](full_params(S, opsz_h, round))
+    fillets, 0 = sharp corners), in drawing units (y up, box left x = 0). `contrast` (horizontal-stroke
+    thickness factor, e and t) and `ebar` (e bar moved up, drawing units) as in `reference.params`; the
+    point structure does not depend on them either."""
+    return _GLYPH[ch](full_params(S, opsz_h, round, contrast, ebar))
 
 
 def signature(contours: list[Contour]) -> tuple:

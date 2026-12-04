@@ -179,3 +179,42 @@ def test_corner_fillet_that_does_not_fit_fails():
 
 def test_iou_of_two_empty_shapes():
     assert raster.iou(Polygon(), Polygon()) == 1.0
+
+
+# Contrast and e bar height (CNTR, EBAR): the axis ends, one mixed corner and a midpoint.
+CE = [(build.CONTRAST_RANGE[0] / 100, build.EBAR_RANGE[0]), (1.0, build.EBAR_RANGE[1]),
+      (build.CONTRAST_RANGE[0] / 100, build.EBAR_RANGE[1]), (0.8, sum(build.EBAR_RANGE) / 2)]
+
+
+@pytest.mark.parametrize("ch", GLYPHS)
+def test_same_structure_at_every_contrast_and_ebar(ch):
+    sigs = {contours.signature(contours.glyph_contours(ch, S, op, r, c, e))
+            for S, op in LOC for r in ROUNDS for c, e in CE + [(1.0, 0.0)]}
+    assert len(sigs) == 1
+
+
+@pytest.mark.parametrize("c,e", CE)
+@pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("ch", ["e", "t"])
+@pytest.mark.parametrize("S,op", LOC)
+def test_contrast_and_ebar_follow_reference(ch, S, op, r, c, e):
+    """Same bars as at the default: IoU >= 0.995, area difference <= 0.1 %, Hausdorff <= 0.5 (measured: e
+    0.14, t 0.04)."""
+    cs = contours.glyph_contours(ch, S, op, r, c, e)
+    ref = reference.glyph(ch, S, op, r, c, e)
+    ours = contours.to_polygon(cs)
+    assert raster.iou(cs, ref) >= 0.995
+    assert ours.symmetric_difference(ref).area <= 1e-3 * ref.area
+    assert ours.boundary.hausdorff_distance(ref.boundary) <= 0.5
+
+
+@pytest.mark.parametrize("ch", ["b", "l", "a"])
+def test_contrast_and_ebar_leave_b_l_a_alone(ch):
+    """Only e and t carry the contrast and only e the bar height, so the font's sources for those axes hold
+    just those glyphs."""
+    for S, op in LOC:
+        for r in ROUNDS:
+            base = contours.glyph_contours(ch, S, op, r)
+            assert all(contours.glyph_contours(ch, S, op, r, c, e) == base for c, e in CE)
+    for S, op in LOC:
+        assert contours.glyph_contours("t", S, op, 1.0, 1.0, build.EBAR_RANGE[1]) == contours.glyph_contours("t", S, op)

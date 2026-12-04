@@ -4,9 +4,10 @@ from .reference import full_params
 LIMIT = 0.45
 
 
-def white_features(S: float, opsz_h: float | None = None) -> dict[str, float]:
+def white_features(S: float, opsz_h: float | None = None, contrast: float = 1.0,
+                   ebar: float = 0.0) -> dict[str, float]:
     """White-space sizes in picture units (365 high); used to judge clogging at small sizes."""
-    p = full_params(S, opsz_h); Rr, R = p["Rr"], p["R"]
+    p = full_params(S, opsz_h, 1.0, contrast, ebar); Rr, R = p["Rr"], p["R"]
     ry = Rr - p["e_tb"]
     up = ry + p["bar"][0]
     lo = ry - p["bar"][1]
@@ -14,13 +15,22 @@ def white_features(S: float, opsz_h: float | None = None) -> dict[str, float]:
             "글자 사이": p["G"] - ((p["lw"] - S) / 2), "t 가로획 아래": (p["H"] - S) - p["tbar"][1]}
 
 
-def verdict(S: float, h: float | None, opsz_h: float | None = None) -> list[str]:
+def verdict(S: float, h: float | None, opsz_h: float | None = None, contrast: float = 1.0,
+            ebar: float = 0.0) -> list[str]:
     """Issues for weight S rendered `h` px tall (None = large). Empty list = pass.
     Large: e inner spaces and below-crossbar space must be >= LIMIT * S. At h: no white feature under 1 px."""
-    f = white_features(S, opsz_h); issues = []
+    f = white_features(S, opsz_h, contrast, ebar); issues = []
     for k in ("e 위 속공간", "e 아래 속공간", "t 가로획 아래"):
         if f[k] < LIMIT * S: issues.append(f"{k} 막힘({f[k]:.0f})")
     if h:
         for k, v in f.items():
             if v * h / 365 < 1.0: issues.append(f"{k} {v*h/365:.1f}px")
     return issues
+
+
+def ebar_room(S: float, contrast: float = 1.0) -> tuple[float, float]:
+    """(down, up): how far (drawing units) the e bar can move from its default position before the lower
+    opening or the upper counter falls below LIMIT * S. The slot and the letter gaps do not depend on
+    the bar position, so this is the whole e envelope of `verdict` for the bar height."""
+    f = white_features(S, None, contrast)
+    return f["e 아래 속공간"] - LIMIT * S, f["e 위 속공간"] - LIMIT * S
