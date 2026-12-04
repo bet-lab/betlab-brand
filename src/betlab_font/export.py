@@ -104,7 +104,7 @@ def favicon_svg(size: int, fg: str = FAVICON_FG, S: float = LOGO_S, font: Path |
         return ttf, x0, content, max(content, HEIGHT) / (1 - 2 * FAVICON_PAD)
 
     side = layout(OPSZ_RANGE[1])[3]
-    ttf, x0, content, side = layout(_opsz(size * HEIGHT / side / 0.73))
+    ttf, x0, content, side = layout(_opsz(size * HEIGHT / side / (HEIGHT / 1000)))
     left = (side - content) / 2
     top = (side - HEIGHT) / 2
     body = (f'<path fill="{fg}" d="{_glyph_path(ttf, "b", left - x0, top)}"/>'
