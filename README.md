@@ -37,7 +37,7 @@ scripts/build_site.sh                       # dist/ 와 site/font·site/logo 를
 scripts/build_site.sh && uv run python -m http.server -d site -b 127.0.0.1 8000
 ```
 
-GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`)로 받을 수 있다. `main`에 push하면 `site/`를 GitHub Pages로 게시하는 단계가 따라 도는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
+GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`)로 받을 수 있다. `main`에 push하면 그 시점 `main` 최신 커밋을 다시 빌드해 `site/`를 GitHub Pages로 게시하는 단계가 따라 도는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
 
 ## 게시되는 파일
 
