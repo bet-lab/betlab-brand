@@ -6,7 +6,8 @@ import * as hb from "./vendor/harfbuzzjs/index.mjs";
 
 const UPM = 1000;
 const BOX = 730; // wordmark box height in font units
-const S_RANGE = [32, 80];
+const S_RANGE = [32, 70]; // the editor stops at S 70; the font axis itself goes to 80
+const LS_RANGE = [-40, 120]; // letter-spacing in font units, added to every gap between letters
 const S_DEFAULT = 54; // default weight chosen by the owner (2026-12-04)
 const FG_DEFAULT = "17181b";
 const OPSZ_RANGE = [16, 33];
@@ -25,7 +26,8 @@ const opszFor = (h) => clamp(fontSize(h), ...OPSZ_RANGE);
 const variations = (S, h) => `"wght" ${10 * S}, "opsz" ${fmt(opszFor(h))}`;
 
 function parseNumber(raw, [lo, hi], fallback) {
-  const n = Number.parseFloat(raw);
+  const str = String(raw ?? "").trim();
+  const n = /^-?\d+(\.\d+)?$/.test(str) ? Number.parseFloat(str) : NaN;
   return Number.isFinite(n) ? clamp(Math.round(n), lo, hi) : fallback;
 }
 
@@ -39,12 +41,13 @@ const state = {
   fg: parseHex(query.get("fg"), FG_DEFAULT),
   bg: parseHex(query.get("bg"), "none"),
   size: parseNumber(query.get("size"), SIZE_RANGE, null), // null: fit the stage width
+  ls: parseNumber(query.get("ls"), LS_RANGE, 0),
 };
 
 const $ = (id) => document.getElementById(id);
 const el = {
   stage: $("stage"), preview: $("preview"), meta: $("meta"),
-  weight: $("weight"), weightNum: $("weight-num"), size: $("size"), sizeNum: $("size-num"),
+  weight: $("weight"), weightNum: $("weight-num"), ls: $("ls"), lsNum: $("ls-num"), size: $("size"), sizeNum: $("size-num"),
   fg: $("fg"), fgHex: $("fg-hex"), bg: $("bg"), bgNone: $("bg-none"),
   samples: [...document.querySelectorAll(".sample")],
 };
@@ -60,7 +63,7 @@ draw.setCubicToFunc((ax, ay, bx, by, x, y, d) =>
 draw.setClosePathFunc((d) => d.out.push("Z"));
 
 /** Glyph ids and pen positions of the word at weight S and the given opsz, in font units. */
-function layout(S, opsz) {
+function layout(S, opsz, ls = 0) {
   font.setVariations([new hb.Variation("wght", 10 * S), new hb.Variation("opsz", opsz)]);
   const buf = new hb.Buffer();
   buf.addText(TEXT);
@@ -69,14 +72,14 @@ function layout(S, opsz) {
   let x = 0;
   const glyphs = buf.getGlyphInfos().map((info, i) => {
     const g = { gid: info.codepoint, x };
-    x += buf.getGlyphPositions()[i].xAdvance;
+    x += buf.getGlyphPositions()[i].xAdvance + ls; // ls after every letter, trimmed below
     return g;
   });
-  return { glyphs, advance: x };
+  return { glyphs, advance: x - ls }; // no space after the last letter
 }
 
 function exportSVG(s = { ...state }) {
-  const { glyphs, advance } = layout(s.S, LOGO_OPSZ);
+  const { glyphs, advance } = layout(s.S, LOGO_OPSZ, s.ls);
   const w = fmt(advance);
   const rect = s.bg === "none" ? "" : `<rect width="${w}" height="${BOX}" fill="#${s.bg}"/>`;
   const paths = glyphs.map(({ gid, x }) => {
@@ -106,14 +109,20 @@ async function exportPNG(height = PNG_HEIGHT, s = { ...state }) {
 function fitHeight() {
   const cs = getComputedStyle(el.stage);
   const avail = el.stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const { advance } = layout(state.S, LOGO_OPSZ);
-  return clamp(Math.floor((avail * BOX) / advance), SIZE_RANGE[0], FIT_MAX);
+  const fit = (opsz) => clamp(Math.floor((avail * BOX) / layout(state.S, opsz, state.ls).advance), SIZE_RANGE[0], FIT_MAX);
+  let h = fit(LOGO_OPSZ);
+  for (let i = 0; i < 3; i++) { // the preview uses opsz for h, so measure with that
+    const next = fit(opszFor(h));
+    if (next === h) break;
+    h = next;
+  }
+  return h;
 }
 
 const currentHeight = () => state.size ?? fitHeight();
 
 function getState() {
-  return { S: state.S, fg: state.fg, bg: state.bg, size: currentHeight() };
+  return { S: state.S, ls: state.ls, fg: state.fg, bg: state.bg, size: currentHeight() };
 }
 
 function paintGround(node) {
@@ -125,6 +134,9 @@ function setWord(node, h) {
   node.style.fontSize = `${fmt(fontSize(h))}px`;
   node.style.fontVariationSettings = variations(state.S, h);
   node.style.color = `#${state.fg}`;
+  // Same gap as the export: ls/1000 em after each letter, the one after the last cancelled.
+  node.style.letterSpacing = `${state.ls / 1000}em`;
+  node.style.marginRight = `${-state.ls / 1000}em`;
 }
 
 function render() {
@@ -140,6 +152,7 @@ function render() {
     sample.querySelector(".meta").style.color = state.bg === "none" ? "" : `#${state.fg}`;
   });
   el.weight.value = el.weightNum.value = state.S;
+  el.ls.value = el.lsNum.value = state.ls;
   el.size.value = el.sizeNum.value = h;
   el.fg.value = `#${state.fg}`;
   el.fgHex.textContent = `#${state.fg}`;
@@ -156,6 +169,7 @@ let urlTimer = null;
 
 function urlQuery() {
   const params = new URLSearchParams({ w: state.S, fg: state.fg, bg: state.bg });
+  params.set("ls", state.ls);
   if (state.size !== null) params.set("size", state.size);
   return `?${params}`;
 }
@@ -188,9 +202,12 @@ function download(blob, name) {
 
 function bind() {
   const onWeight = (e) => { state.S = parseNumber(e.target.value, S_RANGE, state.S); render(); };
+  const onLs = (e) => { state.ls = parseNumber(e.target.value, LS_RANGE, state.ls); render(); };
   const onSize = (e) => { state.size = parseNumber(e.target.value, SIZE_RANGE, state.size); render(); };
   el.weight.addEventListener("input", onWeight);
   el.weightNum.addEventListener("change", onWeight);
+  el.ls.addEventListener("input", onLs);
+  el.lsNum.addEventListener("change", onLs);
   el.size.addEventListener("input", onSize);
   el.sizeNum.addEventListener("change", onSize);
   el.fg.addEventListener("input", () => { state.fg = el.fg.value.slice(1); render(); });
@@ -199,7 +216,7 @@ function bind() {
     state.bg = el.bgNone.checked ? "none" : el.bg.value.slice(1);
     render();
   });
-  for (const node of [el.weight, el.weightNum, el.size, el.sizeNum, el.fg, el.bg, el.bgNone])
+  for (const node of [el.weight, el.weightNum, el.ls, el.lsNum, el.size, el.sizeNum, el.fg, el.bg, el.bgNone])
     node.addEventListener("change", writeURL); // after the handlers above, so state is current
   $("dl-svg").addEventListener("click", () => {
     const s = { ...state }; // one snapshot for the file and its name

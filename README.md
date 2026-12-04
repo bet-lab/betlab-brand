@@ -6,7 +6,7 @@
 ## 현재 상태
 
 - 디자인을 정하는 단계다. 정한 것과 남은 것은 [설계 문서](docs/superpowers/specs/2026-12-04-betlab-brand-design.md)에 있다.
-- 워드마크는 옛 로고의 글자를 규칙으로 다시 지은 시스템 서체로 만든다(굵기 축 S 32~80, 작은 크기 판).
+- 워드마크는 옛 로고의 글자를 규칙으로 다시 지은 시스템 서체로 만든다(굵기 축 S 32~80, 편집 페이지는 S 70까지, 작은 크기 판).
 - 정사각형 틀에서 그린 연구실 심볼은 보류했다.
 - 워드마크 서체(가변 판과 기본 굵기 정적 판), 로고 파일, 편집 페이지가 생겼다. 기본 굵기는 S 54로 정했다. 서체 이름, 라이선스, 색, 함께 쓸 한글 서체는 아직 정하지 않았다.
 
@@ -18,7 +18,7 @@
 | `src/` | 서체 소스(윤곽·굵기 축 정의)와 빌드 코드 |
 | `tests/` | 서체·내보내기·편집 페이지 시험(pytest, Playwright chromium·webkit) |
 | `scripts/` | `build_font.sh`, `export_logos.sh`, `build_site.sh` |
-| `site/` | 워드마크 편집 페이지(굵기·색·크기 미리보기, SVG·PNG 내려받기). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
+| `site/` | 워드마크 편집 페이지(굵기 S 32~70·자간·색·크기 미리보기, SVG·PNG 내려받기). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
 | `poc/tools/` | 디자인 결정을 위해 만든 PoC 스크립트(Python, fontTools·skia-pathops) |
 | `poc/sheets/` | 초기 견본 페이지(대소문자 구성, 서체, 굵기, 쓰임) |
 
