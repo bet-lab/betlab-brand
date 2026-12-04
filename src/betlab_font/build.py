@@ -59,7 +59,7 @@ def master(S: float, opsz: float, opsz_h: float | None) -> ufoLib2.Font:
     spacing); `l` is lw wide on a nominal width S, so it reaches (lw - S)/2 into each sidebearing."""
     p = reference.full_params(S, opsz_h)
     G = p["G"]
-    nominal = {ch: w for ch, _, _, w in reference.word(S, opsz_h, "betla")}
+    bearings = reference.sidebearings(S, opsz_h)
     font = ufoLib2.Font()
     info = font.info
     info.familyName = FAMILY
@@ -75,11 +75,10 @@ def master(S: float, opsz: float, opsz_h: float | None) -> ufoLib2.Font:
     g.width = (NOTDEF_WIDTH + G) * FONT_SCALE
     g = font.newGlyph("space")
     g.width = ADVANCE_SPACE * FONT_SCALE
-    for ch, w in nominal.items():
-        overhang = (p["lw"] - S) / 2 if ch == "l" else 0
+    for ch, (lsb, advance) in bearings.items():
         g = font.newGlyph(ch)
-        _draw(g.getPen(), glyph_contours(ch, S, opsz_h), G / 2 - overhang)
-        g.width = (w + G) * FONT_SCALE
+        _draw(g.getPen(), glyph_contours(ch, S, opsz_h), lsb)
+        g.width = advance * FONT_SCALE
     for name, code in UNICODES.items():
         font[name].unicodes = [code]
     return font

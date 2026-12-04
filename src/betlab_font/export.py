@@ -5,7 +5,9 @@ the word's total advance, sidebearings included. The font has no kerning, so lay
 advances is what a shaper would do.
 
 Usage: python -m betlab_font.export OUT_DIR   (needs dist/font/ from betlab_font.build)
+       python -m betlab_font.export --paths OUT_DIR   (betlab-paths.json; no font needed)
 """
+import json
 import math
 import re
 import sys
@@ -17,6 +19,9 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
+
+from . import reference
+from .contours import glyph_contours
 
 DEFAULT_FONT = Path(__file__).resolve().parents[2] / "dist/font/betlabWordmarkDraft-VF.ttf"
 HEIGHT = 730  # wordmark box height in font units
@@ -134,8 +139,69 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
     return written
 
 
+# Path data for morphing: per-glyph outlines whose command structure is identical in every state.
+PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
+PATH_STATES = tuple((S, 33, None) for S in (32, 48, 56, 64, 72, 80)) + \
+    tuple((S, 16, 0.73 * 16) for S in (32, 64, 80))  # (S, opsz, opsz_h)
+PATH_GLYPHS = "betla"
+
+
+def _r(v: float) -> float:
+    return round(v, 2) + 0.0  # + 0.0 turns -0.0 into 0.0
+
+
+def _commands(contours, lsb: float) -> list[list]:
+    """Contours (drawing units, y up) as M/L/C/Z commands in font units, y down, LSB included."""
+    def pt(p):
+        return [_r(PATH_SCALE * (p[0] + lsb)), _r(HEIGHT - PATH_SCALE * p[1])]
+    cmds = []
+    for contour in contours:
+        cmds.append(["M", *pt(contour[-1][1][-1])])
+        for kind, pts in contour:
+            cmds.append(["L" if kind == "line" else "C", *(v for p in pts for v in pt(p))])
+        cmds.append(["Z"])
+    return cmds
+
+
+def _d(commands: list[list]) -> str:
+    return "".join(c[0] + " ".join(f"{v:g}" for v in c[1:]) for c in commands)
+
+
+def glyph_paths(states=PATH_STATES) -> dict:
+    """{ch: [{S, opsz, advance, commands, d}, ...]} straight from glyph_contours, one entry per state."""
+    out = {ch: [] for ch in PATH_GLYPHS}
+    for S, opsz, opsz_h in states:
+        bearings = reference.sidebearings(S, opsz_h)
+        for ch in PATH_GLYPHS:
+            lsb, advance = bearings[ch]
+            cmds = _commands(glyph_contours(ch, S, opsz_h), lsb)
+            out[ch].append(dict(S=S, opsz=opsz, advance=_r(PATH_SCALE * advance), commands=cmds, d=_d(cmds)))
+    return out
+
+
+def write_paths_json(out_dir: Path) -> Path:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    data = dict(
+        upm=1000, ascender=HEIGHT, descender=0,
+        spacing=dict(
+            unit="font units (2 x drawing units); x includes the left sidebearing, y is down (y = 730 - 2 y_draw)",
+            gap="normal cut: 52 (= 2 x 26); small cut: max(52, 2 x 1.3 x 365 / h), h = wordmark height in px",
+            sidebearings="LSB = RSB = gap / 2 around each glyph's nominal box; l is 1.05 S wide, so its "
+                         "sidebearings are reduced by (lw - S) in total (lw - S)/2 per side",
+            advance="2 (w + G), w the nominal width in drawing units, G the gap in drawing units"),
+        glyphs=glyph_paths())
+    path = out_dir / "betlab-paths.json"
+    path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")
+    return path
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: python -m betlab_font.export OUT_DIR")
-    for path in export_logos(Path(sys.argv[1])):
-        print(path)
+    args = sys.argv[1:]
+    if len(args) == 2 and args[0] == "--paths":
+        print(write_paths_json(Path(args[1])))
+    elif len(args) == 1:
+        for path in export_logos(Path(args[0])):
+            print(path)
+    else:
+        sys.exit("usage: python -m betlab_font.export OUT_DIR | --paths OUT_DIR")

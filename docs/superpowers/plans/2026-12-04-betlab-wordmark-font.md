@@ -13,6 +13,7 @@
 ## 진행 상황 (2026-12-04 18:20 KST)
 
 - Task 1–7 구현과 단계별 리뷰, 브랜치 전체 리뷰, 독립 Codex 리뷰를 마쳤다. 지적은 `2a5bd7e`에서 고쳤다. PR #1.
+- Task 5b(경로 데이터 `dist/paths/betlab-paths.json`, 모핑용)를 더했다. Svelte 컴포넌트는 이 작업 밖.
 - 계획과 달라진 점: 마스터 16개(wght 320·480·640·800 × opsz 16·16/0.73·24/0.73·33), harfbuzzjs 1.6.4를 `site/vendor/`에 둠(CDN 없음), 내보내기는 TTF를 읽음(harfbuzzjs가 WOFF2를 못 읽음), 기본 굵기 정적 판 S 56(자리표시).
 - 이어 갈 곳
   1. Task 6 Step 5 — 편집 페이지 PoC를 소유자가 확인, 기본 굵기 결정 → `export.LOGO_S`, `site/editor.js`의 기본값, 정적 판 이름을 함께 바꾼다.
@@ -192,6 +193,23 @@ def test_spacing(built):  # 기본 위치(wght 640, opsz 33)에서 hb로 betlab�
 - [x] **Step 3: Implement** — 인스턴스(`instancer`) → `SVGPathPen`으로 SVG. PNG는 새 의존성 없이 Playwright chromium으로 SVG를 띄워 찍는다.
 - [x] **Step 4: Run** — Expected: PASS.
 - [x] **Step 5: Commit** `git commit -m "feat: 워드마크 SVG·PNG와 파비콘 자리표시를 내보낸다"`
+
+### Task 5b: 경로 데이터 내보내기
+
+모핑·점 모으기용으로 글자별 경로 데이터를 낸다. 상태(굵기·크기)가 달라도 명령 구조가 같아 숫자만 선형 보간할 수 있다. 서체를 거치지 않고 `glyph_contours`에서 바로 만든다.
+
+**Files:**
+- Modify: `src/betlab_font/export.py`, `src/betlab_font/reference.py`(`sidebearings` 추출, `build.master`가 같은 함수를 쓴다), `scripts/export_logos.sh`, `.github/workflows/build.yml`(아티팩트 경로 한 줄), `README.md`
+- Test: `tests/test_paths.py`
+
+**Interfaces:**
+- Produces: `export.glyph_paths(states) -> dict`, `export.write_paths_json(out_dir) -> Path`(`betlab-paths.json`: `upm`, `ascender`, `descender`, `spacing`, `glyphs`). 글자마다 상태 목록 `{S, opsz, advance, commands, d}`, 명령은 `["M",x,y]`·`["L",x,y]`·`["C",x1,y1,x2,y2,x,y]`·`["Z"]`(글꼴 단위, y 아래로, x에 LSB 포함, 소수 둘째 자리). 산출물 `dist/paths/betlab-paths.json`.
+
+- [x] **Step 1: Write the failing tests** — (1) 글자마다 모든 상태의 명령 문자열이 같다; (2) S 32·80 명령 숫자의 평균 모양이 `reference.glyph(ch, 56)`과 IoU ≥ 0.97(e는 S에 비선형이라 0.957이 나와 문턱 0.95); (3) `d`를 다시 읽은 다각형이 `to_polygon(glyph_contours)`와 면적 IoU ≥ 0.999.
+- [x] **Step 2: Run** — Expected: FAIL.
+- [x] **Step 3: Implement** — 위 인터페이스. `python -m betlab_font.export --paths dist/paths`, `scripts/export_logos.sh`가 호출.
+- [x] **Step 4: Run** — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "feat: 글자별 경로 데이터를 내보낸다(모핑용)"`
 
 ### Task 6: 편집 페이지
 

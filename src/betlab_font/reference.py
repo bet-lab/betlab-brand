@@ -114,3 +114,15 @@ def word(S: float, opsz_h: float | None = None, text: str = "betlab") -> list[tu
             g, w = _GLYPH[ch](x, p)
         out.append((ch, _finish(g, p), x, w)); x += w + p["G"]
     return out
+
+
+def sidebearings(S: float, opsz_h: float | None = None) -> dict[str, tuple[float, float]]:
+    """Per glyph (left sidebearing, advance) in drawing units: LSB = RSB = G/2 around the nominal box,
+    advance = w + G; `l` (lw wide on a nominal width S) reaches (lw - S)/2 into each sidebearing."""
+    p = full_params(S, opsz_h)
+    G = p["G"]
+    out = {}
+    for ch, _, _, w in word(S, opsz_h, "betla"):
+        overhang = (p["lw"] - S) / 2 if ch == "l" else 0
+        out[ch] = (G / 2 - overhang, w + G)
+    return out

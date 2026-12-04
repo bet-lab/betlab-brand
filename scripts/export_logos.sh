@@ -3,3 +3,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 uv run python -m betlab_font.export dist/logo
+uv run python -m betlab_font.export --paths dist/paths
