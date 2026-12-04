@@ -11,7 +11,7 @@ Concave corners stay sharp.
 """
 import math
 
-from shapely.geometry import LinearRing, Polygon
+from shapely.geometry import LinearRing, MultiPolygon, Polygon
 from shapely.ops import unary_union
 
 from .reference import full_params
@@ -22,6 +22,8 @@ Contour = list[Segment]
 
 _EPS = 1e-6
 
+ADVANCE_SPACE = 132.5  # advance width of `space`, drawing units (265 font units at FONT_SCALE 2)
+
 
 def _sub(a: Point, b: Point) -> Point:
     return (a[0] - b[0], a[1] - b[1])
@@ -30,6 +32,12 @@ def _sub(a: Point, b: Point) -> Point:
 def _unit(v: Point) -> Point:
     n = math.hypot(*v)
     return (v[0] / n, v[1] / n)
+
+
+def _check_fits(need: float, have: float, what: str) -> None:
+    """A fillet or a straight run must not use more length than its edge provides."""
+    if need > have + 1e-9:
+        raise ValueError(f"{what}: needs {need:.4f}, has {have:.4f}")
 
 
 class Pen:
@@ -46,16 +54,17 @@ class Pen:
         return self
 
     def arc(self, center: Point, rx: float, a0: float, a1: float, ry: float | None = None,
-            end: Point | None = None) -> "Pen":
+            end: Point | None = None, pieces: int | None = None) -> "Pen":
         """Elliptical arc around `center` from parametric angle a0 to a1 (degrees; a1 < a0 runs clockwise).
 
-        The current point must lie at angle a0. The sweep is cut into equal pieces of at most 90 degrees,
-        each one cubic with handles 4/3 tan(piece / 4) times the radius (0.5523 r for a quarter).
-        `end`, if given, replaces the computed final point exactly.
+        The current point must lie at angle a0. The sweep is cut into `pieces` equal cubics (default: as
+        few as keep each piece within 90 degrees), each with handles 4/3 tan(piece / 4) times the radius
+        (0.5523 r for a quarter). Pass `pieces` whenever the sweep varies between masters, so the point
+        structure does not. `end`, if given, replaces the computed final point exactly.
         """
         ry = rx if ry is None else ry
         cx, cy = center
-        n = max(1, math.ceil(abs(a1 - a0) / 90 - _EPS))
+        n = pieces if pieces is not None else max(1, math.ceil(abs(a1 - a0) / 90 - _EPS))
         step = math.radians(a1 - a0) / n
         k = 4 / 3 * math.tan(step / 4)
         t0 = math.radians(a0)
@@ -72,30 +81,38 @@ class Pen:
             t0 = t1
         return self
 
-    def arc_to(self, end: Point, center: Point) -> "Pen":
-        """Circular arc from the current point to `end` around `center`, the short way (sweep < 180 degrees)."""
+    def arc_to(self, end: Point, center: Point, pieces: int | None = None) -> "Pen":
+        """Circular arc from the current point to `end` around `center`, the short way.
+
+        A half turn has no short way, so a sweep of 180 degrees raises ValueError.
+        """
         r = math.hypot(*_sub(self.cur, center))
         assert abs(math.hypot(*_sub(end, center)) - r) < 1e-6 * max(1.0, r), "end is not on the circle"
         a0 = math.degrees(math.atan2(self.cur[1] - center[1], self.cur[0] - center[0]))
         a1 = math.degrees(math.atan2(end[1] - center[1], end[0] - center[0]))
         sweep = (a1 - a0 + 180) % 360 - 180
-        return self.arc(center, r, a0, a0 + sweep, end=end)
+        if abs(sweep) > 180 - 1e-6:
+            raise ValueError(f"arc from {self.cur} to {end} is a half turn: direction is ambiguous")
+        return self.arc(center, r, a0, a0 + sweep, end=end, pieces=pieces)
 
     def round_corner(self, corner: Point, toward: Point, radius: float) -> "Pen":
         """Line toward `corner`, then a circular fillet tangent to both edges instead of the corner itself.
 
         The incoming edge runs from the current point to `corner`; the outgoing edge runs from `corner`
         toward `toward`. Works for any line-line angle; for a right angle the fillet is a quarter circle.
+        Raises ValueError if the fillet needs more of either edge than the edge has.
         """
         u = _unit(_sub(corner, self.cur))
         v = _unit(_sub(toward, corner))
         turn = math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])
         t = radius * math.tan(abs(turn) / 2)
+        _check_fits(t, math.dist(self.cur, corner), f"fillet at {corner}: incoming edge")
+        _check_fits(t, math.dist(corner, toward), f"fillet at {corner}: outgoing edge")
         t1 = (corner[0] - u[0] * t, corner[1] - u[1] * t)
         t2 = (corner[0] + v[0] * t, corner[1] + v[1] * t)
         side = 1 if turn > 0 else -1  # centre lies on the inside of the turn: left of u for a left turn
         center = (t1[0] - side * u[1] * radius, t1[1] + side * u[0] * radius)
-        return self.line_to(t1).arc_to(t2, center)
+        return self.line_to(t1).arc_to(t2, center, pieces=1)
 
     def close(self) -> Contour:
         """Finish the contour; the last segment must end at the start point (snapped exactly)."""
@@ -154,7 +171,133 @@ def _t(p: dict) -> list[Contour]:
             .close()]
 
 
-_GLYPH = dict(b=_b, l=_l, t=_t)
+def _bisect(f, lo: float, hi: float, what: str) -> float:
+    """Root of f on [lo, hi]; f(lo) and f(hi) must have opposite signs, else ValueError naming `what`."""
+    flo = f(lo)
+    if (flo > 0) == (f(hi) > 0):
+        raise ValueError(f"{what}: no solution on [{lo}, {hi}]")
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if (f(mid) > 0) == (flo > 0):
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def _ellipse_point(center: Point, rx: float, ry: float, deg: float, offset: float = 0.0) -> Point:
+    """Point at parametric angle `deg` on the ellipse, moved `offset` along the outward normal."""
+    t = math.radians(deg)
+    nx, ny = ry * math.cos(t), rx * math.sin(t)
+    n = math.hypot(nx, ny)
+    return (center[0] + rx * math.cos(t) + offset * nx / n, center[1] + ry * math.sin(t) + offset * ny / n)
+
+
+def _circle_fillet(center: Point, R: float, y: float, c: float, above: bool) -> tuple[Point, Point, Point]:
+    """Fillet of radius c inside the circle (centre, R) at its right-hand meeting with the horizontal line
+    at height y, on the ink side of the line (above or below). Returns (fillet centre, point on the line,
+    point on the circle)."""
+    oy = y + c if above else y - c
+    o = (center[0] + math.sqrt((R - c) ** 2 - (oy - center[1]) ** 2), oy)
+    k = R / (R - c)
+    return o, (o[0], y), (center[0] + (o[0] - center[0]) * k, center[1] + (o[1] - center[1]) * k)
+
+
+def _e(p: dict) -> list[Contour]:
+    """Ring (outer circle, elliptical counter) + bar - slot on the right below the bar.
+
+    The upper counter is a hole. The lower counter opens through the slot, so its edge belongs to the
+    outer contour: bar underside -> fillet onto the outer circle -> once round the circle -> fillet onto
+    the slot bottom -> slot bottom -> lower terminal fillet -> counter ellipse back to the bar underside.
+
+    Lower terminal, normal case (slot bottom above the counter bottom): the fillet is tangent to the slot
+    bottom and the ellipse. Deep case (slot bottom below the counter bottom, e.g. S 80 at opsz_h 11.68):
+    the oracle has a short vertical step at x = 137 whose top corner its opening replaces by a radius-c arc
+    through the step's sharp lower corner (137, yb), tangent to the ellipse. The slot bottom then ends at
+    that corner and the same fillet segment is that arc, so both cases share one point structure.
+    """
+    S, R, c = p["S"], p["Rr"], p["corner"]
+    C = (R, R)
+    rx, ry = R - S, R - p["e_tb"]
+    y_top, y_bot = R - p["bar"][0], R - p["bar"][1]  # bar top and underside (bar is y-down in params)
+    yb = y_bot - p["slot"]  # slot bottom
+
+    def ellipse_deg_at(y: float, right: bool) -> float:
+        s = (y - R) / ry
+        return math.degrees(math.atan2(s, math.sqrt(1 - s * s) * (1 if right else -1)))
+
+    # lower terminal: start of its fillet on the slot bottom (a), centre (o3), angle on the ellipse (t3)
+    if yb >= R - ry:
+        t3 = _bisect(lambda d: _ellipse_point(C, rx, ry, d, c)[1] - (yb - c), -90.0, 0.0,
+                     "e lower terminal fillet")
+        o3 = _ellipse_point(C, rx, ry, t3, c)
+        a = (o3[0], yb)
+    else:
+        a = (R, yb)
+        t3 = _bisect(lambda d: math.dist(_ellipse_point(C, rx, ry, d, c), a) - c, -180.0, -90.0,
+                     f"e slot step {R - ry - yb:.2f} vs corner {c:.2f}: fillet through the step corner")
+        o3 = _ellipse_point(C, rx, ry, t3, c)
+        if o3[1] > yb:  # the arc would have to touch the step itself: a longer step needs another segment
+            raise ValueError(f"e slot step {R - ry - yb:.2f} too long for corner {c:.2f}")
+
+    t_end = ellipse_deg_at(y_bot, right=False)  # bar underside meets the counter on the left (sharp)
+    start = _ellipse_point(C, rx, ry, t_end)
+    o1, bar_end, on_circle1 = _circle_fillet(C, R, y_bot, c, above=True)
+    o2, slot_end, on_circle2 = _circle_fillet(C, R, yb, c, above=False)
+    a1 = math.degrees(math.atan2(on_circle1[1] - R, on_circle1[0] - R))
+    a2 = math.degrees(math.atan2(on_circle2[1] - R, on_circle2[0] - R)) + 360
+    _check_fits(0.0, bar_end[0] - start[0], "e bar underside")
+    _check_fits(0.0, slot_end[0] - a[0], "e slot bottom")
+    _check_fits(0.0, t3 - t_end, "e lower counter arc")
+    outer = (Pen(start).line_to(bar_end)
+             .arc_to(on_circle1, o1, pieces=1)
+             .arc(C, R, a1, a2, end=on_circle2, pieces=4)
+             .arc_to(slot_end, o2, pieces=2)
+             .line_to(a)
+             .arc_to(_ellipse_point(C, rx, ry, t3), o3, pieces=1)
+             .arc(C, rx, t3, t_end, ry=ry, end=start, pieces=2)
+             .close())
+
+    t_top = ellipse_deg_at(y_top, right=True)  # bar top meets the counter on both sides (sharp)
+    left = _ellipse_point(C, rx, ry, 180 - t_top)
+    upper = (Pen(left)
+             .arc(C, rx, 180 - t_top, t_top, ry=ry, end=_ellipse_point(C, rx, ry, t_top), pieces=2)
+             .line_to(left)
+             .close())
+    return [outer, upper]
+
+
+def _a(p: dict) -> list[Contour]:
+    """Teardrop ring: outer circle and counter, each squared off in the bottom-right quadrant."""
+    S, R, c = p["S"], p["Rr"], p["corner"]
+    r = R - S
+    outer = (Pen((2 * R, R))
+             .arc((R, R), R, 0, 270, pieces=3)
+             .round_corner((2 * R, 0), (2 * R, R), c)
+             .line_to((2 * R, R))
+             .close())
+    counter = (Pen((R + r, R))
+               .line_to((R + r, R - r))  # the counter's square corner stays sharp (concave in the ink)
+               .line_to((R, R - r))
+               .arc((R, R), r, -90, -360, pieces=3)
+               .close())
+    return [outer, counter]
+
+
+_GLYPH = dict(b=_b, e=_e, t=_t, l=_l, a=_a)
+
+NOTDEF_HEIGHT = 265  # x-height: 530 font units at FONT_SCALE 2
+NOTDEF_WIDTH = 160   # 320 font units
+NOTDEF_STROKE = 20   # 40 font units
+
+
+def notdef() -> list[Contour]:
+    """`.notdef`: a hollow box on the baseline, NOTDEF_WIDTH x NOTDEF_HEIGHT drawing units with a
+    NOTDEF_STROKE wall, box left x = 0. Outer counter-clockwise, hole clockwise."""
+    w, h, s = NOTDEF_WIDTH, NOTDEF_HEIGHT, NOTDEF_STROKE
+    outer = Pen((0, 0)).line_to((w, 0)).line_to((w, h)).line_to((0, h)).line_to((0, 0)).close()
+    hole = Pen((s, s)).line_to((s, h - s)).line_to((w - s, h - s)).line_to((w - s, s)).line_to((s, s)).close()
+    return [outer, hole]
 
 
 def glyph_contours(ch: str, S: float, opsz_h: float | None = None) -> list[Contour]:
@@ -192,7 +335,7 @@ def signed_area(contour: Contour) -> float:
     return 0.5 * sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]))
 
 
-def to_polygon(contours: list[Contour]) -> Polygon:
+def to_polygon(contours: list[Contour]) -> Polygon | MultiPolygon:
     """Ink as a shapely polygon: counter-clockwise contours fill, clockwise contours cut holes in them."""
     rings = [LinearRing(flatten(c)) for c in contours]
     outers = [Polygon(r) for r, c in zip(rings, contours) if signed_area(c) > 0]

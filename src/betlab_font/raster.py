@@ -15,6 +15,8 @@ def iou(a: list[Contour] | BaseGeometry, b: BaseGeometry, scale: float = 2.0) ->
     """Intersection over union of the ink of `a` and `b`, rasterised at `scale` pixels per drawing unit."""
     if not isinstance(a, BaseGeometry):
         a = to_polygon(a)
+    if a.is_empty and b.is_empty:
+        return 1.0
     x0, y0, x1, y1 = a.union(b).bounds
     step = 1 / scale
     gx = np.arange(x0 - 1 + step / 2, x1 + 1, step)
