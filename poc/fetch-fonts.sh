@@ -10,3 +10,6 @@ curl -fsSL --retry 3 -o "$tmp/limn.zip" 'https://github.com/dartworklabs/limn-sa
 unzip -q -o "$tmp/limn.zip" -d "$tmp/limn"
 find "$tmp/limn" -name 'LimnSans-*.woff2' -exec cp {} "$dst/" \;
 echo "fonts ready in $dst"
+mkdir -p "$dst/poiret"
+curl -fsSL --retry 3 -o "$dst/poiret/PoiretOne-Regular.ttf" 'https://github.com/google/fonts/raw/main/ofl/poiretone/PoiretOne-Regular.ttf'
+curl -fsSL --retry 3 -o "$dst/poiret/OFL.txt" 'https://raw.githubusercontent.com/google/fonts/main/ofl/poiretone/OFL.txt'

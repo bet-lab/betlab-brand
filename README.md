@@ -26,6 +26,7 @@ uv run --with fonttools --with skia-pathops python poc/tools/poc_compare.py
 ```
 
 스크립트는 `poc/site/`에 HTML 페이지를, `poc/` 아래에 중간 JSON을 만든다(둘 다 git이 무시한다).
+`systematic.py`는 옛 로고 글자를 규칙(획 굵기·반지름·간격)으로 다시 짓는 생성기다. 옛 로고와 겹쳐 맞추는 검증에는 원본 그림이 필요하다(리포에 넣지 않음).
 `poc_symbols3.py`·`poc_symbols4.py`는 `poc/site/symbols2.html`의 스타일을 다시 쓰므로 `poc_symbols2.py`를 먼저 돌린다.
 
 ## 라이선스
