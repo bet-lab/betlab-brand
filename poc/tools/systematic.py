@@ -2,7 +2,7 @@
 from shapely.geometry import Point, box
 from shapely.ops import unary_union
 from shapely import affinity
-P0 = dict(S=64, R=132.5, Rr=137, H=365, G=26, bar=(-25, 31), slot=18, tbar=(150, 215), tw_extra=0.5, lw=None, x0=562)
+P0 = dict(S=64, R=132.5, Rr=137, H=365, G=26, bar=(-25, 31), slot=18, tbar=(150, 215), tw_extra=0.5, lw=None, x0=562, e_tb=None, a_S=None, corner=0)
 def disc(cx, cy, r): return Point(cx, cy).buffer(r, 256)
 def b(x0, p):
     S, R, H = p["S"], p["R"], p["H"]; r = R - S; cx, cy = x0 + R, H - R
@@ -11,7 +11,9 @@ def b(x0, p):
     return box(x0, 0, x0 + S, cy).union(outer.difference(inner)), 2 * R
 def e(x0, p):
     S, Rr, H = p["S"], p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H - Rr
-    ring = disc(cx, cy, Rr).difference(disc(cx, cy, r))
+    ry = Rr - (p["e_tb"] or S)  # 위아래 획 굵기만 따로(타원 속공간)
+    inner = affinity.scale(disc(cx, cy, 1), r, ry, origin=(cx, cy))
+    ring = disc(cx, cy, Rr).difference(inner)
     bt, bb = cy + p["bar"][0], cy + p["bar"][1]
     bar = box(cx - r - 2, bt, cx + Rr, bb).intersection(disc(cx, cy, Rr))
     slot = box(cx, bb, cx + Rr + 5, bb + p["slot"])
@@ -24,14 +26,20 @@ def t(x0, p):
 def l(x0, p):
     w = p["lw"] or p["S"]; return box(x0, 0, x0 + w, p["H"]), w
 def a(x0, p):
-    S, Rr, H = p["S"], p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H - Rr
+    S, Rr, H = (p["a_S"] or p["S"]), p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H - Rr
     outer = disc(cx, cy, Rr).union(box(cx, cy, cx + Rr, H)); inner = disc(cx, cy, r).union(box(cx, cy, cx + r, cy + r))
     return outer.difference(inner), 2 * Rr
 GLYPH = dict(b=b, e=e, t=t, l=l, a=a)
 def word(p=None, text="betlab"):
     p = dict(P0, **(p or {})); x = p["x0"]; out = []
     for ch in text:
-        g, w = GLYPH[ch](x, p); out.append((ch, g, x, w)); x += w + p["G"]
+        if ch == "l" and p["lw"]:  # l만 굵게: 양옆 간격 안으로 반씩 넓히고, 뒤 글자는 밀지 않는다
+            g, _ = l(x - (p["lw"] - p["S"]) / 2, p); w = p["S"]
+        else:
+            g, w = GLYPH[ch](x, p)
+        c = p["corner"]
+        if c: g = g.buffer(-c, join_style=1, quad_segs=32).buffer(c, join_style=1, quad_segs=32)  # 볼록한 모서리·획 끝을 반지름 c로
+        out.append((ch, g, x, w)); x += w + p["G"]
     return out
 def svg_d(g):
     gs = [g] if g.geom_type == "Polygon" else list(g.geoms); d = ""
