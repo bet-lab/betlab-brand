@@ -6,7 +6,8 @@ counters (holes) clockwise.
 
 A `Contour` is a closed list of segments; its start point is the end point of its last segment.
 Every convex corner that the oracle rounds becomes a fillet of radius `params["corner"]`, kept
-as a curve segment however small, so the segment sequence never depends on the weight or size.
+as a curve segment however small, so the segment sequence never depends on the weight, size or
+corner rounding: at round 0 (sharp corners) every fillet shrinks to its corner, a zero-length curve.
 Concave corners stay sharp.
 """
 import math
@@ -94,6 +95,11 @@ class Pen:
         if abs(sweep) > 180 - 1e-6:
             raise ValueError(f"arc from {self.cur} to {end} is a half turn: direction is ambiguous")
         return self.arc(center, r, a0, a0 + sweep, end=end, pieces=pieces)
+
+    def curve_to(self, c1: Point, c2: Point, p: Point) -> "Pen":
+        self.segments.append(("curve", (c1, c2, p)))
+        self.cur = p
+        return self
 
     def round_corner(self, corner: Point, toward: Point, radius: float) -> "Pen":
         """Line toward `corner`, then a circular fillet tangent to both edges instead of the corner itself.
@@ -212,9 +218,16 @@ def _e(p: dict) -> list[Contour]:
 
     Lower terminal, normal case (slot bottom above the counter bottom): the fillet is tangent to the slot
     bottom and the ellipse. Deep case (slot bottom below the counter bottom, e.g. S 80 at opsz_h 11.68):
-    the oracle has a short vertical step at x = 137 whose top corner its opening replaces by a radius-c arc
-    through the step's sharp lower corner (137, yb), tangent to the ellipse. The slot bottom then ends at
-    that corner and the same fillet segment is that arc, so both cases share one point structure.
+    the oracle has a short vertical step at x = 137 from its sharp lower corner (137, yb) up to the
+    counter bottom. The slot bottom ends at that lower corner and one curve segment climbs to the ellipse:
+    - c at least the step's reach: the opening replaces the step's top corner by a radius-c arc through
+      the lower corner, tangent to the ellipse; the segment is that arc.
+    - smaller c: the step keeps a straight part up to a radius-c fillet tangent to the step and the
+      ellipse. The segment runs from the lower corner to the fillet's end on the ellipse with the
+      fillet's own handles: at the switch the straight part is empty and it is the arc above, and at
+      c = 0 both handles sit on the ellipse bottom, so the segment is the sharp step itself (a straight
+      line with its handles on it).
+    So every case, and every corner rounding, shares one point structure.
     """
     S, R, c = p["S"], p["Rr"], p["corner"]
     C = (R, R)
@@ -232,13 +245,25 @@ def _e(p: dict) -> list[Contour]:
                      "e lower terminal fillet")
         o3 = _ellipse_point(C, rx, ry, t3, c)
         a = (o3[0], yb)
-    else:
+    step = None  # deep case with a straight part left on the step: (c1, c2) of the step-and-fillet curve
+    if yb < R - ry:
         a = (R, yb)
-        t3 = _bisect(lambda d: math.dist(_ellipse_point(C, rx, ry, d, c), a) - c, -180.0, -90.0,
-                     f"e slot step {R - ry - yb:.2f} vs corner {c:.2f}: fillet through the step corner")
-        o3 = _ellipse_point(C, rx, ry, t3, c)
-        if o3[1] > yb:  # the arc would have to touch the step itself: a longer step needs another segment
-            raise ValueError(f"e slot step {R - ry - yb:.2f} too long for corner {c:.2f}")
+        mid = (R, (yb + R - ry) / 2)  # middle of the sharp step
+        if c <= _EPS:
+            t3 = -90.0
+            step = (mid, mid)
+        else:  # fillet tangent to the step x = R: its centre lies on x = R - c
+            t3 = _bisect(lambda d: _ellipse_point(C, rx, ry, d, c)[0] - (R - c), -180.0, -90.0,
+                         f"e slot step {R - ry - yb:.2f} vs corner {c:.2f}: fillet on the step")
+            o3 = _ellipse_point(C, rx, ry, t3, c)
+            if o3[1] >= yb:  # the fillet starts above the lower corner: the step keeps a straight part
+                (_, (c1, c2, _)), = Pen((R, o3[1])).arc_to(_ellipse_point(C, rx, ry, t3), o3, pieces=1).segments
+                w = (o3[1] - yb) / (R - ry - yb)  # share of the step still straight: 1 at c = 0, 0 at the switch
+                step = tuple(((1 - w) * h[0] + w * mid[0], (1 - w) * h[1] + w * mid[1]) for h in (c1, c2))
+            else:  # the fillet would start below the lower corner: an arc through that corner instead
+                t3 = _bisect(lambda d: math.dist(_ellipse_point(C, rx, ry, d, c), a) - c, -180.0, -90.0,
+                             f"e slot step {R - ry - yb:.2f} vs corner {c:.2f}: fillet through the step corner")
+                o3 = _ellipse_point(C, rx, ry, t3, c)
 
     t_end = ellipse_deg_at(y_bot, right=False)  # bar underside meets the counter on the left (sharp)
     start = _ellipse_point(C, rx, ry, t_end)
@@ -259,10 +284,12 @@ def _e(p: dict) -> list[Contour]:
              .arc(C, R, a1, 0, pieces=1).arc(C, R, 0, 90).arc(C, R, 90, 180).arc(C, R, 180, 270)
              .arc(C, R, 270, a2, end=on_circle2, pieces=1)
              .arc_to(slot_end, o2, pieces=2)
-             .line_to(a)
-             .arc_to(_ellipse_point(C, rx, ry, t3), o3, pieces=1)
-             .arc(C, rx, t3, t_end, ry=ry, end=start, pieces=2)
-             .close())
+             .line_to(a))
+    if step is not None:
+        outer.curve_to(*step, _ellipse_point(C, rx, ry, t3))
+    else:  # a zero-radius fillet (c = 0, normal case) is a zero-length curve at a
+        outer.arc_to(_ellipse_point(C, rx, ry, t3), o3, pieces=1)
+    outer = outer.arc(C, rx, t3, t_end, ry=ry, end=start, pieces=2).close()
 
     t_top = ellipse_deg_at(y_top, right=True)  # bar top meets the counter on both sides (sharp)
     left = _ellipse_point(C, rx, ry, 180 - t_top)
@@ -306,9 +333,10 @@ def notdef() -> list[Contour]:
     return [outer, hole]
 
 
-def glyph_contours(ch: str, S: float, opsz_h: float | None = None) -> list[Contour]:
-    """Contours of one glyph at weight S and optical size opsz_h, in drawing units (y up, box left x = 0)."""
-    return _GLYPH[ch](full_params(S, opsz_h))
+def glyph_contours(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> list[Contour]:
+    """Contours of one glyph at weight S, optical size opsz_h and corner rounding `round` (1 = the full
+    fillets, 0 = sharp corners), in drawing units (y up, box left x = 0)."""
+    return _GLYPH[ch](full_params(S, opsz_h, round))
 
 
 def signature(contours: list[Contour]) -> tuple:
@@ -326,12 +354,18 @@ def _cubic(p0: Point, c1: Point, c2: Point, p1: Point, n: int) -> list[Point]:
 
 
 def flatten(contour: Contour, steps: int = 64) -> list[Point]:
-    """The contour as a closed polyline (each curve cut into `steps` straight pieces)."""
+    """The contour as a closed polyline (each curve cut into `steps` straight pieces). Points within
+    1e-9 of the previous one are dropped: a zero-length fillet (sharp corners) would otherwise leave
+    rounding-noise duplicates that make the ring invalid."""
     cur = contour[-1][1][-1]
     pts = []
     for kind, seg in contour:
-        pts.extend([seg[0]] if kind == "line" else _cubic(cur, *seg, steps))
+        for q in [seg[0]] if kind == "line" else _cubic(cur, *seg, steps):
+            if not pts or math.dist(pts[-1], q) > 1e-9:
+                pts.append(q)
         cur = seg[-1]
+    if len(pts) > 1 and math.dist(pts[0], pts[-1]) <= 1e-9:
+        pts.pop()
     return pts
 
 
