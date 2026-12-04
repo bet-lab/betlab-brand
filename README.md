@@ -14,9 +14,23 @@
 | 경로 | 내용 |
 | --- | --- |
 | `docs/superpowers/specs/` | 설계 문서 |
+| `src/` | 서체 소스(윤곽·굵기 축 정의)와 빌드 코드 |
+| `tests/` | 서체·내보내기·편집 페이지 시험(pytest, Playwright chromium·webkit) |
+| `scripts/` | `build_font.sh`, `export_logos.sh`, `build_site.sh` |
 | `site/` | 워드마크 편집 페이지(굵기·색·크기 미리보기, SVG·PNG 내려받기). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
 | `poc/tools/` | 디자인 결정을 위해 만든 PoC 스크립트(Python, fontTools·skia-pathops) |
 | `poc/sheets/` | 초기 견본 페이지(대소문자 구성, 서체, 굵기, 쓰임) |
+
+## 만들고 시험하기
+
+```sh
+uv sync --locked
+uv run playwright install chromium webkit   # 처음 한 번
+uv run pytest                               # 서체·내보내기·편집 페이지 시험
+scripts/build_site.sh                       # dist/ 와 site/font·site/logo 를 채운다
+```
+
+GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`)로 받을 수 있다. `main`에 push하면 `site/`를 GitHub Pages로 게시하는 단계가 따라 도는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
 
 ## PoC 다시 만들기
 
