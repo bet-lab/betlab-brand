@@ -180,3 +180,21 @@ def test_preview_letter_spacing_is_exact(page_for, engine, ls):
     assert width - width0 == pytest.approx(6 * spacing, abs=0.5)
     # the box includes the trailing gap, which the negative margin cancels
     assert width - spacing == pytest.approx(vb * 240 / 730, rel=0.003)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_corner_changes_the_rendered_wordmark(page_for, engine):
+    """cr=0 and cr=100 render differently in the engine, and both use the wordmark font (not a fallback)."""
+    def shot(query, family=None):
+        p = page_for(engine, query)
+        p.evaluate("document.fonts.ready")
+        if family:
+            p.evaluate("f => { document.querySelector('.preview').style.fontFamily = f }", family)
+            p.evaluate("document.fonts.ready")
+        assert p.evaluate("document.fonts.check('200px \"betlab Wordmark\"')")
+        return p.locator(".preview").screenshot()
+
+    rounded, sharp = shot("?w=60&size=200&cr=100"), shot("?w=60&size=200&cr=0")
+    fallback = shot("?w=60&size=200&cr=100", "monospace")
+    assert rounded != sharp, "the corner axis changed nothing in the rendering"
+    assert fallback != rounded and fallback != sharp, "the preview is not drawn with the wordmark font"
