@@ -51,12 +51,16 @@ h1 {
 .stage {
   display: flex;
   align-items: center;
-  justify-content: center;
   min-height: 300px;
   padding: 48px 24px;
   border: 1px solid var(--line);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
+
+/* Centered while the word fits; flush left and scrollable once it is wider than the stage. */
+.stage > .preview { margin-left: auto; }
+.stage::after { content: ""; margin-left: auto; }
 
 .transparent {
   background-color: #ffffff;
