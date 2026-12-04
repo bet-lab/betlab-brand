@@ -9,36 +9,78 @@ from betlab_font import build, contours, raster, reference
 LOC = [(S, op) for S in build.WEIGHTS for _, op in build.OPSZ_MASTERS]
 IOU_LOC = LOC + [(56, None), (40, 16), (72, 16)]
 GLYPHS = ["b", "e", "t", "l", "a"]
+ROUNDS = [0.0, 0.5, 1.0]  # corner rounding: the CRNR 0, 50 and 100 masters
+SMALL_ROUNDS = [0.07, 0.25]  # between masters, where the small-radius approximation shows
 
 
+@pytest.mark.parametrize("r", ROUNDS)
 @pytest.mark.parametrize("ch", GLYPHS)
 @pytest.mark.parametrize("S,op", IOU_LOC)
-def test_matches_reference(ch, S, op):
-    assert raster.iou(contours.glyph_contours(ch, S, op), reference.glyph(ch, S, op)) >= 0.995
+def test_matches_reference(ch, S, op, r):
+    assert raster.iou(contours.glyph_contours(ch, S, op, r), reference.glyph(ch, S, op, r)) >= 0.995
 
 
+@pytest.mark.parametrize("r", ROUNDS)
 @pytest.mark.parametrize("ch", GLYPHS)
 @pytest.mark.parametrize("S,op", IOU_LOC)
-def test_corners_match_reference_closely(ch, S, op):
+def test_corners_match_reference_closely(ch, S, op, r):
     """Tighter than the IoU bar: at S = 80 a b drawn without its two fillets still has IoU 0.998,
-    but its outline differs from the oracle by 0.21 % of the ink area (0.11 % at S = 32; ours: <= 0.05 %)."""
-    ref = reference.glyph(ch, S, op)
-    assert contours.to_polygon(contours.glyph_contours(ch, S, op)).symmetric_difference(ref).area <= 1e-3 * ref.area
+    but its outline differs from the oracle by 0.21 % of the ink area (0.11 % at S = 32; ours: <= 0.06 %)."""
+    ref = reference.glyph(ch, S, op, r)
+    assert contours.to_polygon(contours.glyph_contours(ch, S, op, r)).symmetric_difference(ref).area <= 1e-3 * ref.area
 
 
+@pytest.mark.parametrize("r", ROUNDS + SMALL_ROUNDS)
 @pytest.mark.parametrize("ch", GLYPHS)
 @pytest.mark.parametrize("S,op", IOU_LOC)
-def test_outline_follows_reference(ch, S, op):
+def test_outline_follows_reference(ch, S, op, r):
     """Every point of either outline within 0.5 drawing units (1 font unit) of the other. The area test
     misses a single wrong fillet: the deep-slot e at (80, 0.73 * 16) drawn with a sharp step corner
     instead of its fillet is off by only 0.05 % of the ink, but by 3.1 units here (ours: <= 0.15)."""
-    ours = contours.to_polygon(contours.glyph_contours(ch, S, op)).boundary
-    assert ours.hausdorff_distance(reference.glyph(ch, S, op).boundary) <= 0.5
+    ours = contours.to_polygon(contours.glyph_contours(ch, S, op, r)).boundary
+    assert ours.hausdorff_distance(reference.glyph(ch, S, op, r).boundary) <= 0.5
 
 
 @pytest.mark.parametrize("ch", GLYPHS)
 def test_same_structure_at_every_master(ch):
-    assert len({contours.signature(contours.glyph_contours(ch, S, op)) for S, op in LOC}) == 1
+    """One point structure for every weight, size and corner rounding, so all 48 masters interpolate."""
+    assert len({contours.signature(contours.glyph_contours(ch, S, op, r)) for S, op in LOC for r in ROUNDS}) == 1
+
+
+def test_round_one_is_todays_outline():
+    """round = 1 is the default and reproduces the corner radius of the original formula exactly."""
+    for S, op in LOC:
+        p = reference.params(S, op, 1.0)
+        assert p == reference.params(S, op)
+        assert p["corner"] == min(0.2 * S, 0.45 * (p["bar"][1] - p["bar"][0]), 0.45 * p["slot"] + 6)
+        assert reference.params(S, op, 0.0)["corner"] == 0
+
+
+@pytest.mark.parametrize("S,op", [(32, None), (80, 0.73 * 16)])
+def test_sharp_corners_have_no_fillet(S, op):
+    """At round 0 the l is its plain box and every fillet is a zero-length curve at its corner."""
+    l = contours.to_polygon(contours.glyph_contours("l", S, op, 0.0))
+    w = reference.params(S, op)["lw"]
+    assert l.symmetric_difference(Polygon([(0, 0), (w, 0), (w, 365), (0, 365)])).area < 1e-9
+    for ch in GLYPHS:
+        for contour in contours.glyph_contours(ch, S, op, 0.0):
+            cur = contour[-1][1][-1]
+            for kind, pts in contour:
+                if kind == "curve" and math.dist(cur, pts[-1]) < 1e-9:
+                    assert all(math.dist(cur, q) < 1e-9 for q in pts), (ch, pts)
+                cur = pts[-1]
+
+
+def test_deep_slot_step_is_a_straight_segment_when_sharp():
+    """At (80, 0.73 * 16) and round 0 the curve after the slot bottom is the sharp step: it runs straight up
+    x = 137 from the slot bottom to the counter's bottom, its handles on that segment."""
+    outer = contours.glyph_contours("e", 80, 0.73 * 16, 0.0)[0]
+    i = next(i for i, (kind, pts) in enumerate(outer) if kind == "line" and pts[0][0] == 137)
+    kind, (c1, c2, end) = outer[i + 1]
+    p = reference.full_params(80, 0.73 * 16)
+    assert kind == "curve" and end == pytest.approx((137, p["e_tb"]))
+    lo, hi = outer[i][1][0][1], end[1]
+    assert all(q[0] == pytest.approx(137) and lo - 1e-9 <= q[1] <= hi + 1e-9 for q in (c1, c2))
 
 
 @pytest.mark.parametrize("ch,expected", [("b", [1, -1]), ("e", [1, -1]), ("t", [1]), ("l", [1]), ("a", [1, -1])])

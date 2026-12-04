@@ -21,26 +21,27 @@ def _hthick(S: float) -> float:
     return S if S <= 64 else 64 * (S / 64) ** 0.5
 
 
-def params(S: float, opsz_h: float | None = None) -> dict:
+def params(S: float, opsz_h: float | None = None, round: float = 1.0) -> dict:
     """Ratio-defined parameters (keys S, bar, slot, e_tb, lw, corner, tbar, G).
 
     PoC image coordinates, y down: `bar` = (top, bottom) offsets from the e circle centre
     (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
     `opsz_h` (rendered height in px) enables the small-size cut: slot and G >= 1.3 px on screen.
+    `round` scales the corner radius: 1 = the full fillets (the font's CRNR 100), 0 = sharp corners.
     """
     k = _K; Hh = _hthick(S)
     bar_t = k["bar"] * Hh; off = k["bar_off"] * Hh
     slot = k["slot"] * S; G = 26
     if opsz_h:
         slot = max(slot, 1.3 * H / opsz_h); G = max(G, 1.3 * H / opsz_h)
-    c = min(k["corner"] * S, 0.45 * bar_t, 0.45 * slot + 6)
+    c = round * min(k["corner"] * S, 0.45 * bar_t, 0.45 * slot + 6)
     return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh, lw=k["lw"] * S,
                 corner=c, tbar=(150, 150 + 65 / 64 * Hh), G=G)
 
 
-def full_params(S: float, opsz_h: float | None = None) -> dict:
+def full_params(S: float, opsz_h: float | None = None, round: float = 1.0) -> dict:
     """`params` merged over the base constants (R, Rr, H, ...), still y down. For checks and tools."""
-    return dict(_P0, **params(S, opsz_h))
+    return dict(_P0, **params(S, opsz_h, round))
 
 
 def _disc(cx, cy, r):
@@ -92,21 +93,23 @@ def _finish(g, p):
     return affinity.scale(g, 1, -1, origin=(0, H / 2))
 
 
-def glyph(ch: str, S: float, opsz_h: float | None = None) -> Polygon:
-    """One glyph, y up (baseline 0, ascender top 365). Ink starts at x = 0; for `l` it spans 0..lw (lw = 1.05 S)."""
-    p = full_params(S, opsz_h)
+def glyph(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> Polygon:
+    """One glyph, y up (baseline 0, ascender top 365). Ink starts at x = 0; for `l` it spans 0..lw (lw = 1.05 S).
+    `round` scales the corner radius (0 = sharp corners, no opening)."""
+    p = full_params(S, opsz_h, round)
     g, _ = _GLYPH[ch](0, p)
     return _finish(g, p)
 
 
-def word(S: float, opsz_h: float | None = None, text: str = "betlab") -> list[tuple[str, Polygon, float, float]]:
+def word(S: float, opsz_h: float | None = None, text: str = "betlab",
+         round: float = 1.0) -> list[tuple[str, Polygon, float, float]]:
     """The word, y up, as (char, polygon, nominal box left x, nominal width w); first glyph x0 = 0.
 
     PoC semantics: w is 2R (b), 2Rr (e, a), tw = R + S/2 + 0.5 (t), S (l); next x = x + w + G.
     The `l` polygon is wider (lw) and shifted left by (lw - S) / 2 from its nominal box,
     so it grows into the gaps without pushing the next glyph.
     """
-    p = full_params(S, opsz_h); x = p["x0"]; out = []
+    p = full_params(S, opsz_h, round); x = p["x0"]; out = []
     for ch in text:
         if ch == "l" and p["lw"]:
             g, _ = _l(x - (p["lw"] - p["S"]) / 2, p); w = p["S"]
@@ -116,13 +119,14 @@ def word(S: float, opsz_h: float | None = None, text: str = "betlab") -> list[tu
     return out
 
 
-def sidebearings(S: float, opsz_h: float | None = None) -> dict[str, tuple[float, float]]:
+def sidebearings(S: float, opsz_h: float | None = None, round: float = 1.0) -> dict[str, tuple[float, float]]:
     """Per glyph (left sidebearing, advance) in drawing units: LSB = RSB = G/2 around the nominal box,
-    advance = w + G; `l` (lw wide on a nominal width S) reaches (lw - S)/2 into each sidebearing."""
-    p = full_params(S, opsz_h)
+    advance = w + G; `l` (lw wide on a nominal width S) reaches (lw - S)/2 into each sidebearing.
+    Spacing does not depend on `round`; the argument is passed through for symmetry."""
+    p = full_params(S, opsz_h, round)
     G = p["G"]
     out = {}
-    for ch, _, _, w in word(S, opsz_h, "betla"):
+    for ch, _, _, w in word(S, opsz_h, "betla", round):
         overhang = (p["lw"] - S) / 2 if ch == "l" else 0
         out[ch] = (G / 2 - overhang, w + G)
     return out

@@ -54,8 +54,10 @@ def _ink(font: TTFont, ch: str) -> Polygon:
     counter-clockwise ones cut holes, so a font with reversed contours yields no ink instead of passing."""
     pen = _FlattenPen(font.getGlyphSet())
     font.getGlyphSet()[ch].draw(pen)
-    fills = [Polygon(r) for r in pen.rings if _signed_area(r) < 0]
-    holes = [Polygon(r) for r in pen.rings if _signed_area(r) > 0]
+    # buffer(0) mends the hair-thin loops that a zero-length fillet (CRNR 0) leaves after the
+    # instancer rounds its points to whole font units
+    fills = [Polygon(r).buffer(0) for r in pen.rings if _signed_area(r) < 0]
+    holes = [Polygon(r).buffer(0) for r in pen.rings if _signed_area(r) > 0]
     return unary_union(fills).difference(unary_union(holes))
 
 
@@ -67,9 +69,9 @@ def outline_of(font: TTFont, ch: str, unscale: float = 1.0) -> Polygon:
 
 
 @lru_cache(maxsize=None)
-def instance(path: Path, wght: float, opsz: float) -> TTFont:
-    """Static instance of the variable font at (wght, opsz), user coordinates. Cached: do not modify."""
-    return instancer.instantiateVariableFont(TTFont(path), {"wght": wght, "opsz": opsz})
+def instance(path: Path, wght: float, opsz: float, crnr: float = 100) -> TTFont:
+    """Static instance of the variable font at (wght, opsz, CRNR), user coordinates. Cached: do not modify."""
+    return instancer.instantiateVariableFont(TTFont(path), {"wght": wght, "opsz": opsz, "CRNR": crnr})
 
 
 def _font_ink_gaps(font: TTFont, text: str) -> list[float]:
@@ -87,9 +89,9 @@ def _font_ink_gaps(font: TTFont, text: str) -> list[float]:
     return [b[0] - a[1] for a, b in zip(boxes, boxes[1:])]
 
 
-def ink_gaps(path: Path, text: str, wght: float, opsz: float) -> list[float]:
-    """Ink gaps (font units) between neighbouring glyphs of `text` set in the built font at (wght, opsz)."""
-    return _font_ink_gaps(instance(path, wght, opsz), text)
+def ink_gaps(path: Path, text: str, wght: float, opsz: float, crnr: float = 100) -> list[float]:
+    """Ink gaps (font units) between neighbouring glyphs of `text` set in the built font at (wght, opsz, CRNR)."""
+    return _font_ink_gaps(instance(path, wght, opsz, crnr), text)
 
 
 def area_iou(a: Polygon, b: Polygon) -> float:

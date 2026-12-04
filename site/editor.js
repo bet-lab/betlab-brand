@@ -1,6 +1,7 @@
 // betlab wordmark editor: weight and colours in the URL, previews at three heights, SVG/PNG export.
 // Heights are wordmark heights h in px: font-size = h / 0.73 (ascender 730, descender 0, UPM 1000),
-// "opsz" = clamp(font-size, 16, 33), "wght" = 10 S. The export shapes the word with harfbuzzjs from
+// "opsz" = clamp(font-size, 16, 33), "wght" = 10 S, "CRNR" = corners (100 rounded, 0 sharp). The export
+// shapes the word with harfbuzzjs from
 // the TTF (harfbuzz does not read WOFF2) and follows betlab_font.export.wordmark_svg.
 import * as hb from "./vendor/harfbuzzjs/index.mjs";
 
@@ -8,6 +9,8 @@ const UPM = 1000;
 const BOX = 730; // wordmark box height in font units
 const S_RANGE = [32, 70]; // the editor stops at S 70; the font axis itself goes to 80
 const LS_RANGE = [-40, 120]; // letter-spacing in font units, added to every gap between letters
+const CR_RANGE = [0, 100]; // CRNR axis: 100 = the rounded corners (default), 0 = sharp corners
+const CR_DEFAULT = 100;
 const S_DEFAULT = 54; // default weight chosen by the owner (2026-12-04)
 const FG_DEFAULT = "17181b";
 const OPSZ_RANGE = [16, 33];
@@ -23,7 +26,7 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const fmt = (v) => String(Math.round(v * 100) / 100);
 const fontSize = (h) => (h * UPM) / BOX;
 const opszFor = (h) => clamp(fontSize(h), ...OPSZ_RANGE);
-const variations = (S, h) => `"wght" ${10 * S}, "opsz" ${fmt(opszFor(h))}`;
+const variations = (S, h, cr) => `"wght" ${10 * S}, "opsz" ${fmt(opszFor(h))}, "CRNR" ${cr}`;
 
 function parseNumber(raw, [lo, hi], fallback) {
   const str = String(raw ?? "").trim();
@@ -42,12 +45,14 @@ const state = {
   bg: parseHex(query.get("bg"), "none"),
   size: parseNumber(query.get("size"), SIZE_RANGE, null), // null: fit the stage width
   ls: parseNumber(query.get("ls"), LS_RANGE, 0),
+  cr: parseNumber(query.get("cr"), CR_RANGE, CR_DEFAULT),
 };
 
 const $ = (id) => document.getElementById(id);
 const el = {
   stage: $("stage"), preview: $("preview"), meta: $("meta"),
-  weight: $("weight"), weightNum: $("weight-num"), ls: $("ls"), lsNum: $("ls-num"), size: $("size"), sizeNum: $("size-num"),
+  weight: $("weight"), weightNum: $("weight-num"), ls: $("ls"), lsNum: $("ls-num"), cr: $("cr"), crNum: $("cr-num"),
+  size: $("size"), sizeNum: $("size-num"),
   fg: $("fg"), fgHex: $("fg-hex"), bg: $("bg"), bgNone: $("bg-none"),
   samples: [...document.querySelectorAll(".sample")],
 };
@@ -62,9 +67,9 @@ draw.setCubicToFunc((ax, ay, bx, by, x, y, d) =>
   d.out.push(`C${fmt(ax + d.dx)} ${fmt(BOX - ay)} ${fmt(bx + d.dx)} ${fmt(BOX - by)} ${fmt(x + d.dx)} ${fmt(BOX - y)}`));
 draw.setClosePathFunc((d) => d.out.push("Z"));
 
-/** Glyph ids and pen positions of the word at weight S and the given opsz, in font units. */
-function layout(S, opsz, ls = 0) {
-  font.setVariations([new hb.Variation("wght", 10 * S), new hb.Variation("opsz", opsz)]);
+/** Glyph ids and pen positions of the word at weight S, the given opsz and corners cr, in font units. */
+function layout(S, opsz, ls = 0, cr = CR_DEFAULT) {
+  font.setVariations([new hb.Variation("wght", 10 * S), new hb.Variation("opsz", opsz), new hb.Variation("CRNR", cr)]);
   const buf = new hb.Buffer();
   buf.addText(TEXT);
   buf.guessSegmentProperties();
@@ -79,7 +84,7 @@ function layout(S, opsz, ls = 0) {
 }
 
 function exportSVG(s = { ...state }) {
-  const { glyphs, advance } = layout(s.S, LOGO_OPSZ, s.ls);
+  const { glyphs, advance } = layout(s.S, LOGO_OPSZ, s.ls, s.cr);
   const w = fmt(advance);
   const rect = s.bg === "none" ? "" : `<rect width="${w}" height="${BOX}" fill="#${s.bg}"/>`;
   const paths = glyphs.map(({ gid, x }) => {
@@ -109,7 +114,8 @@ async function exportPNG(height = PNG_HEIGHT, s = { ...state }) {
 function fitHeight() {
   const cs = getComputedStyle(el.stage);
   const avail = el.stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const fit = (opsz) => clamp(Math.floor((avail * BOX) / layout(state.S, opsz, state.ls).advance), SIZE_RANGE[0], FIT_MAX);
+  const fit = (opsz) =>
+    clamp(Math.floor((avail * BOX) / layout(state.S, opsz, state.ls, state.cr).advance), SIZE_RANGE[0], FIT_MAX);
   let h = fit(LOGO_OPSZ);
   for (let i = 0; i < 3; i++) { // the preview uses opsz for h, so measure with that
     const next = fit(opszFor(h));
@@ -122,7 +128,7 @@ function fitHeight() {
 const currentHeight = () => state.size ?? fitHeight();
 
 function getState() {
-  return { S: state.S, ls: state.ls, fg: state.fg, bg: state.bg, size: currentHeight() };
+  return { S: state.S, ls: state.ls, cr: state.cr, fg: state.fg, bg: state.bg, size: currentHeight() };
 }
 
 function paintGround(node) {
@@ -132,7 +138,7 @@ function paintGround(node) {
 
 function setWord(node, h) {
   node.style.fontSize = `${fmt(fontSize(h))}px`;
-  node.style.fontVariationSettings = variations(state.S, h);
+  node.style.fontVariationSettings = variations(state.S, h, state.cr);
   node.style.color = `#${state.fg}`;
   // Same gap as the export: ls/1000 em after each letter, the one after the last cancelled.
   node.style.letterSpacing = `${state.ls / 1000}em`;
@@ -143,7 +149,7 @@ function render() {
   const h = currentHeight();
   setWord(el.preview, h);
   paintGround(el.stage);
-  el.meta.textContent = `S ${state.S} · 높이 ${h} px · opsz ${fmt(opszFor(h))}`;
+  el.meta.textContent = `S ${state.S} · 모서리 ${state.cr} · 높이 ${h} px · opsz ${fmt(opszFor(h))}`;
   el.samples.forEach((sample, i) => {
     const sh = SAMPLE_HEIGHTS[i];
     setWord(sample.querySelector(".sample-word"), sh);
@@ -153,6 +159,7 @@ function render() {
   });
   el.weight.value = el.weightNum.value = state.S;
   el.ls.value = el.lsNum.value = state.ls;
+  el.cr.value = el.crNum.value = state.cr;
   el.size.value = el.sizeNum.value = h;
   el.fg.value = `#${state.fg}`;
   el.fgHex.textContent = `#${state.fg}`;
@@ -170,6 +177,7 @@ let urlTimer = null;
 function urlQuery() {
   const params = new URLSearchParams({ w: state.S, fg: state.fg, bg: state.bg });
   params.set("ls", state.ls);
+  params.set("cr", state.cr);
   if (state.size !== null) params.set("size", state.size);
   return `?${params}`;
 }
@@ -191,6 +199,8 @@ function scheduleURL() {
   urlTimer = setTimeout(writeURL, URL_DELAY);
 }
 
+const fileStem = (s) => `betlab-wordmark-S${s.S}${s.cr === CR_DEFAULT ? "" : `-cr${s.cr}`}`;
+
 function download(blob, name) {
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
@@ -203,11 +213,14 @@ function download(blob, name) {
 function bind() {
   const onWeight = (e) => { state.S = parseNumber(e.target.value, S_RANGE, state.S); render(); };
   const onLs = (e) => { state.ls = parseNumber(e.target.value, LS_RANGE, state.ls); render(); };
+  const onCr = (e) => { state.cr = parseNumber(e.target.value, CR_RANGE, state.cr); render(); };
   const onSize = (e) => { state.size = parseNumber(e.target.value, SIZE_RANGE, state.size); render(); };
   el.weight.addEventListener("input", onWeight);
   el.weightNum.addEventListener("change", onWeight);
   el.ls.addEventListener("input", onLs);
   el.lsNum.addEventListener("change", onLs);
+  el.cr.addEventListener("input", onCr);
+  el.crNum.addEventListener("change", onCr);
   el.size.addEventListener("input", onSize);
   el.sizeNum.addEventListener("change", onSize);
   el.fg.addEventListener("input", () => { state.fg = el.fg.value.slice(1); render(); });
@@ -216,15 +229,15 @@ function bind() {
     state.bg = el.bgNone.checked ? "none" : el.bg.value.slice(1);
     render();
   });
-  for (const node of [el.weight, el.weightNum, el.ls, el.lsNum, el.size, el.sizeNum, el.fg, el.bg, el.bgNone])
+  for (const node of [el.weight, el.weightNum, el.ls, el.lsNum, el.cr, el.crNum, el.size, el.sizeNum, el.fg, el.bg, el.bgNone])
     node.addEventListener("change", writeURL); // after the handlers above, so state is current
   $("dl-svg").addEventListener("click", () => {
     const s = { ...state }; // one snapshot for the file and its name
-    download(new Blob([exportSVG(s)], { type: "image/svg+xml" }), `betlab-wordmark-S${s.S}.svg`);
+    download(new Blob([exportSVG(s)], { type: "image/svg+xml" }), `${fileStem(s)}.svg`);
   });
   $("dl-png").addEventListener("click", async () => {
     const s = { ...state };
-    download(await exportPNG(PNG_HEIGHT, s), `betlab-wordmark-S${s.S}.png`);
+    download(await exportPNG(PNG_HEIGHT, s), `${fileStem(s)}.png`);
   });
   window.addEventListener("resize", () => { if (state.size === null) render(); });
 }
