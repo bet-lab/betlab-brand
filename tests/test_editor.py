@@ -65,7 +65,7 @@ def test_export_svg_background(page_for):  # Review Focus 4
 
 def test_state_from_query_and_fallbacks(page_for):
     p = page_for("chromium", "?w=48&fg=ffffff&bg=101114&size=40")
-    assert p.evaluate("betlab.getState()") == {"S": 48, "ls": 0, "cr": 100, "fg": "ffffff", "bg": "101114", "size": 40}
+    assert p.evaluate("betlab.getState()") == {"S": 48, "ls": 0, "cr": 100, "fg": "ffffff", "bg": "101114", "size": 40, "fit": False}
     assert page_for("chromium", "?ls=12px").evaluate("betlab.getState().ls") == 0
     assert page_for("chromium", "?w=60abc").evaluate("betlab.getState().S") == 54
     p = page_for("chromium", "?w=abc&fg=red&bg=xyz")
@@ -198,3 +198,81 @@ def test_corner_changes_the_rendered_wordmark(page_for, engine):
     fallback = shot("?w=60&size=200&cr=100", "monospace")
     assert rounded != sharp, "the corner axis changed nothing in the rendering"
     assert fallback != rounded and fallback != sharp, "the preview is not drawn with the wordmark font"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_auto_fit_checkbox_returns_to_fit(page_for, engine):
+    p = page_for(engine, "?size=30")
+    assert p.evaluate("betlab.getState().fit") is False
+    assert p.evaluate("document.getElementById('size-fit').checked") is False
+    p.click("#size-fit")
+    assert p.evaluate("betlab.getState().fit") is True
+    assert p.evaluate("document.getElementById('size-fit').checked") is True
+    fitted = p.evaluate("betlab.getState().size")
+    assert fitted != 30 and p.evaluate("document.getElementById('size-num').value") == str(fitted)
+    p.wait_for_function("!new URLSearchParams(location.search).has('size')", timeout=3000)
+    p.evaluate("""() => {
+        const s = document.getElementById("size");
+        s.value = 50;
+        s.dispatchEvent(new Event("input", { bubbles: true }));
+    }""")
+    assert p.evaluate("betlab.getState().fit") is False
+    assert p.evaluate("document.getElementById('size-fit').checked") is False
+    p.click("#size-fit")  # fit again, then uncheck: the fitted height stays as the manual size
+    p.click("#size-fit")
+    assert p.evaluate("betlab.getState().fit") is False
+    assert p.evaluate("betlab.getState().size") == fitted
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_wide_manual_preview_scrolls_inside_the_stage(page_for, engine):
+    p = page_for(engine, "?size=240")
+    p.set_viewport_size({"width": 390, "height": 800})
+    dims = p.evaluate("(() => { const s = document.querySelector('.stage'); return [s.scrollWidth, s.clientWidth]; })()")
+    assert dims[0] > dims[1]
+    p.evaluate("document.querySelector('.stage').scrollLeft = 1e6")
+    right = p.evaluate("(() => { const s = document.querySelector('.stage'); return s.scrollLeft + s.clientWidth - s.scrollWidth; })()")
+    assert abs(right) <= 1
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_overflowing_stage_is_keyboard_reachable_and_both_edges_show(page_for, engine):
+    p = page_for(engine, "?size=240")
+    p.set_viewport_size({"width": 390, "height": 800})
+    stage = "document.getElementById('stage')"
+    p.wait_for_function(f"{stage}.getAttribute('tabindex') === '0'", timeout=3000)
+    assert p.evaluate(f"{stage}.getAttribute('aria-label')") == "워드마크 미리보기"
+    edges = "(() => { const a = document.getElementById('stage').getBoundingClientRect(), b = document.querySelector('.preview').getBoundingClientRect(); return [b.left - a.left, a.right - b.right]; })()"
+    p.evaluate(f"{stage}.scrollLeft = 0")
+    assert p.evaluate(edges)[0] >= -1
+    p.evaluate(f"{stage}.scrollLeft = 1e6")
+    assert p.evaluate(edges)[1] >= -1
+    p.click("#size-fit")
+    assert p.evaluate(f"{stage}.scrollLeft") == 0
+    assert p.evaluate(f"{stage}.hasAttribute('tabindex')") is False
+    left, right = p.evaluate(edges)
+    assert abs(left - right) <= 2
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_editing_height_after_auto_fit_unchecks_and_survives_reload(page_for, engine):
+    p = page_for(engine, "?size=240")
+    p.click("#size-fit")
+    p.fill("#size-num", "64")
+    p.dispatch_event("#size-num", "change")
+    assert p.evaluate("document.getElementById('size-fit').checked") is False
+    p.wait_for_function("new URLSearchParams(location.search).get('size') === '64'", timeout=3000)
+    p.reload()
+    p.wait_for_function("window.betlab && betlab.getState", timeout=10000)
+    assert p.evaluate("betlab.getState().size") == 64
+    assert p.evaluate("document.getElementById('size-fit').checked") is False
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_height_slider_stays_usable_at_320(page_for, engine):
+    p = page_for(engine, "")
+    p.set_viewport_size({"width": 320, "height": 800})
+    assert p.evaluate("document.getElementById('size').getBoundingClientRect().width") >= 120

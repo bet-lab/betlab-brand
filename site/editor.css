@@ -51,12 +51,16 @@ h1 {
 .stage {
   display: flex;
   align-items: center;
-  justify-content: center;
   min-height: 300px;
   padding: 48px 24px;
   border: 1px solid var(--line);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
+
+/* Centered while the word fits; flush left and scrollable once it is wider than the stage. */
+.stage > .preview { margin-left: auto; }
+.stage::after { content: ""; margin-left: auto; }
 
 .transparent {
   background-color: #ffffff;
@@ -103,6 +107,7 @@ h1 {
 
 .field {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -154,6 +159,9 @@ code {
 
 .check input { accent-color: var(--accent); }
 
+/* Under the slider and number, aligned with them, so the slider keeps its width on narrow screens. */
+.check-row { flex: 0 0 100%; padding-left: 108px; }
+
 .actions {
   grid-column: 1 / -1;
   display: flex;
@@ -175,7 +183,7 @@ button + button {
   color: var(--text);
 }
 
-button:focus-visible, input:focus-visible {
+button:focus-visible, input:focus-visible, .stage:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -186,6 +194,8 @@ button:focus-visible, input:focus-visible {
   .stage { min-height: 200px; padding: 32px 16px; }
   .samples, .controls { grid-template-columns: 1fr; }
   .field > label:first-child { flex-basis: 84px; }
+  .field-wide > label:first-child { flex-basis: 100%; }
+  .check-row { padding-left: 0; }
   .actions { flex-wrap: wrap; }
   .actions button { flex: 1; }
 }

@@ -53,7 +53,7 @@ const el = {
   stage: $("stage"), preview: $("preview"), meta: $("meta"),
   weight: $("weight"), weightNum: $("weight-num"), ls: $("ls"), lsNum: $("ls-num"), cr: $("cr"), crNum: $("cr-num"),
   size: $("size"), sizeNum: $("size-num"),
-  fg: $("fg"), fgHex: $("fg-hex"), bg: $("bg"), bgNone: $("bg-none"),
+  fg: $("fg"), fgHex: $("fg-hex"), bg: $("bg"), bgNone: $("bg-none"), sizeFit: $("size-fit"),
   samples: [...document.querySelectorAll(".sample")],
 };
 
@@ -128,7 +128,7 @@ function fitHeight() {
 const currentHeight = () => state.size ?? fitHeight();
 
 function getState() {
-  return { S: state.S, ls: state.ls, cr: state.cr, fg: state.fg, bg: state.bg, size: currentHeight() };
+  return { S: state.S, ls: state.ls, cr: state.cr, fg: state.fg, bg: state.bg, size: currentHeight(), fit: state.size === null };
 }
 
 function paintGround(node) {
@@ -145,10 +145,25 @@ function setWord(node, h) {
   node.style.marginRight = `${-state.ls / 1000}em`;
 }
 
+// A stage that scrolls sideways must be reachable from the keyboard; one that fits is not a tab stop.
+function syncStageFocus() {
+  const scrolls = el.stage.scrollWidth > el.stage.clientWidth;
+  el.stage.toggleAttribute("tabindex", scrolls);
+  if (scrolls) {
+    el.stage.tabIndex = 0;
+    el.stage.setAttribute("role", "region");
+    el.stage.setAttribute("aria-label", "워드마크 미리보기");
+  } else {
+    el.stage.removeAttribute("role");
+    el.stage.removeAttribute("aria-label");
+  }
+}
+
 function render() {
   const h = currentHeight();
   setWord(el.preview, h);
   paintGround(el.stage);
+  syncStageFocus();
   el.meta.textContent = `S ${state.S} · 모서리 ${state.cr} · 높이 ${h} px · opsz ${fmt(opszFor(h))}`;
   el.samples.forEach((sample, i) => {
     const sh = SAMPLE_HEIGHTS[i];
@@ -161,6 +176,7 @@ function render() {
   el.ls.value = el.lsNum.value = state.ls;
   el.cr.value = el.crNum.value = state.cr;
   el.size.value = el.sizeNum.value = h;
+  el.sizeFit.checked = state.size === null;
   el.fg.value = `#${state.fg}`;
   el.fgHex.textContent = `#${state.fg}`;
   el.bgNone.checked = state.bg === "none";
@@ -221,6 +237,10 @@ function bind() {
   el.lsNum.addEventListener("change", onLs);
   el.cr.addEventListener("input", onCr);
   el.crNum.addEventListener("change", onCr);
+  el.sizeFit.addEventListener("change", () => {
+    state.size = el.sizeFit.checked ? null : fitHeight(); // unchecking keeps the fitted height
+    render();
+  });
   el.size.addEventListener("input", onSize);
   el.sizeNum.addEventListener("change", onSize);
   el.fg.addEventListener("input", () => { state.fg = el.fg.value.slice(1); render(); });
@@ -229,7 +249,7 @@ function bind() {
     state.bg = el.bgNone.checked ? "none" : el.bg.value.slice(1);
     render();
   });
-  for (const node of [el.weight, el.weightNum, el.ls, el.lsNum, el.cr, el.crNum, el.size, el.sizeNum, el.fg, el.bg, el.bgNone])
+  for (const node of [el.weight, el.weightNum, el.ls, el.lsNum, el.cr, el.crNum, el.size, el.sizeNum, el.sizeFit, el.fg, el.bg, el.bgNone])
     node.addEventListener("change", writeURL); // after the handlers above, so state is current
   $("dl-svg").addEventListener("click", () => {
     const s = { ...state }; // one snapshot for the file and its name
@@ -239,7 +259,7 @@ function bind() {
     const s = { ...state };
     download(await exportPNG(PNG_HEIGHT, s), `${fileStem(s)}.png`);
   });
-  window.addEventListener("resize", () => { if (state.size === null) render(); });
+  window.addEventListener("resize", () => { if (state.size === null) render(); else syncStageFocus(); });
 }
 
 async function start() {
