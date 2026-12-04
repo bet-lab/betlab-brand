@@ -7,7 +7,7 @@ import * as hb from "./vendor/harfbuzzjs/index.mjs";
 const UPM = 1000;
 const BOX = 730; // wordmark box height in font units
 const S_RANGE = [32, 80];
-const S_DEFAULT = 56; // placeholder default weight until the owner picks one
+const S_DEFAULT = 54; // default weight chosen by the owner (2026-12-04)
 const FG_DEFAULT = "17181b";
 const OPSZ_RANGE = [16, 33];
 const LOGO_OPSZ = 33; // the normal cut, master of the logo files

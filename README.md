@@ -8,7 +8,7 @@
 - 디자인을 정하는 단계다. 정한 것과 남은 것은 [설계 문서](docs/superpowers/specs/2026-12-04-betlab-brand-design.md)에 있다.
 - 워드마크는 옛 로고의 글자를 규칙으로 다시 지은 시스템 서체로 만든다(굵기 축 S 32~80, 작은 크기 판).
 - 정사각형 틀에서 그린 연구실 심볼은 보류했다.
-- 워드마크 서체(가변 판과 기본 굵기 정적 판), 로고 파일, 편집 페이지가 생겼다. 다만 기본 굵기(지금은 자리표시로 S 56), 서체 이름, 라이선스, 색, 함께 쓸 한글 서체는 아직 정하지 않았다.
+- 워드마크 서체(가변 판과 기본 굵기 정적 판), 로고 파일, 편집 페이지가 생겼다. 기본 굵기는 S 54로 정했다. 서체 이름, 라이선스, 색, 함께 쓸 한글 서체는 아직 정하지 않았다.
 
 ## 폴더
 
@@ -47,12 +47,12 @@ GitHub Pages 뿌리 기준 경로다.
 | --- | --- |
 | `index.html` | 워드마크 편집 페이지 |
 | `font/betlabWordmarkDraft-VF.woff2`, `font/betlabWordmarkDraft-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~33) |
-| `font/betlabWordmarkDraft-S56.woff2`, `font/betlabWordmarkDraft-S56.ttf` | 기본 굵기(S 56, 보통 판) 정적 서체 |
+| `font/betlabWordmarkDraft-S54.woff2`, `font/betlabWordmarkDraft-S54.ttf` | 기본 굵기(S 54, 보통 판) 정적 서체 |
 | `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 밝은 바탕용 워드마크 |
 | `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 어두운 바탕용 워드마크 |
 | `logo/favicon-16.png`, `logo/favicon-32.png` | 파비콘 자리표시 |
 
-가변 서체의 기본값은 마스터에 맞춰 굵기 640(S 64)이고, 로고와 편집 페이지의 기본은 S 56이다. 서체를 웹에 넣을 때는 기본 굵기를 정할 때까지 `font-weight: 560`을 주거나 S56 정적 파일을 쓴다.
+가변 서체의 기본값은 마스터에 맞춰 굵기 640(S 64)이고, 로고와 편집 페이지의 기본은 S 54다. 서체를 웹에 넣을 때는 `font-weight: 540`을 주거나 S54 정적 파일을 쓴다.
 
 알려진 한계: S 54 아래 굵기에서 워드마크 높이가 24 px을 조금 넘는 크기부터 40 px 안팎까지(보통 판) e의 틈이 1 px보다 좁다. 작은 크기 판으로 넘어가는 구간을 넓히는 것이 후속 과제다.
 

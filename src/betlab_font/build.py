@@ -5,7 +5,7 @@ height h = 0.73 * font-size. Masters sit on a full grid of WEIGHTS x OPSZ_MASTER
 interpolates bilinearly inside each cell. Drawing units (365 = ascender) are scaled by FONT_SCALE.
 
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
-the static default-weight instance OUT_DIR/betlabWordmarkDraft-S56.ttf and .woff2)
+the static default-weight instance OUT_DIR/betlabWordmarkDraft-S54.ttf and .woff2)
 """
 import subprocess
 import sys

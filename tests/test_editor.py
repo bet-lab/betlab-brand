@@ -29,7 +29,7 @@ def test_state_from_query_and_fallbacks(page_for):
     assert p.evaluate("betlab.getState()") == {"S": 48, "fg": "ffffff", "bg": "101114", "size": 40}
     p = page_for("chromium", "?w=abc&fg=red&bg=xyz")
     state = p.evaluate("betlab.getState()")
-    assert (state["S"], state["fg"], state["bg"]) == (56, "17181b", "none")
+    assert (state["S"], state["fg"], state["bg"]) == (54, "17181b", "none")  # S_DEFAULT
 
 
 def test_exported_svg_matches_the_python_convention(page_for, built):

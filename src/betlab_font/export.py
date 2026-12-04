@@ -30,7 +30,7 @@ OPSZ_RANGE = (16, 33)
 # Placeholder colours and weight: open decisions of the user, kept in one place.
 FG_LIGHT_BG = "#17181b"  # ink on light backgrounds
 FG_DARK_BG = "#ffffff"  # ink on dark backgrounds
-LOGO_S, LOGO_FS = 56, 33  # default weight (stroke thickness S) and size of the logo files
+LOGO_S, LOGO_FS = 54, 33  # default weight (stroke thickness S, owner decision 2026-12-04) and size of the logo files
 LOGO_PNG_HEIGHT = 256
 FAVICON_FG = FG_LIGHT_BG
 FAVICON_SIZES = (16, 32)
