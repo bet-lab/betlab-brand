@@ -204,8 +204,9 @@ def write_paths_json(out_dir: Path) -> Path:
             sidebearings="LSB = RSB = gap / 2 around each glyph's nominal box; l is 1.05 S wide, so its "
                          "sidebearings are reduced by (lw - S) in total (lw - S)/2 per side",
             advance="2 (w + G), w the nominal width in drawing units, G the gap in drawing units"),
-        interpolation="Interpolate between neighbouring states along one axis at a time (S, opsz or corner). "
-                      "For e prefer neighbouring weights (32, 48, 56, 64, 72, 80) over 32 <-> 80 directly.",
+        interpolation="Pick the axis to interpolate (S, opsz or corner), then use the two states that bracket "
+                      "the target and share the other two axis values. The full e weight ladder "
+                      "(32, 48, 56, 64, 72, 80) exists only at opsz 33, corner 100.",
         glyphs=glyph_paths())
     path = out_dir / "betlab-paths.json"
     path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")

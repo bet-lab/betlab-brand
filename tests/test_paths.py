@@ -70,3 +70,23 @@ def test_corner_midpoint_matches_round_half():
         iou = raster.iou(shape, reference.glyph(ch, 56, round=0.5))
         print("corner-mid IoU", ch, round(iou, 4))
         assert iou >= 0.98, (ch, iou)
+
+
+def test_paths_json_state_contract(tmp_path):
+    import json
+    data = json.loads(export.write_paths_json(tmp_path).read_text())
+    assert data["upm"] == 1000 and data["ascender"] == 730
+    assert "spacing" in data and "interpolation" in data
+    expected = (
+        {(S, 33, 100) for S in (32, 48, 56, 64, 72, 80)}
+        | {(S, 16, 100) for S in (32, 64, 80)}
+        | {(S, 33, c) for S in (32, 56, 80) for c in (0, 50)}
+    )
+    assert len(expected) == 15
+    for g in "betla":
+        states = data["glyphs"][g]
+        for st in states:
+            assert {"S", "opsz", "corner", "advance", "commands", "d"} <= set(st)
+        got = [(st["S"], st["opsz"], st["corner"]) for st in states]
+        assert len(got) == len(set(got)) == 15
+        assert set(got) == expected
