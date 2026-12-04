@@ -5,63 +5,129 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>betlab 워드마크 편집기</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/shoelace/themes/light.css">
 <link rel="stylesheet" href="editor.css">
 <script type="module" src="editor.js"></script>
 </head>
 <body>
-<header class="top">
+<header class="bar">
   <h1>betlab 워드마크 편집기</h1>
+  <div class="bar-actions">
+    <sl-button size="small" id="copy-link">링크 복사</sl-button>
+    <sl-button size="small" id="reset">처음 값으로</sl-button>
+  </div>
 </header>
 
-<main>
-  <section class="stage" id="stage">
-    <div class="preview" id="preview">betlab</div>
-  </section>
-  <p class="meta" id="meta"></p>
+<main class="layout">
+  <div class="view">
+    <section class="stage" id="stage">
+      <div class="preview" id="preview">betlab</div>
+    </section>
+    <p class="meta" id="meta"></p>
 
-  <section class="samples" id="samples">
-    <div class="sample"><span class="sample-word" data-h="24">betlab</span><span class="meta" data-label="24"></span></div>
-    <div class="sample"><span class="sample-word" data-h="14">betlab</span><span class="meta" data-label="14"></span></div>
-  </section>
+    <section class="samples" id="samples" aria-label="작은 크기 견본">
+      <div class="sample"><span class="sample-word" data-h="24">betlab</span><span class="meta" data-label="24"></span></div>
+      <div class="sample"><span class="sample-word" data-h="14">betlab</span><span class="meta" data-label="14"></span></div>
+    </section>
+  </div>
 
-  <section class="controls">
-    <div class="field field-wide">
-      <label for="weight">굵기 S</label>
-      <input type="range" id="weight" min="32" max="70" step="1">
-      <input type="number" id="weight-num" min="32" max="70" step="1" class="num">
-    </div>
-    <div class="field field-wide">
-      <label for="ls">자간</label>
-      <input type="range" id="ls" min="-40" max="120" step="1">
-      <input type="number" id="ls-num" min="-40" max="120" step="1" class="num">
-    </div>
-    <div class="field field-wide">
-      <label for="cr">모서리</label>
-      <input type="range" id="cr" min="0" max="100" step="1">
-      <input type="number" id="cr-num" min="0" max="100" step="1" class="num">
-    </div>
-    <div class="field field-wide">
-      <label for="size">미리보기 높이</label>
-      <input type="range" id="size" min="8" max="240" step="1">
-      <input type="number" id="size-num" min="8" max="240" step="1" class="num">
-      <span class="unit">px</span>
-      <label class="check check-row"><input type="checkbox" id="size-fit"> 자동 맞춤</label>
-    </div>
-    <div class="field">
-      <label for="fg">글자색</label>
-      <input type="color" id="fg">
-      <code id="fg-hex"></code>
-    </div>
-    <div class="field">
-      <label for="bg">바탕색</label>
-      <input type="color" id="bg">
-      <label class="check"><input type="checkbox" id="bg-none"> 투명</label>
-    </div>
-    <div class="actions">
-      <button type="button" id="dl-svg">SVG 내려받기</button>
-      <button type="button" id="dl-png">PNG 내려받기</button>
-    </div>
-  </section>
+  <div class="panel">
+    <section class="group" aria-labelledby="g-type">
+      <h2 id="g-type">글자</h2>
+      <sl-radio-group id="weight-preset" label="굵기 바로 고르기" size="small" class="seg">
+        <sl-radio-button value="44">가볍게 S 44</sl-radio-button>
+        <sl-radio-button value="54">기본 S 54</sl-radio-button>
+        <sl-radio-button value="64">옛 로고 S 64</sl-radio-button>
+      </sl-radio-group>
+      <div class="field">
+        <div class="field-head">
+          <label for="weight">굵기 S</label>
+          <input type="number" id="weight-num" min="32" max="70" step="1" class="num" aria-label="굵기 S 값">
+        </div>
+        <input type="range" id="weight" min="32" max="70" step="1">
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="ls">자간</label>
+          <input type="number" id="ls-num" min="-40" max="120" step="1" class="num" aria-label="자간 값">
+        </div>
+        <input type="range" id="ls" min="-40" max="120" step="1">
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="cr">모서리</label>
+          <span class="hint-inline">0 각지게 · 100 둥글게</span>
+          <input type="number" id="cr-num" min="0" max="100" step="1" class="num" aria-label="모서리 값">
+        </div>
+        <input type="range" id="cr" min="0" max="100" step="1">
+      </div>
+    </section>
+
+    <section class="group" aria-labelledby="g-color">
+      <h2 id="g-color">색</h2>
+      <div class="color-block">
+        <span class="sub" id="fg-label">글자색</span>
+        <div class="swatches" id="fg-swatches" role="radiogroup" aria-labelledby="fg-label"></div>
+        <div class="custom">
+          <input type="color" id="fg" aria-label="글자색 직접 고르기">
+          <input type="text" id="fg-hex" class="hex" spellcheck="false" autocomplete="off" maxlength="7" aria-label="글자색 16진수 값">
+        </div>
+      </div>
+      <div class="color-block">
+        <span class="sub" id="bg-label">미리보기 바탕색</span>
+        <div class="swatches" id="bg-swatches" role="radiogroup" aria-labelledby="bg-label"></div>
+        <div class="custom">
+          <input type="color" id="bg" aria-label="바탕색 직접 고르기">
+          <input type="text" id="bg-hex" class="hex" spellcheck="false" autocomplete="off" maxlength="7" aria-label="바탕색 16진수 값">
+        </div>
+      </div>
+      <div class="warn" id="contrast" hidden>
+        <p>글자색과 바탕색이 거의 같아 로고가 잘 보이지 않습니다.</p>
+        <sl-button size="small" id="contrast-fix">글자색 바꾸기</sl-button>
+      </div>
+      <p class="note">바탕색은 미리보기에만 쓰입니다. 내려받는 파일에는 바탕이 없습니다.</p>
+    </section>
+
+    <section class="group" aria-labelledby="g-size">
+      <h2 id="g-size">크기</h2>
+      <sl-radio-group id="cut" label="크기 판" size="small" class="seg">
+        <sl-radio-button value="auto">자동</sl-radio-button>
+        <sl-radio-button value="small">작은 판</sl-radio-button>
+        <sl-radio-button value="normal">보통 판</sl-radio-button>
+      </sl-radio-group>
+      <p class="note" id="cut-note"></p>
+      <div class="field">
+        <div class="field-head">
+          <label for="size">미리보기 높이</label>
+          <span class="num-unit"><input type="number" id="size-num" min="8" max="240" step="1" class="num" aria-label="미리보기 높이 값"> px</span>
+        </div>
+        <input type="range" id="size" min="8" max="240" step="1">
+        <label class="check"><input type="checkbox" id="size-fit"> 자동 맞춤</label>
+      </div>
+    </section>
+
+    <section class="group" aria-labelledby="g-export">
+      <h2 id="g-export">내려받기</h2>
+      <div class="png-row">
+        <sl-radio-group id="png-preset" label="PNG 높이" size="small" class="seg">
+          <sl-radio-button value="256">256</sl-radio-button>
+          <sl-radio-button value="512">512</sl-radio-button>
+          <sl-radio-button value="1024">1024</sl-radio-button>
+          <sl-radio-button value="2048">2048</sl-radio-button>
+        </sl-radio-group>
+        <span class="num-unit"><input type="number" id="png-num" min="16" max="4096" step="1" class="num" aria-label="PNG 높이 직접 입력"> px</span>
+      </div>
+      <div class="actions">
+        <sl-button variant="primary" id="dl-svg">SVG 내려받기</sl-button>
+        <sl-button id="dl-png">PNG 내려받기</sl-button>
+        <sl-button id="copy-svg">SVG 코드 복사</sl-button>
+        <sl-button id="copy-png">PNG 복사</sl-button>
+        <sl-button id="dl-icons" class="wide">아이콘 묶음 내려받기 (ZIP)</sl-button>
+      </div>
+      <p class="note">모든 파일은 바탕 없이 투명하게 저장됩니다. 아이콘 묶음에는 b와 점으로 된 정사각형 표시가 16 · 32 · 180 · 512 px PNG와 SVG로 들어 있습니다.</p>
+      <p class="note file" id="file-name"></p>
+    </section>
+  </div>
 </main>
 </body>
 </html>
