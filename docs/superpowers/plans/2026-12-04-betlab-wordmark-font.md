@@ -18,7 +18,7 @@
 - 이어 갈 곳 — 이슈 #2
   1. main 첫 실행의 Pages 게시가 성공했는지 확인한다(19:00 인터넷 차단 전에 끝나지 않았을 수 있다).
   2. 편집 페이지 소유자 요청: 굵기 상한 S 70, 자간 등 조절 옵션, 모서리를 날카롭게 자르는 옵션(서체에 모서리 축 또는 경로 데이터로 그리기).
-     - 모서리: 서체에 모서리 축 `CRNR`(0 날카로움 ~ 100 둥긂, 기본 100)을 더하고 마스터를 32개(각 위치에 CRNR 0·100)로 늘렸다. 편집 페이지에 "모서리" 조절(0~100, 주소 인자 `cr`)이 있다. 로고 파일과 경로 데이터 JSON은 CRNR 100(둥근 모서리) 그대로다.
+     - 모서리: 서체에 모서리 축 `CRNR`(0 날카로움 ~ 100 둥긂, 기본 100)을 더하고 마스터를 32개(각 위치에 CRNR 0·100)로 늘렸다. 편집 페이지에 "모서리" 조절(0~100, 주소 인자 `cr`)이 있다. 로고 파일은 CRNR 100(둥근 모서리) 그대로이고, 경로 데이터 JSON에는 이제 모서리 상태(CRNR 0·50)가 있다.
   3. S 54 아래에서 높이 24px 초과 ~40px 구간의 e 틈(1px 미만) — 크기 축 전환 폭을 넓힌다.
   4. 남은 결정: 서체 이름(자리표시 `betlab Wordmark Draft`), 라이선스, 색, 한글 병기.
 
@@ -204,7 +204,7 @@ def test_spacing(built):  # 기본 위치(wght 640, opsz 33)에서 hb로 betlab�
 - Test: `tests/test_paths.py`
 
 **Interfaces:**
-- Produces: `export.glyph_paths(states) -> dict`, `export.write_paths_json(out_dir) -> Path`(`betlab-paths.json`: `upm`, `ascender`, `descender`, `spacing`, `glyphs`). 글자마다 상태 목록 `{S, opsz, advance, commands, d}`, 명령은 `["M",x,y]`·`["L",x,y]`·`["C",x1,y1,x2,y2,x,y]`·`["Z"]`(글꼴 단위, y 아래로, x에 LSB 포함, 소수 둘째 자리). 산출물 `dist/paths/betlab-paths.json`.
+- Produces: `export.glyph_paths(states) -> dict`, `export.write_paths_json(out_dir) -> Path`(`betlab-paths.json`: `upm`, `ascender`, `descender`, `spacing`, `interpolation`, `glyphs`). 글자마다 상태 목록 `{S, opsz, corner, advance, commands, d}`, 명령은 `["M",x,y]`·`["L",x,y]`·`["C",x1,y1,x2,y2,x,y]`·`["Z"]`(글꼴 단위, y 아래로, x에 LSB 포함, 소수 둘째 자리). 산출물 `dist/paths/betlab-paths.json`. 모서리 상태: 보통 컷 S 32·56·80을 CRNR 0·50으로 더하고(`corner` 필드, 기존 상태는 100), 최상위 `interpolation`이 한 축씩 이웃 상태 사이만 보간하라고 안내한다.
 
 - [x] **Step 1: Write the failing tests** — (1) 글자마다 모든 상태의 명령 문자열이 같다; (2) S 32·80 명령 숫자의 평균 모양이 `reference.glyph(ch, 56)`과 IoU ≥ 0.97(e는 S에 비선형이라 0.957이 나와 문턱 0.95); (3) `d`를 다시 읽은 다각형이 `to_polygon(glyph_contours)`와 면적 IoU ≥ 0.999.
 - [x] **Step 2: Run** — Expected: FAIL.
