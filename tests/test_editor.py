@@ -1,4 +1,7 @@
+import base64
 import re
+import struct
+import zipfile
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -371,13 +374,19 @@ def test_weight_presets_and_swatches(page_for):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_same_text_and_ground_colour_warns_and_fixes(page_for, engine):
     p = page_for(engine, "?fg=ffffff")
-    assert p.evaluate("document.getElementById('contrast').hidden") is False
+    status = p.locator("#contrast-status")
+    assert status.get_attribute("role") == "status" and status.get_attribute("aria-live") == "polite"
+    assert "거의 같아" in status.inner_text()
+    assert p.locator("#contrast-fix").is_visible()
     stroke = p.evaluate("getComputedStyle(document.querySelector('.preview')).webkitTextStrokeWidth")
     assert stroke == "1px"  # the word stays visible on the white ground
     p.click("#contrast-fix")
     assert p.evaluate("betlab.getState().fg") == "17181b"
-    assert p.evaluate("document.getElementById('contrast').hidden") is True
-    assert page_for(engine, "").evaluate("document.getElementById('contrast').hidden") is True
+    assert status.inner_text() == "" and p.locator("#contrast-fix").is_hidden()
+    # Focus moves to the selected text-colour swatch, not into the void.
+    assert p.evaluate("document.activeElement.classList.contains('swatch') && document.activeElement.dataset.hex") == "17181b"
+    assert p.evaluate("document.activeElement.closest('#fg-swatches') !== null")
+    assert page_for(engine, "").locator("#contrast-status").inner_text() == ""
     assert p.console_errors == []
 
 
@@ -465,4 +474,110 @@ def test_layout_fits_desktop_and_phone(page_for, engine, width):
     for sel in ("#dl-svg", "#dl-png", "#dl-icons", "#cut", "#weight"):
         box = p.locator(sel).bounding_box()
         assert box and box["width"] > 40 and box["x"] >= 0 and box["x"] + box["width"] <= width + 0.5
+    assert p.console_errors == []
+
+
+_PNG_DIMS = """async (expr) => {
+    const blob = await eval(expr);
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight, blob.type];
+}"""
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_png_is_capped_to_canvas_limits(page_for, engine):
+    p = page_for(engine, "?png=4096&ls=120")
+    cap = p.evaluate("betlab.pngMaxHeight()")
+    assert 1000 < cap < 4096
+    width, height, kind = p.evaluate(_PNG_DIMS, "betlab.exportPNG()")
+    assert kind == "image/png" and height == cap
+    assert width * height <= 16_777_216 and max(width, height) <= 8192
+    note = p.locator("#png-cap")
+    assert note.is_visible() and f"최대 {cap} px" in note.inner_text()
+    # normal sizes are unchanged and show no cap
+    p = page_for(engine, "?png=1024")
+    assert p.locator("#png-cap").is_hidden()
+    width, height, _ = p.evaluate(_PNG_DIMS, "betlab.exportPNG()")
+    assert height == 1024 and width > height
+    p = page_for(engine, "?png=4096")
+    width, height, _ = p.evaluate(_PNG_DIMS, "betlab.exportPNG()")
+    assert width * height <= 16_777_216 and max(width, height) <= 8192
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_png_download_button_exports_capped_size(page_for, engine, tmp_path):
+    p = page_for(engine, "?png=4096&ls=120")
+    with p.expect_download() as info:
+        p.click("#dl-png")
+    path = tmp_path / "w.png"
+    info.value.save_as(path)
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    width, height = struct.unpack(">II", data[16:24])
+    assert width * height <= 16_777_216 and height == p.evaluate("betlab.pngMaxHeight()")
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_icon_set_download_button(page_for, engine, tmp_path):
+    p = page_for(engine, "?bg=101114")
+    with p.expect_download() as info:
+        p.click("#dl-icons")
+    path = tmp_path / "icons.zip"
+    info.value.save_as(path)
+    with zipfile.ZipFile(path) as z:
+        assert z.testzip() is None  # every CRC checks
+        assert z.namelist() == ["icon-16.png", "icon-32.png", "apple-touch-icon.png", "icon-512.png", "icon.svg"]
+        out = tmp_path / "unzipped"
+        z.extractall(out)
+    for name, size in (("icon-16.png", 16), ("icon-32.png", 32), ("apple-touch-icon.png", 180), ("icon-512.png", 512)):
+        data = (out / name).read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n"
+        assert struct.unpack(">II", data[16:24]) == (size, size)
+        assert data[25] == 6  # RGBA colour type
+        corner = p.evaluate("""async (b64) => {
+            const img = new Image();
+            img.src = "data:image/png;base64," + b64;
+            await img.decode();
+            const c = document.createElement("canvas");
+            c.width = img.naturalWidth; c.height = img.naturalHeight;
+            const g = c.getContext("2d");
+            g.drawImage(img, 0, 0);
+            return [...g.getImageData(0, 0, 1, 1).data];
+        }""", base64.b64encode(data).decode())
+        assert corner[3] == 0, name
+    assert b"<svg" in (out / "icon.svg").read_bytes()
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_copy_png_button(page_for, engine):
+    p = page_for(engine, "?png=256")
+    readable = engine == "chromium"
+    if readable:
+        p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    p.click("#copy-png")
+    p.wait_for_selector("sl-alert[open]", timeout=5000)
+    text = p.locator("sl-alert").last.inner_text()
+    if readable:
+        assert "복사했습니다" in text
+        info = p.evaluate("""async () => {
+            const [item] = await navigator.clipboard.read();
+            const blob = await item.getType("image/png");
+            const bmp = await createImageBitmap(blob);
+            const c = document.createElement("canvas");
+            c.width = bmp.width; c.height = bmp.height;
+            const g = c.getContext("2d");
+            g.drawImage(bmp, 0, 0);
+            const d = g.getImageData(0, 0, c.width, c.height).data;
+            let max = 0;
+            for (let i = 3; i < d.length; i += 4) max = Math.max(max, d[i]);
+            return [blob.type, bmp.height, d[3], max];
+        }""")
+        assert info == ["image/png", 256, 0, 255]
+    else:
+        # WebKit cannot read the clipboard back under Playwright: assert the success notice and no page error.
+        assert "복사했습니다" in text
     assert p.console_errors == []

@@ -81,9 +81,9 @@
           <input type="text" id="bg-hex" class="hex" spellcheck="false" autocomplete="off" maxlength="7" aria-label="바탕색 16진수 값">
         </div>
       </div>
-      <div class="warn" id="contrast" hidden>
-        <p>글자색과 바탕색이 거의 같아 로고가 잘 보이지 않습니다.</p>
-        <sl-button size="small" id="contrast-fix">글자색 바꾸기</sl-button>
+      <div id="contrast">
+        <p id="contrast-status" role="status" aria-live="polite"></p>
+        <sl-button size="small" id="contrast-fix" hidden>글자색 바꾸기</sl-button>
       </div>
       <p class="note">바탕색은 미리보기에만 쓰입니다. 내려받는 파일에는 바탕이 없습니다.</p>
     </section>
@@ -118,6 +118,7 @@
       </sl-radio-group>
       <span class="num-unit"><input type="number" id="png-num" min="16" max="4096" step="1" class="num" aria-label="PNG 높이 직접 입력"> px</span>
     </div>
+    <p class="note cap" id="png-cap" role="status" aria-live="polite" hidden></p>
     <div class="actions">
       <sl-button variant="primary" id="dl-svg">SVG 내려받기</sl-button>
       <sl-button id="dl-png">PNG 내려받기</sl-button>

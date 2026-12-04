@@ -28,6 +28,8 @@ const SIZE_RANGE = [8, 240];
 const FIT_MAX = 200; // largest automatic preview height
 const PNG_RANGE = [16, 4096];
 const PNG_DEFAULT = 512;
+const CANVAS_MAX_SIDE = 8192; // longest canvas side every engine accepts
+const CANVAS_MAX_AREA = 4096 * 4096; // iOS Safari: 16,777,216 pixels per canvas
 const ICON_SIZES = [16, 32, 180, 512];
 const ICON_PAD = 0.08; // share of the icon canvas left empty on each side (export.FAVICON_PAD)
 const ICON_GAP = 0.5; // b-to-dot gap, in dot diameters (export.FAVICON_GAP)
@@ -86,8 +88,8 @@ const el = {
   weight: $("weight"), weightNum: $("weight-num"), ls: $("ls"), lsNum: $("ls-num"), cr: $("cr"), crNum: $("cr-num"),
   size: $("size"), sizeNum: $("size-num"), sizeFit: $("size-fit"),
   fg: $("fg"), fgHex: $("fg-hex"), bg: $("bg"), bgHex: $("bg-hex"),
-  fgSwatches: $("fg-swatches"), bgSwatches: $("bg-swatches"), contrast: $("contrast"),
-  weightPreset: $("weight-preset"), cut: $("cut"), cutNote: $("cut-note"), pngPreset: $("png-preset"), pngNum: $("png-num"),
+  fgSwatches: $("fg-swatches"), bgSwatches: $("bg-swatches"), contrast: $("contrast"), contrastStatus: $("contrast-status"), contrastFix: $("contrast-fix"),
+  weightPreset: $("weight-preset"), cut: $("cut"), cutNote: $("cut-note"), pngPreset: $("png-preset"), pngNum: $("png-num"), pngCap: $("png-cap"),
   fileName: $("file-name"),
   samples: [...document.querySelectorAll(".sample")],
 };
@@ -150,11 +152,26 @@ async function rasterize(svg, width, height) {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG encoding failed"))), "image/png"));
 }
 
-/** Transparent PNG of the wordmark, `height` px tall, width proportional. */
+const pngWidth = (height, advance) => Math.max(1, Math.ceil((height * advance) / BOX));
+
+/** Tallest PNG the canvas limits allow for these settings: width (with tracking) × height ≤ CANVAS_MAX_AREA and
+ *  each side ≤ CANVAS_MAX_SIDE. */
+function pngMaxHeight(s = { ...state }) {
+  const { advance } = layout(s.S, exportOpsz(s), s.ls, s.cr);
+  let h = Math.floor(Math.min(CANVAS_MAX_SIDE, (CANVAS_MAX_SIDE * BOX) / advance, Math.sqrt((CANVAS_MAX_AREA * BOX) / advance)));
+  while (h > 1 && (pngWidth(h, advance) * h > CANVAS_MAX_AREA || pngWidth(h, advance) > CANVAS_MAX_SIDE)) h--;
+  return h;
+}
+
+/** The PNG height actually exported: the requested one, or the cap when the request is too big. */
+const pngHeight = (s = { ...state }) => Math.min(s.png, pngMaxHeight(s));
+
+/** Transparent PNG of the wordmark, `height` px tall (capped to the canvas limits), width proportional. */
 async function exportPNG(height = state.png, s = { ...state }) {
   const svg = exportSVG(s);
-  const w = Number(svg.match(/viewBox="0 0 ([\d.]+) /)[1]);
-  return rasterize(svg, Math.max(1, Math.ceil((height * w) / BOX)), height);
+  const advance = Number(svg.match(/viewBox="0 0 ([\d.]+) /)[1]);
+  const h = pngHeight({ ...s, png: height });
+  return rasterize(svg, pngWidth(h, advance), h);
 }
 
 /** The square mark of betlab_font.export.favicon_svg (the b, then a round dot of stroke diameter on the
@@ -380,7 +397,13 @@ function render() {
   if (document.activeElement !== el.bgHex) el.bgHex.value = `#${state.bg}`;
   syncSwatches(el.fgSwatches, state.fg);
   syncSwatches(el.bgSwatches, state.bg);
-  el.contrast.hidden = !low;
+  el.contrast.classList.toggle("warn", low);
+  el.contrastFix.hidden = !low;
+  const lowText = "글자색과 바탕색이 거의 같아 로고가 잘 보이지 않습니다.";
+  if (el.contrastStatus.textContent !== (low ? lowText : "")) el.contrastStatus.textContent = low ? lowText : "";
+  const cap = pngMaxHeight(state);
+  el.pngCap.hidden = state.png <= cap;
+  el.pngCap.textContent = state.png > cap ? `이 설정에서는 최대 ${cap} px까지 만들 수 있어, ${cap} px로 저장됩니다.` : "";
   el.fileName.textContent = `파일 이름: ${fileStem(state)}.svg · .png · -icons.zip`;
   scheduleURL();
 }
@@ -475,7 +498,12 @@ function bind() {
     node.addEventListener("change", writeURL); // after the handlers above, so state is current
   buildSwatches(el.fgSwatches, FG_PRESETS, "fg");
   buildSwatches(el.bgSwatches, BG_PRESETS, "bg");
-  $("contrast-fix").addEventListener("click", () => { state.fg = readableInk(state.bg); commit(); });
+  el.contrastFix.addEventListener("click", () => {
+    state.fg = readableInk(state.bg);
+    commit();
+    // The fix button hides itself, so keep focus on the control that now shows the new colour.
+    (el.fgSwatches.querySelector('.swatch[aria-checked="true"]') ?? el.fgSwatches.querySelector(".swatch") ?? el.fgHex).focus();
+  });
   el.weightPreset.addEventListener("sl-change", () => { state.S = Number(el.weightPreset.value); commit(); });
   el.cut.addEventListener("sl-change", () => { state.cut = el.cut.value; commit(); });
   el.pngPreset.addEventListener("sl-change", () => { state.png = Number(el.pngPreset.value); commit(); });
@@ -487,11 +515,19 @@ function bind() {
   });
   $("dl-png").addEventListener("click", async () => {
     const s = { ...state };
-    download(await exportPNG(s.png, s), `${fileStem(s)}.png`);
+    try {
+      download(await exportPNG(s.png, s), `${fileStem(s)}.png`);
+    } catch (err) {
+      notify("PNG를 만들지 못했습니다. 높이를 줄여 다시 해 보세요.", "warning");
+    }
   });
   $("dl-icons").addEventListener("click", async () => {
     const s = { ...state };
-    download(await exportIcons(s), `${fileStem(s)}-icons.zip`);
+    try {
+      download(await exportIcons(s), `${fileStem(s)}-icons.zip`);
+    } catch (err) {
+      notify("아이콘 묶음을 만들지 못했습니다. 다시 해 보세요.", "warning");
+    }
   });
   $("copy-svg").addEventListener("click", () =>
     attempt(() => navigator.clipboard.writeText(exportSVG()), "SVG 코드를 복사했습니다.", "SVG 코드를 복사하지 못했습니다."));
@@ -499,7 +535,7 @@ function bind() {
     const s = { ...state };
     // The item is created inside the click (Safari's rule); the image fills in when it is ready.
     attempt(() => navigator.clipboard.write([new ClipboardItem({ "image/png": exportPNG(s.png, s) })]),
-      `PNG(높이 ${s.png} px)를 복사했습니다.`, "이 브라우저에서는 PNG를 복사하지 못했습니다. PNG 내려받기를 써 주세요.");
+      `PNG(높이 ${pngHeight(s)} px)를 복사했습니다.`, "PNG를 복사하지 못했습니다. 높이를 줄이거나 PNG 내려받기를 써 주세요.");
   });
   $("copy-link").addEventListener("click", () => {
     writeURL();
@@ -527,4 +563,4 @@ async function start() {
   return true;
 }
 
-window.betlab = { getState, exportSVG, exportPNG, iconSVG, iconPNG, exportIcons, ready: start() };
+window.betlab = { getState, exportSVG, exportPNG, pngMaxHeight, iconSVG, iconPNG, exportIcons, ready: start() };

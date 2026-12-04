@@ -315,8 +315,9 @@ input[type="color"] {
   font-size: 13px;
 }
 
-.warn[hidden] { display: none; }
-.warn p { flex: 1; margin: 0; }
+#contrast p { flex: 1; margin: 0; }
+#contrast sl-button[hidden] { display: none; }
+.note.cap[hidden] { display: none; }
 
 .note {
   margin: 12px 0 0;

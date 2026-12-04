@@ -83,5 +83,5 @@ uv run --with fonttools --with skia-pathops python poc/tools/poc_compare.py
 ## 라이선스
 
 - 워드마크 서체는 다른 서체의 윤곽 데이터를 쓰지 않고 잰 치수와 규칙으로 새로 그린다. 서체와 로고 파일의 라이선스는 아직 정하지 않았다.
-- 편집 페이지에 넣은 harfbuzzjs 1.6.4(`site/vendor/harfbuzzjs/`)와 Shoelace 2.20.1의 컴포넌트 다섯(`site/vendor/shoelace/`, 약 240 KB)은 MIT 라이선스다.
+- 편집 페이지에 넣은 harfbuzzjs 1.6.4(`site/vendor/harfbuzzjs/`)와 Shoelace 2.20.1의 컴포넌트 다섯(`site/vendor/shoelace/`, 약 240 KB)은 MIT 라이선스다. Shoelace 묶음 안에는 Lit(lit-html·lit-element·@lit/reactive-element, BSD-3-Clause), @floating-ui/core·dom·utils(MIT), @shoelace-style/localize(MIT), composed-offset-position(MIT)이 함께 들어 있어, 각 라이선스 전문과 저작권 표시를 `site/vendor/shoelace/THIRD_PARTY_LICENSES.md`에 둔다.
 - PoC 비교에 쓰는 Comfortaa·Poiret One·Limn Sans는 각자의 OFL 1.1을 따르며, `poc/fetch-fonts.sh`로 받아 쓰고 리포에 넣지 않는다.
