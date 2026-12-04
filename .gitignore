@@ -7,3 +7,8 @@ poc/site/
 poc/*.json
 poc/*.png
 poc/*.svg
+dist/
+site/font/
+site/logo/
+.venv/
+.pytest_cache/
