@@ -45,6 +45,7 @@ h1 {
   font-family: "betlab Wordmark";
   line-height: 0.73;
   white-space: nowrap;
+  font-kerning: none;
 }
 
 .stage {

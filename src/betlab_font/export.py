@@ -63,16 +63,17 @@ def _svg(width: float, height: float, body: str, bg: str | None) -> str:
 
 
 def wordmark_svg(S: float, fs: float, fg: str = FG_LIGHT_BG, bg: str | None = None,
-                 font: Path | None = None) -> str:
-    """The word "betlab" at stroke thickness S and CSS font-size fs (px); transparent unless bg is given."""
+                 font: Path | None = None, tracking: float = 0) -> str:
+    """The word "betlab" at stroke thickness S and CSS font-size fs (px); transparent unless bg is given.
+    `tracking` (font units) is added to every gap between letters, not after the last one."""
     ttf = _instance(Path(font or DEFAULT_FONT), 10 * S, _opsz(fs))
     cmap, hmtx = ttf.getBestCmap(), ttf["hmtx"]
     x, paths = 0, []
     for ch in "betlab":
         name = cmap[ord(ch)]
         paths.append(f'<path fill="{fg}" d="{_glyph_path(ttf, name, x)}"/>')
-        x += hmtx[name][0]
-    return _svg(x, HEIGHT, "".join(paths), bg)
+        x += hmtx[name][0] + tracking
+    return _svg(x - tracking, HEIGHT, "".join(paths), bg)
 
 
 def png(svg: str, height_px: int) -> bytes:

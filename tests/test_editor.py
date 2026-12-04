@@ -11,8 +11,22 @@ ENGINES = ["chromium", "webkit"]
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_clamps_weight(page_for, engine):  # Review Focus 3
-    p = page_for(engine, "?w=100"); assert p.evaluate("betlab.getState().S") == 80
+    p = page_for(engine, "?w=100"); assert p.evaluate("betlab.getState().S") == 70
     p = page_for(engine, "?w=20");  assert p.evaluate("betlab.getState().S") == 32
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_letter_spacing_clamps_and_widens_the_export(page_for, engine):
+    p = page_for(engine, "?ls=999"); assert p.evaluate("betlab.getState().ls") == 120
+    p = page_for(engine, "?ls=abc"); assert p.evaluate("betlab.getState().ls") == 0
+    p = page_for(engine, "?ls=-500"); assert p.evaluate("betlab.getState().ls") == -40
+
+    def width(ls):
+        svg = page_for(engine, f"?ls={ls}").evaluate("betlab.exportSVG()")
+        return float(ET.fromstring(svg).get("viewBox").split()[2])
+
+    assert width(40) - width(0) == pytest.approx(200, abs=0.5)
+    assert width(-20) - width(0) == pytest.approx(-100, abs=0.5)
 
 
 def test_small_preview_uses_small_master(page_for):  # Review Focus 2
@@ -26,20 +40,21 @@ def test_export_svg_background(page_for):  # Review Focus 4
 
 def test_state_from_query_and_fallbacks(page_for):
     p = page_for("chromium", "?w=48&fg=ffffff&bg=101114&size=40")
-    assert p.evaluate("betlab.getState()") == {"S": 48, "fg": "ffffff", "bg": "101114", "size": 40}
+    assert p.evaluate("betlab.getState()") == {"S": 48, "ls": 0, "fg": "ffffff", "bg": "101114", "size": 40}
     p = page_for("chromium", "?w=abc&fg=red&bg=xyz")
     state = p.evaluate("betlab.getState()")
     assert (state["S"], state["fg"], state["bg"]) == (54, "17181b", "none")  # S_DEFAULT
 
 
-def test_exported_svg_matches_the_python_convention(page_for, built):
-    svg = page_for("chromium", "?w=56&fg=17181b").evaluate("betlab.exportSVG()")
+@pytest.mark.parametrize("ls", [0, 40, -20])
+def test_exported_svg_matches_the_python_convention(page_for, built, ls):
+    svg = page_for("chromium", f"?w=56&fg=17181b&ls={ls}").evaluate("betlab.exportSVG()")
     root = ET.fromstring(svg)
     x, y, w, h = [float(v) for v in root.get("viewBox").split()]
     assert (x, y, h) == (0, 0, 730)
     paths = root.findall(f"{SVG}path")
     assert paths and all(p.get("d") and p.get("fill") == "#17181b" for p in paths)
-    reference = export.wordmark_svg(56, 33, font=built.with_suffix(".ttf"))
+    reference = export.wordmark_svg(56, 33, font=built.with_suffix(".ttf"), tracking=ls)
     ref_w = float(ET.fromstring(reference).get("viewBox").split()[2])
     assert w == pytest.approx(ref_w, abs=0.5)
     # Same glyph outlines as the Python exporter: compare the first point of every path.
@@ -72,12 +87,12 @@ def test_rapid_weight_changes_keep_the_url(page_for):  # WebKit rate-limits hist
     p.evaluate("""() => {
         const w = document.getElementById("weight");
         for (let i = 0; i < 300; i++) {
-            w.value = 32 + (i % 49);
+            w.value = 32 + (i % 39);
             w.dispatchEvent(new Event("input", { bubbles: true }));
         }
-        w.value = 72;
+        w.value = 68;
         w.dispatchEvent(new Event("input", { bubbles: true }));
     }""")
-    assert p.evaluate("betlab.getState().S") == 72
-    p.wait_for_function("new URLSearchParams(location.search).get('w') === '72'", timeout=3000)
+    assert p.evaluate("betlab.getState().S") == 68
+    p.wait_for_function("new URLSearchParams(location.search).get('w') === '68'", timeout=3000)
     assert p.console_errors == []

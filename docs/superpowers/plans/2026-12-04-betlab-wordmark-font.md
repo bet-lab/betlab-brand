@@ -38,7 +38,7 @@
 
 1. 마스터 사이 굵기(S 48, 72)와 작은 판·보통 판 사이 크기(h 18)에서 보간한 윤곽이 기준 판과 어긋나는 경우 — √ 보정·모서리 반지름이 선형이 아니다. Task 4가 시험한다.
 2. 편집 페이지에서 미리보기를 12px보다 작게 둘 때 — opsz가 16에 고정되고 e 틈이 보여야 한다. Task 6이 시험한다.
-3. 굵기 값을 축 밖(20, 100)으로 넣을 때(주소 인자·입력) — 32·80으로 고정돼야 한다. Task 6이 시험한다.
+3. 굵기 값을 축 밖(20, 100)으로 넣을 때(주소 인자·입력) — 32·70으로 고정돼야 한다(편집 페이지 상한 S 70, 서체 축은 80). Task 6이 시험한다.
 4. 어두운 바탕으로 내보낼 때 — 바탕을 고르면 SVG에 바탕 사각형이 들어가고, 투명이 기본이어야 한다. Task 6이 시험한다.
 5. Figma·Keynote에서 다른 글자를 칠 때 — 빈 글리프 대신 `.notdef`가, 띄어쓰기에 `space`가 있어야 한다. Task 3이 시험한다.
 
@@ -238,7 +238,7 @@ def test_export_svg_background(page_for):  # Review Focus 4
 ```
 
 - [x] **Step 2: Run** `uv run pytest tests/test_editor.py -v` — Expected: FAIL.
-- [x] **Step 3: Implement** — 굵기 슬라이더(S 32–80, `font-variation-settings: "wght" S·10, "opsz" clamp(font-size, 16, 33)`), 글자색·바탕색, 미리보기 크기 셋(큰 크기·24px·14px), 내보내기는 harfbuzzjs(jsdelivr, 버전 고정)로 `setVariations` 후 `glyphToPath`로 SVG를 만들고 PNG는 그 SVG를 canvas에 그린다. 화면 글은 한국어, 밝은 바탕.
+- [x] **Step 3: Implement** — 굵기 슬라이더(S 32–70, `font-variation-settings: "wght" S·10, "opsz" clamp(font-size, 16, 33)`), 글자색·바탕색, 미리보기 크기 셋(큰 크기·24px·14px), 내보내기는 harfbuzzjs(jsdelivr, 버전 고정)로 `setVariations` 후 `glyphToPath`로 SVG를 만들고 PNG는 그 SVG를 canvas에 그린다. 화면 글은 한국어, 밝은 바탕.
 - [x] **Step 4: Run** — Expected: PASS.
 - [x] **Step 5: PoC** — 데스크톱·휴대폰 폭 캡처(WebKit 포함)를 사용자에게 보이고 확인받는다.
 - [x] **Step 6: Commit** `git commit -m "feat: 굵기·색 편집 페이지를 더한다"`
