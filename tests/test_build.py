@@ -159,3 +159,27 @@ def test_small_sizes_keep_white_open_at_contrast_and_ebar_ends(built, S, h, cntr
     """The e slot stays open (>= 1 px) at the CNTR and EBAR ends: the bar moves up and the slot with it."""
     inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h), 100, cntr, ebar)
     assert e_slot(inst) * h / 730 >= 1.0
+
+
+@pytest.mark.parametrize("crnr", [0, 50, 100])
+@pytest.mark.parametrize("ebar", [0, 3, 6])
+@pytest.mark.parametrize("cntr", [93, 96, 97, 98])
+def test_e_near_full_contrast_in_deep_slot_regime(built, cntr, ebar, crnr):
+    """Heavy weight, small cut (S 80, font-size 16): the e's lower terminal tangency moves sharply along CNTR
+    90..100. The e stays within 1 drawing unit of the oracle (it was 3.13 at CNTR 97, EBAR 0, CRNR 100)."""
+    inst = instance(built.with_suffix(".ttf"), 800, 16, crnr, cntr, ebar)
+    ref = reference.glyph("e", 80, round(0.73 * 16, 6), crnr / 100, cntr / 100, ebar)
+    d = outline_of(inst, "e", unscale=2.0).boundary.hausdorff_distance(ref.boundary)
+    assert d <= 1.0, d
+
+
+def test_static_skips_axes_the_font_lacks(built, tmp_path):
+    """A three-axis (wght/opsz/CRNR) variable font, made by pinning CNTR and EBAR, still gives a static
+    instance without fvar instead of raising KeyError."""
+    from fontTools.varLib import instancer
+    three = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CNTR": 100, "EBAR": 0})
+    assert {a.axisTag for a in three["fvar"].axes} == {"wght", "opsz", "CRNR"}
+    path = tmp_path / "three.ttf"
+    three.save(str(path))
+    static = TTFont(build.build_static(path))
+    assert "fvar" not in static and static.getGlyphOrder() == build.GLYPH_ORDER

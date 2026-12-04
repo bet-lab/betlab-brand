@@ -67,7 +67,11 @@ EBAR_DEFAULT = 0
 # bottom, the lower terminal's end slides along the slot bottom as a square root, so with CNTR 60 and 100
 # only the e was 9.97 drawing units off the oracle at CNTR 80 (S 80, font-size 16) and 2.65 even in the
 # normal cut; with CNTR 80 added, 4.85 at CNTR 90. EBAR 0 and 6 alone left 2.53 at EBAR 3 (S 80, size 16).
-CONTRAST_SOURCES = (60, 80, 90, 100)
+# Near CNTR 100 at the heavy weights and the small cut the lower terminal's tangency moves sharply (the
+# deep-slot regime): with 60, 80, 90 and 100 the e was 3.13 drawing units off at CNTR 97 (S 80, font-size 16,
+# EBAR 0); with 95 added 2.66 at CNTR 98, with 95 and 98 still 1.55 at CNTR 97. With 95, 97 and 99 the worst
+# error over CNTR 90..100 x EBAR 0/3/6 x S 64/80 x CRNR 0/50/100 at the opsz masters is 0.87.
+CONTRAST_SOURCES = (60, 80, 90, 95, 97, 99, 100)
 EBAR_SOURCES = (0, 3, 6)
 
 
@@ -198,10 +202,11 @@ def build_static(vf_ttf: Path) -> Path:
     normal cut (opsz export.LOGO_FS) and the default corners (CRNR 100), written beside it as
     STATIC_STEM.ttf and .woff2; return the TTF."""
     vf_ttf = Path(vf_ttf)
-    inst = instancer.instantiateVariableFont(TTFont(vf_ttf), {"wght": 10 * LOGO_S, "opsz": LOGO_FS,
-                                                              CORNER_TAG: CORNER_DEFAULT,
-                                                              CONTRAST_TAG: CONTRAST_DEFAULT,
-                                                              EBAR_TAG: EBAR_DEFAULT},
+    font = TTFont(vf_ttf)
+    pins = {"wght": 10 * LOGO_S, "opsz": LOGO_FS, CORNER_TAG: CORNER_DEFAULT,
+            CONTRAST_TAG: CONTRAST_DEFAULT, EBAR_TAG: EBAR_DEFAULT}
+    present = {a.axisTag for a in font["fvar"].axes}
+    inst = instancer.instantiateVariableFont(font, {t: v for t, v in pins.items() if t in present},
                                              updateFontNames=False)
     name = inst["name"]
     for nid, value in ((1, FAMILY), (2, "Regular"), (4, f"{FAMILY} S{LOGO_S}"),
