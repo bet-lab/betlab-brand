@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>betlab 워드마크 구성</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@300..600&display=block" rel="stylesheet">
+<style>
+  :root { --tile: #0c0e12; --ink: #f3f4f6; --ink-2: rgba(243,244,246,.62); --hot: #f2a541; }
+  * { box-sizing: border-box; margin: 0; }
+  .wrap { display: grid; gap: 22px; }
+  .intro { font-size: 13px; line-height: 1.55; color: var(--muted-foreground); }
+  .intro b { color: var(--foreground); font-weight: 600; }
+  .row h3 { font-size: 13px; font-weight: 600; color: var(--foreground); margin-bottom: 2px; }
+  .row p { font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .colhead { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+    font-size: 11px; letter-spacing: .04em; color: var(--muted-foreground); text-transform: uppercase; }
+  .tile { background: var(--tile); border-radius: var(--radius); padding: 16px; height: 128px;
+    display: grid; grid-template-rows: 1fr auto; color: var(--ink); overflow: hidden; }
+  .big { display: block; text-align: center; font-size: 34px; line-height: 80px; white-space: nowrap; }
+  .foot { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; color: rgba(243,244,246,.45);
+    font-family: 'Geist Mono', monospace; }
+  .foot .nav { font-size: 15px; color: var(--ink); }
+  .foot .nav .big-inline { font-size: inherit; }
+
+  .s  { font-family: 'Geist', sans-serif; font-weight: 500; letter-spacing: -0.035em; }
+  .s6 { font-family: 'Geist', sans-serif; font-weight: 600; letter-spacing: -0.035em; }
+  .m  { font-family: 'Geist Mono', monospace; font-weight: 400; letter-spacing: -0.01em; }
+  .caps-s { font-family: 'Geist', sans-serif; font-weight: 500; letter-spacing: 0.14em; margin-right: -0.14em; }
+  .caps-m { font-family: 'Geist Mono', monospace; font-weight: 400; letter-spacing: 0.06em; margin-right: -0.06em; }
+  .tag { font-size: .36em; letter-spacing: .16em; margin-left: .14em; color: var(--ink-2); }
+  .sub { font-size: .42em; position: relative; top: .3em; margin-left: .05em; color: var(--ink-2); }
+  .hot { color: var(--hot); }
+  .cur { display: inline-block; width: .55em; height: .09em; background: var(--hot); margin-left: .06em; transform: translateY(.02em); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    서체는 <b>Geist</b>(산세리프)와 <b>Geist Mono</b>(모노)로 묶어 두고 <b>글자 구성만</b> 바꿨다. 줄은 대소문자 구성, 칸은 서체 계열이다.
+    타일 아래 오른쪽은 머리말(내비게이션)에 들어갈 15px 크기다. 번호는 <b>줄 번호 + 칸 글자</b>(예: 3C).
+  </div>
+
+  <div class="colhead"><span>A · 산세리프</span><span>B · 모노</span><span>C · 섞기 (산세리프 + 모노)</span></div>
+
+  <section class="row">
+    <h3>1 · betlab — 모두 소문자</h3>
+    <p>지금 화면 표기 그대로. 가장 조용하다.</p>
+    <div class="grid">
+      <div class="tile"><div class="big s">betlab</div><div class="foot"><span>1A</span><span class="nav s">betlab</span></div></div>
+      <div class="tile"><div class="big m">betlab</div><div class="foot"><span>1B</span><span class="nav m">betlab</span></div></div>
+      <div class="tile"><div class="big"><span class="s6">bet</span><span class="m">lab</span></div><div class="foot"><span>1C</span><span class="nav"><span class="s6">bet</span><span class="m">lab</span></span></div></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h3>2 · BETLAB — 모두 대문자, 넓은 자간</h3>
+    <p>계측기 라벨·장비 명판 같은 인상. 단단하지만 차갑다.</p>
+    <div class="grid">
+      <div class="tile"><div class="big caps-s">BETLAB</div><div class="foot"><span>2A</span><span class="nav caps-s">BETLAB</span></div></div>
+      <div class="tile"><div class="big caps-m">BETLAB</div><div class="foot"><span>2B</span><span class="nav caps-m">BETLAB</span></div></div>
+      <div class="tile"><div class="big"><span class="caps-s" style="font-weight:600">BET</span><span class="caps-m">LAB</span></div><div class="foot"><span>2C</span><span class="nav"><span class="caps-s" style="font-weight:600">BET</span><span class="caps-m">LAB</span></span></div></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h3>3 · BETlab — 약자는 대문자, lab은 소문자</h3>
+    <p>BET(Building Energy Technology)이 약자라는 게 드러난다.</p>
+    <div class="grid">
+      <div class="tile"><div class="big s" style="letter-spacing:-0.02em">BETlab</div><div class="foot"><span>3A</span><span class="nav s" style="letter-spacing:-0.02em">BETlab</span></div></div>
+      <div class="tile"><div class="big m">BETlab</div><div class="foot"><span>3B</span><span class="nav m">BETlab</span></div></div>
+      <div class="tile"><div class="big"><span class="s6" style="letter-spacing:-0.01em">BET</span><span class="m">lab</span></div><div class="foot"><span>3C</span><span class="nav"><span class="s6" style="letter-spacing:-0.01em">BET</span><span class="m">lab</span></span></div></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h3>4 · betLAB — lab을 작은 대문자 꼬리표로</h3>
+    <p>이름은 bet 하나로 읽히고, LAB은 분류 표시처럼 붙는다.</p>
+    <div class="grid">
+      <div class="tile"><div class="big s">bet<span class="tag" style="letter-spacing:.16em">LAB</span></div><div class="foot"><span>4A</span><span class="nav s">bet<span class="tag">LAB</span></span></div></div>
+      <div class="tile"><div class="big m">bet<span class="tag">LAB</span></div><div class="foot"><span>4B</span><span class="nav m">bet<span class="tag">LAB</span></span></div></div>
+      <div class="tile"><div class="big"><span class="s6">bet</span><span class="m tag">LAB</span></div><div class="foot"><span>4C</span><span class="nav"><span class="s6">bet</span><span class="m tag">LAB</span></span></div></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h3>5 · BET<sub style="font-size:.7em">lab</sub> — 아래첨자, 과학 표기처럼</h3>
+    <p>T<sub style="font-size:.7em">in</sub>, CO₂처럼 읽힌다. 수식·물리량의 감각.</p>
+    <div class="grid">
+      <div class="tile"><div class="big s6" style="letter-spacing:-0.01em">BET<span class="sub s">lab</span></div><div class="foot"><span>5A</span><span class="nav s6" style="letter-spacing:-0.01em">BET<span class="sub s">lab</span></span></div></div>
+      <div class="tile"><div class="big m">BET<span class="sub">lab</span></div><div class="foot"><span>5B</span><span class="nav m">BET<span class="sub">lab</span></span></div></div>
+      <div class="tile"><div class="big"><span class="s6" style="letter-spacing:-0.01em">BET</span><span class="sub m">lab</span></div><div class="foot"><span>5C</span><span class="nav"><span class="s6" style="letter-spacing:-0.01em">BET</span><span class="sub m">lab</span></span></div></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h3>6 · 구문 기호 — 코드·경로의 감각</h3>
+    <p>점 하나, 커서 하나, 빗금 하나로 테크 느낌을 더한다. 기호에만 강조색.</p>
+    <div class="grid">
+      <div class="tile"><div class="big s">bet<span class="hot">.</span>lab</div><div class="foot"><span>6A · 점</span><span class="nav s">bet<span class="hot">.</span>lab</span></div></div>
+      <div class="tile"><div class="big m">betlab<span class="cur"></span></div><div class="foot"><span>6B · 커서</span><span class="nav m">betlab<span class="cur"></span></span></div></div>
+      <div class="tile"><div class="big"><span class="s6">bet</span><span class="m hot">/</span><span class="m">lab</span></div><div class="foot"><span>6C · 빗금</span><span class="nav"><span class="s6">bet</span><span class="m hot">/</span><span class="m">lab</span></span></div></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

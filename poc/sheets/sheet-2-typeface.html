@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>betlab 워드마크 서체</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Inter+Tight:wght@400..600&family=Space+Grotesk:wght@400..600&family=Instrument+Sans:wdth,wght@75..100,400..600&family=Onest:wght@400..600&family=Mona+Sans:wdth,wght@75..125,400..600&family=Public+Sans:wght@400..600&family=IBM+Plex+Sans:wght@400;500;600&family=Geist+Mono:wght@400..500&family=IBM+Plex+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..500&family=Red+Hat+Mono:wght@400..500&family=Spline+Sans+Mono:wght@400..500&display=block" rel="stylesheet">
+<style>
+  :root { --tile: #0c0e12; --ink: #f3f4f6; --paper: #f5f4f0; --paper-ink: #121316; }
+  * { box-sizing: border-box; margin: 0; }
+  .wrap { display: grid; gap: 22px; }
+  .intro { font-size: 13px; line-height: 1.55; color: var(--muted-foreground); }
+  .intro b { color: var(--foreground); font-weight: 600; }
+  .row h3 { font-size: 13px; font-weight: 600; color: var(--foreground); margin-bottom: 2px; }
+  .row p { font-size: 12px; color: var(--muted-foreground); margin-bottom: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tile { border-radius: var(--radius); overflow: hidden; display: grid; grid-template-rows: 96px auto; }
+  .dark { background: var(--tile); color: var(--ink); text-align: center; font-size: 36px; line-height: 96px; white-space: nowrap; }
+  .light { background: var(--paper); color: var(--paper-ink); display: flex; align-items: center; gap: 8px; padding: 9px 12px; }
+  .code { font-family: 'Geist Mono', monospace; font-size: 10.5px; color: #6b6d73; margin-right: auto; white-space: nowrap; }
+  .nav { font-size: 15px; white-space: nowrap; }
+  .fav { width: 22px; height: 22px; border-radius: 5px; background: var(--paper-ink); color: var(--paper); font-size: 17px;
+    display: grid; place-items: center; line-height: 1; padding-bottom: 2px; }
+
+  .geist  { font-family: 'Geist'; font-weight: 500; letter-spacing: -0.035em; }
+  .inter  { font-family: 'Inter Tight'; font-weight: 500; letter-spacing: -0.03em; }
+  .space  { font-family: 'Space Grotesk'; font-weight: 500; letter-spacing: -0.03em; }
+  .instr  { font-family: 'Instrument Sans'; font-weight: 500; font-stretch: 100%; letter-spacing: -0.02em; }
+  .onest  { font-family: 'Onest'; font-weight: 500; letter-spacing: -0.03em; }
+  .mona   { font-family: 'Mona Sans'; font-weight: 500; font-stretch: 112%; letter-spacing: -0.02em; }
+  .gmono  { font-family: 'Geist Mono'; font-weight: 400; letter-spacing: -0.01em; }
+  .plexm  { font-family: 'IBM Plex Mono'; font-weight: 400; letter-spacing: -0.01em; }
+  .martian{ font-family: 'Martian Mono'; font-weight: 400; font-stretch: 87.5%; letter-spacing: -0.02em; }
+  .rhmono { font-family: 'Red Hat Mono'; font-weight: 400; letter-spacing: -0.01em; }
+  .spline { font-family: 'Spline Sans Mono'; font-weight: 400; letter-spacing: -0.01em; }
+  .b6 { font-weight: 600; }
+  .publics{ font-family: 'Public Sans'; letter-spacing: -0.03em; }
+  .plexs  { font-family: 'IBM Plex Sans'; letter-spacing: -0.02em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    구성은 견본 1에서 고른 <b>소문자 betlab</b>으로 고정하고 <b>서체만</b> 바꿨다. 위는 어두운 첫 화면 위 36px, 아래 띠는 흰 바탕(인쇄·발표)의
+    머리말 15px과 파비콘 자리(작은 사각형의 b)다. 굵기는 모두 중간(산세리프 500, 모노 400)으로 맞췄다. 번호 예: S3, M2, C4.
+  </div>
+
+  <section class="row">
+    <h3>S · 산세리프 6</h3>
+    <p>같은 소문자도 b·a·t의 모양과 글자 폭에서 인상이 갈린다.</p>
+    <div class="grid">
+      <div class="tile"><div class="dark geist">betlab</div><div class="light"><span class="code">S1 Geist</span><span class="fav geist">b</span><span class="nav geist">betlab</span></div></div>
+      <div class="tile"><div class="dark inter">betlab</div><div class="light"><span class="code">S2 Inter Tight</span><span class="fav inter">b</span><span class="nav inter">betlab</span></div></div>
+      <div class="tile"><div class="dark space">betlab</div><div class="light"><span class="code">S3 Space Grotesk</span><span class="fav space">b</span><span class="nav space">betlab</span></div></div>
+      <div class="tile"><div class="dark instr">betlab</div><div class="light"><span class="code">S4 Instrument Sans</span><span class="fav instr">b</span><span class="nav instr">betlab</span></div></div>
+      <div class="tile"><div class="dark onest">betlab</div><div class="light"><span class="code">S5 Onest</span><span class="fav onest">b</span><span class="nav onest">betlab</span></div></div>
+      <div class="tile"><div class="dark mona">betlab</div><div class="light"><span class="code">S6 Mona Sans 넓게</span><span class="fav mona">b</span><span class="nav mona">betlab</span></div></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h3>M · 모노 5</h3>
+    <p>글자마다 같은 폭. 코드·계측 화면의 감각이 서체마다 다르게 묻어난다.</p>
+    <div class="grid">
+      <div class="tile"><div class="dark gmono">betlab</div><div class="light"><span class="code">M1 Geist Mono</span><span class="fav gmono">b</span><span class="nav gmono">betlab</span></div></div>
+      <div class="tile"><div class="dark plexm">betlab</div><div class="light"><span class="code">M2 IBM Plex Mono</span><span class="fav plexm">b</span><span class="nav plexm">betlab</span></div></div>
+      <div class="tile"><div class="dark martian">betlab</div><div class="light"><span class="code">M3 Martian Mono</span><span class="fav martian">b</span><span class="nav martian">betlab</span></div></div>
+      <div class="tile"><div class="dark rhmono">betlab</div><div class="light"><span class="code">M4 Red Hat Mono</span><span class="fav rhmono">b</span><span class="nav rhmono">betlab</span></div></div>
+      <div class="tile"><div class="dark spline">betlab</div><div class="light"><span class="code">M5 Spline Sans Mono</span><span class="fav spline">b</span><span class="nav spline">betlab</span></div></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h3>C · 섞기 4 — bet은 산세리프 600, lab은 모노 400</h3>
+    <p>견본 1의 1C를 서체 짝만 바꿔 본 것. C2·C3은 앞선 랜딩 시안(D2·B3)이 쓴 짝이다.</p>
+    <div class="grid">
+      <div class="tile"><div class="dark"><span class="geist b6">bet</span><span class="gmono">lab</span></div><div class="light"><span class="code">C1 Geist + Mono</span><span class="fav geist b6">b</span><span class="nav"><span class="geist b6">bet</span><span class="gmono">lab</span></span></div></div>
+      <div class="tile"><div class="dark"><span class="onest b6">bet</span><span class="rhmono">lab</span></div><div class="light"><span class="code">C2 Onest + Red Hat</span><span class="fav onest b6">b</span><span class="nav"><span class="onest b6">bet</span><span class="rhmono">lab</span></span></div></div>
+      <div class="tile"><div class="dark"><span class="publics b6">bet</span><span class="spline">lab</span></div><div class="light"><span class="code">C3 Public + Spline</span><span class="fav publics b6">b</span><span class="nav"><span class="publics b6">bet</span><span class="spline">lab</span></span></div></div>
+      <div class="tile"><div class="dark"><span class="plexs b6">bet</span><span class="plexm">lab</span></div><div class="light"><span class="code">C4 IBM Plex 짝</span><span class="fav plexs b6">b</span><span class="nav"><span class="plexs b6">bet</span><span class="plexm">lab</span></span></div></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>
