@@ -21,18 +21,21 @@ runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sh
 covered=0
 while read -r id status; do
   [ -n "${id:-}" ] || continue
-  # 진행 중인 실행은 곧 게시할 것으로 본다.
-  if [ "$status" != "completed" ]; then
-    covered=1
-    break
+  # 실행 상태가 아니라 deploy 잡 상태로 본다(다른 실행이 대기 중인 deploy 잡을 밀어내도 실행은 잠시 진행 중으로 남는다).
+  job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" \
+    --jq '[.jobs[] | select(.name == "deploy")][0] | if . == null then "none" else "\(.status) \(.conclusion // "-")" end')
+  jstatus=${job%% *}
+  jconc=${job##* }
+  if [ "$jstatus" = "none" ]; then
+    # deploy 잡이 아직 없으면 빌드·검사 중인 실행만 곧 게시할 것으로 본다.
+    [ "$status" != "completed" ] || continue
+  elif [ "$jstatus" = "completed" ] && [ "$jconc" != "success" ]; then
+    # 취소·실패·건너뜀이면 게시하지 않은 것이다.
+    continue
   fi
-  # 끝난 실행은 deploy 잡이 성공했을 때만(실제로 게시했을 때만) 센다.
-  ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" \
-    --jq '[.jobs[] | select(.name == "deploy" and .conclusion == "success")] | length')
-  if [ "$ok" != "0" ]; then
-    covered=1
-    break
-  fi
+  # deploy 잡이 대기·진행 중이거나 성공했으면 센다.
+  covered=1
+  break
 done <<< "$runs"
 
 if [ "$covered" = "0" ]; then
