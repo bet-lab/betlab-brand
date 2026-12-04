@@ -10,16 +10,16 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-04-betlab-brand-design.md`
 
-## 진행 상황 (2026-12-04 18:20 KST)
+## 진행 상황 (2026-12-04 18:45 KST)
 
-- Task 1–7 구현과 단계별 리뷰, 브랜치 전체 리뷰, 독립 Codex 리뷰를 마쳤다. 지적은 `2a5bd7e`에서 고쳤다. PR #1.
-- Task 5b(경로 데이터 `dist/paths/betlab-paths.json`, 모핑용)를 더했다. Svelte 컴포넌트는 이 작업 밖.
-- 계획과 달라진 점: 마스터 16개(wght 320·480·640·800 × opsz 16·16/0.73·24/0.73·33), harfbuzzjs 1.6.4를 `site/vendor/`에 둠(CDN 없음), 내보내기는 TTF를 읽음(harfbuzzjs가 WOFF2를 못 읽음), 기본 굵기 정적 판 S 56(자리표시).
-- 이어 갈 곳
-  1. Task 6 Step 5 — 편집 페이지 PoC를 소유자가 확인, 기본 굵기 결정 → `export.LOGO_S`, `site/editor.js`의 기본값, 정적 판 이름을 함께 바꾼다.
-  2. Task 7 Step 2 — PR #1의 `build` 검사가 초록인지, 산출물에 WOFF2·SVG가 있는지 확인.
-  3. 소유자 결정: 서체 이름(자리표시 `betlab Wordmark Draft`), 라이선스, 색, 한글 병기, Pages 켜기.
-  4. 후속: S 54 아래에서 높이 24px 초과 ~40px 구간의 e 틈(1px 미만) — 크기 축 전환 폭을 넓힌다.
+- Task 1–7과 5b를 마치고 PR #1로 main에 머지했다(18:43). PR 검사는 초록이었고 산출물에 WOFF2·TTF·SVG·PNG가 들어 있었다. Pages를 켰다(워크플로 게시).
+- 계획과 달라진 점: 마스터 16개(wght 320·480·640·800 × opsz 16·16/0.73·24/0.73·33), harfbuzzjs 1.6.4를 `site/vendor/`에 둠(CDN 없음), 내보내기는 TTF를 읽음(harfbuzzjs가 WOFF2를 못 읽음), Pages 게시는 같은 실행에서 시험을 통과한 산출물만 올리고 늦은 차례면 main 최신으로 다시 돌린다(`scripts/pages_gate.sh`).
+- 소유자 결정: 기본 굵기 S 54(로고 파일·편집기 기본값·정적 판 `betlabWordmarkDraft-S54`).
+- 이어 갈 곳 — 이슈 #2
+  1. main 첫 실행의 Pages 게시가 성공했는지 확인한다(19:00 인터넷 차단 전에 끝나지 않았을 수 있다).
+  2. 편집 페이지 소유자 요청: 굵기 상한 S 70, 자간 등 조절 옵션, 모서리를 날카롭게 자르는 옵션(서체에 모서리 축 또는 경로 데이터로 그리기).
+  3. S 54 아래에서 높이 24px 초과 ~40px 구간의 e 틈(1px 미만) — 크기 축 전환 폭을 넓힌다.
+  4. 남은 결정: 서체 이름(자리표시 `betlab Wordmark Draft`), 라이선스, 색, 한글 병기.
 
 ## Global Constraints
 
@@ -240,7 +240,7 @@ def test_export_svg_background(page_for):  # Review Focus 4
 - [x] **Step 2: Run** `uv run pytest tests/test_editor.py -v` — Expected: FAIL.
 - [x] **Step 3: Implement** — 굵기 슬라이더(S 32–80, `font-variation-settings: "wght" S·10, "opsz" clamp(font-size, 16, 33)`), 글자색·바탕색, 미리보기 크기 셋(큰 크기·24px·14px), 내보내기는 harfbuzzjs(jsdelivr, 버전 고정)로 `setVariations` 후 `glyphToPath`로 SVG를 만들고 PNG는 그 SVG를 canvas에 그린다. 화면 글은 한국어, 밝은 바탕.
 - [x] **Step 4: Run** — Expected: PASS.
-- [ ] **Step 5: PoC** — 데스크톱·휴대폰 폭 캡처(WebKit 포함)를 사용자에게 보이고 확인받는다.
+- [x] **Step 5: PoC** — 데스크톱·휴대폰 폭 캡처(WebKit 포함)를 사용자에게 보이고 확인받는다.
 - [x] **Step 6: Commit** `git commit -m "feat: 굵기·색 편집 페이지를 더한다"`
 
 ### Task 7: CI와 Pages
@@ -249,5 +249,5 @@ def test_export_svg_background(page_for):  # Review Focus 4
 - Create: `.github/workflows/build.yml`
 
 - [x] **Step 1: Write** — `ubuntu-latest`: `uv sync`, `uv run playwright install --with-deps chromium webkit`, `uv run pytest`, `scripts/build_font.sh`, `scripts/export_logos.sh`, `site/`에 `font/`·`logo/` 복사, main push에서만 `actions/deploy-pages`. PR에서는 빌드·시험만.
-- [ ] **Step 2: Verify** — PR에서 워크플로가 초록이고, 산출물(artifact)에 WOFF2·SVG가 있다.
+- [x] **Step 2: Verify** — PR에서 워크플로가 초록이고, 산출물(artifact)에 WOFF2·SVG가 있다.
 - [x] **Step 3: Commit** `git commit -m "ci: 서체 빌드·시험과 Pages 게시를 더한다"`(Pages 켜기는 리포 설정 — 사용자 확인 뒤 `gh api`로)
