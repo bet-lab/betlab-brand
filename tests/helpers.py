@@ -114,11 +114,11 @@ def reference_gaps(S: float, opsz_h: float | None = None, text: str = "betlab") 
 
 def e_slot(font: TTFont) -> float:
     """Height (font units) of the e slot: the white gap on the right of e between the bar's underside
-    and the top of the lower terminal.
+    and the top of the level arm.
 
-    Both edges are straight horizontal lines in the outline, and the e has only one more (the bar top,
-    the upper counter's floor). The bar underside is the one horizontal line with ink above it; the slot
-    bottom is the highest line with ink below it that lies under the bar. Where the two lines overlap
+    Both edges are straight horizontal lines in the outline; the others are the bar top (the upper counter's
+    floor) and the arm's bottom on the baseline. The bar underside is the higher of the two lines with ink above
+    them; the slot bottom is the highest line with ink below it that lies under the bar. Where the two lines overlap
     in x the slot has exactly their height (beyond them the corner fillets only widen it), and a
     vertical probe there must cross white only - so a closed slot cannot pass.
     """
@@ -161,9 +161,10 @@ def slot_of(ink: Polygon, value) -> float:
         xm = (e[0] + e[1]) / 2
         return ink_at(xm, e[2] + 1), ink_at(xm, e[2] - 1)
 
-    unders = [e for e in flat if side(e) == (True, False)]
-    assert len(unders) == 1, f"expected one bar underside, found {unders} among {flat}"
-    under = unders[0]
+    # lines with ink above and white below: the bar's underside, and the level arm's bottom on the baseline
+    unders = sorted((e for e in flat if side(e) == (True, False)), key=lambda e: e[2])
+    assert len(unders) == 2 and abs(unders[0][2]) <= 1, f"expected the arm bottom and the bar underside, found {unders}"
+    under = unders[-1]
     bottoms = [e for e in flat if side(e) == (False, True) and e[2] < under[2]]
     assert bottoms, f"no slot bottom below the bar underside among {flat}"
     bottom = max(bottoms, key=lambda e: e[2])

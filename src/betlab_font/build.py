@@ -5,9 +5,7 @@ height h = 0.73 * font-size, and CRNR ("Corner") = 100 x the corner rounding: 10
 (the default look), 0 = sharp corners. Masters sit on a full grid of WEIGHTS x OPSZ_MASTERS x CORNERS
 (48 masters), so the font interpolates trilinearly inside each cell. EBAR ("E Bar") = the e bar moved up in
 drawing units (-10..16, default 4, e only) is carried by sparse sources holding just the e (`sparse_sources`).
-More e-only sources sit at h 18, 20 and 22 inside the small cut (E_OPSZ) and on its slot branch curve
-(`kink_sources`). Drawing units (365 = ascender) are scaled
-by FONT_SCALE.
+Drawing units (365 = ascender) are scaled by FONT_SCALE.
 
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabSans-VF.ttf and .woff2, and
 the static default-weight instance OUT_DIR/betlabSans-S54.ttf and .woff2)
@@ -65,49 +63,16 @@ EBAR_TAG, EBAR_NAME = "EBAR", "E Bar"
 EBAR_RANGE = (-10, 16)
 EBAR_DEFAULT = 4
 # Sparse e-only sources on the grid E_WEIGHTS x OPSZ_MASTERS x CORNERS x EBAR_SOURCES (the full masters are the
-# EBAR_DEFAULT layer of it at WEIGHTS). varLib needs the grid complete: a source missing at one opsz or weight
-# makes the neighbours' regions spill over (6.6 drawing units off at S 32, font-size 16, with extra weights at
-# font-size 16 only). Measured against the oracle e (Hausdorff, simulated with varLib's own model) over S 32..70,
-# every opsz master, CRNR 0/50/100 and EBAR -10..16: with the WEIGHTS alone 2.1 off at font-size 22 (S 70) and
-# 5.4 at font-size 16; with the S 40/56/72 e sources the worst outside font-size 16 is 0.54. At font-size 16
-# (h 11.68 px), S 57..70 with EBAR <= 2, the slot bottom crosses the counter bottom (the "deep slot" switch of
-# contours._e), where the lower terminal moves as a square root and no affordable grid follows it: the worst
-# there is 3.2 drawing units (0.1 px at that size; S 63, EBAR -10, CRNR 0). Doubling the sources only brings
-# that to 2.8.
-E_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)
-EBAR_SOURCES = (-10, -6, -2, 4, 10, 16)
-# The small cut's e slot is max(0.36 S, 1.3 * 365 / h). Between the h 16 and h 24 masters the 1 / h branch is not
-# linear in opsz (2 font units off at h 20 with only those masters), and the branch point S = kink_s(h) = 1318 / h
-# moves from S 82.4 (h 16, past the axis) to 54.92 (h 24) through the editor's weights (S 70 at h 18.83), so the
-# font interpolated the e straight across it: at S 70, h 19 the slot was 55.81 font units against the rule's 50.40.
-# E_OPSZ adds e-only opsz locations at h 18, 20 and 22 with the full e grid (E_WEIGHTS x EBAR_SOURCES x CORNERS:
-# varLib needs it complete there as well), and kink_sources() puts e-only sources on the branch curve at every
-# small-cut opsz location where it lies inside the weight axis (h 18, 20, 22, 24: S 73.23, 65.90, 59.91, 54.92),
-# per CRNR at EBAR_DEFAULT. Measured over S 32..70, h 16..24 (0.5 px), CRNR 0/50/100, EBAR -10/4/16: the slot
-# within 1.17 font units of the rule and the e within 0.97 drawing units of the oracle (Hausdorff); before, 5.7 and
-# 4.0. Sources at every px (h 17..23) did worse (1.9 and 1.1: the branch sources past S 72 at h 17 and 18 spill),
-# as did the kink sources at every EBAR_SOURCES value (1.06 drawing units at S 66, h 18) and an h 20 grid alone
-# with kink sources at h 18 and 22 (1.53 and 1.09). At h 16 and below the branch point is past S 80 and in the
-# transition and normal cut there is none.
-E_OPSZ_H = (18, 20, 22)
-E_OPSZ = tuple((h / 0.73, h) for h in E_OPSZ_H)
-KINK_EBARS = (EBAR_DEFAULT,)
-
-
-def kink_s(h: float) -> float:
-    """Weight S at which the small cut's slot max(0.36 S, 1.3 * 365 / h) switches branch at height h <= 24."""
-    return 1.3 * reference.H / min(h, reference.SMALL_H) / reference._K["slot"]
-
-
-KINK_S = kink_s(reference.SMALL_H)
-
-
-def kink_sources() -> list[tuple[float, float, float, float]]:
-    """(S, opsz, opsz_h, EBAR) of the e-only sources on the slot branch curve: one per opsz location of the small
-    cut (full master or E_OPSZ) whose branch point lies inside the weight axis, per KINK_EBARS."""
-    levels = sorted([*((o, h) for o, h in OPSZ_MASTERS if h is not None), *E_OPSZ], key=lambda l: l[1])
-    return [(kink_s(h), opsz, h, ebar) for opsz, h in levels if h <= reference.SMALL_H
-            and E_WEIGHTS[0] < kink_s(h) < E_WEIGHTS[-1] for ebar in KINK_EBARS]
+# EBAR_DEFAULT layer of it). varLib needs the grid complete: a source missing at one opsz or weight makes the
+# neighbours' regions spill over. The e (with its level arm) does not depend on the optical size, so the grid only
+# follows the bar: where its underside and top meet the counter ellipse and its fillet slides along the outer circle.
+# Measured against the oracle e (scripts/measure_e_sources.py: Hausdorff, varLib's own model on unrounded points)
+# over S 32..80, CRNR 0/50/100 and EBAR -10..16: with EBAR -10, 4, 16 alone 0.62 drawing units off (S 58, CRNR 0,
+# EBAR -4); with -2 and 10 added 0.41 (S 56, CRNR 0, EBAR -6); extra weights (S 40, 56, 72) brought that to 0.20
+# but the bar does not need them. (The e with the old slot needed those weights, e-only opsz locations at h 18, 20
+# and 22 and sources on the slot's branch curve: 894 sources then, 240 now.)
+E_WEIGHTS = WEIGHTS
+EBAR_SOURCES = (-10, -2, 4, 10, 16)
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -200,14 +165,6 @@ def write_masters(out_dir: Path) -> Path:
         for corner in CORNERS:
             for S, ebar, glyphs in full + [(S, ebar, ("e",)) for S, ebar in sparse_sources()]:
                 add(S, opsz, opsz_h, corner, ebar, glyphs)
-    for opsz, opsz_h in E_OPSZ:
-        for corner in CORNERS:
-            for S in E_WEIGHTS:
-                for ebar in EBAR_SOURCES:
-                    add(S, opsz, opsz_h, corner, ebar, ("e",))
-    for S, opsz, opsz_h, ebar in kink_sources():
-        for corner in CORNERS:
-            add(S, opsz, opsz_h, corner, ebar, ("e",))
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds
