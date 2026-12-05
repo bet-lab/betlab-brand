@@ -15,7 +15,10 @@ ENGINES = ["chromium", "webkit"]
 @pytest.mark.parametrize("engine", ENGINES)
 def test_clamps_weight(page_for, engine):  # Review Focus 3
     p = page_for(engine, "?w=100"); assert p.evaluate("betlab.getState().S") == 70
-    p = page_for(engine, "?w=20");  assert p.evaluate("betlab.getState().S") == 32
+    p = page_for(engine, "?w=20");  assert p.evaluate("betlab.getState().S") == 44
+    p = page_for(engine, "?w=43");  assert p.evaluate("betlab.getState().S") == 44
+    p = page_for(engine, "?w=44");  assert p.evaluate("betlab.getState().S") == 44
+    assert p.evaluate("[document.getElementById('weight').min, document.getElementById('weight-num').min]") == ["44", "44"]
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -283,7 +286,7 @@ def test_rapid_weight_changes_keep_the_url(page_for):  # WebKit rate-limits hist
     p.evaluate("""() => {
         const w = document.getElementById("weight");
         for (let i = 0; i < 300; i++) {
-            w.value = 32 + (i % 39);
+            w.value = 44 + (i % 27);
             w.dispatchEvent(new Event("input", { bubbles: true }));
         }
         w.value = 68;
@@ -575,7 +578,7 @@ def test_copy_svg_and_link(page_for):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_reset_returns_to_defaults(page_for, engine):
-    p = page_for(engine, "?w=40&ls=30&cr=0&eb=-10&fg=1f3d73&bg=000000&cut=small&png=2048&size=60")
+    p = page_for(engine, "?w=48&ls=30&cr=0&eb=-10&fg=1f3d73&bg=000000&cut=small&png=2048&size=60")
     p.click("#reset")
     assert p.evaluate("betlab.getState()") == {**p.evaluate("betlab.getState()"), "S": 54, "ls": 0, "cr": 100, "eb": 4,
                                                "fg": "17181b", "bg": "ffffff", "cut": "auto", "png": 512, "fit": True}

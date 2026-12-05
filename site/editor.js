@@ -13,7 +13,7 @@ import "./vendor/shoelace/components/alert/alert.js";
 
 const UPM = 1000;
 const BOX = 730; // wordmark box height in font units
-const S_RANGE = [32, 70]; // the editor stops at S 70; the font axis itself goes to 80
+const S_RANGE = [44, 70]; // the editor's weights (owner decision 2026-12-05); the font axis itself is S 32..80
 const LS_RANGE = [-40, 120]; // letter-spacing in font units, added to every gap between letters
 const CR_RANGE = [0, 100]; // CRNR axis: 100 = the rounded corners (default), 0 = sharp corners
 const CR_DEFAULT = 100;
