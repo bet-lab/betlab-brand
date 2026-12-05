@@ -244,8 +244,25 @@ def test_static_skips_axes_the_font_lacks(built, tmp_path):
 
 
 def test_sources(built):
-    """504 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES, at every
-    (opsz, CRNR) master location."""
+    """507 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES, at every
+    (opsz, CRNR) master location, plus the e at the small cut's slot branch point (KINK_S, h 24) per CRNR."""
     assert len(build.sparse_sources()) == 7 * 6 - 4
     assert len(build.OPSZ_MASTERS) * len(build.CORNERS) * (len(build.WEIGHTS) + len(build.sparse_sources())) == 504
+    assert len(build.CORNERS) * len(build.KINK_EBARS) == 3
     assert build.EBAR_DEFAULT in build.EBAR_SOURCES and set(build.EBAR_RANGE) <= set(build.EBAR_SOURCES)
+
+
+@pytest.mark.parametrize("ebar", [-10, 4, 16])
+@pytest.mark.parametrize("crnr", [0, 50, 100])
+@pytest.mark.parametrize("h", [24, 24.5, 25, 26])
+@pytest.mark.parametrize("S", [53, build.KINK_S, 56])
+def test_e_across_the_small_cut_slot_branch_point(built, S, h, crnr, ebar):
+    """At the h 24 master the small cut's slot max(0.36 S, 1.3 * 365 / h) switches branch at S 54.92, between the
+    S 48 and S 56 e sources, and keeps that kink through the transition. The e-only sources at build.KINK_S keep
+    the e within 1 drawing unit of the oracle (Hausdorff, worst 0.52) and its slot within 1 font unit of the rule;
+    without them the slot was 1.41 font units off at S 54.92, h 24, CRNR 0, EBAR -10."""
+    inst = instance(built.with_suffix(".ttf"), S * 10, h / 0.73, crnr, ebar)
+    ref = reference.glyph("e", S, h, crnr / 100, ebar)
+    d = outline_of(inst, "e", unscale=2.0).boundary.hausdorff_distance(ref.boundary)
+    assert d <= 1.0, d
+    assert e_slot(inst) == pytest.approx(2 * reference.params(S, h, ebar=ebar)["slot"], abs=1.0)

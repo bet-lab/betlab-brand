@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
-from fontTools.pens.recordingPen import RecordingPen
+from fontTools.pens.recordingPen import RecordingPen, replayRecording
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from shapely import affinity
@@ -122,11 +122,26 @@ def e_slot(font: TTFont) -> float:
     in x the slot has exactly their height (beyond them the corner fillets only widen it), and a
     vertical probe there must cross white only - so a closed slot cannot pass.
     """
-    ink = _ink(font, "e")
     rec = RecordingPen()
     font.getGlyphSet()["e"].draw(rec)
+    return slot_of(_ink(font, "e"), rec.value)
+
+
+def recording_ink(value) -> Polygon:
+    """Ink of a RecordingPen recording (y up), even-odd over its flattened contours: for outlines that are not
+    in a font, such as the path-data JSON."""
+    pen = _FlattenPen(None)
+    replayRecording(value, pen)
+    ink = Polygon()
+    for ring in pen.rings:
+        ink = ink.symmetric_difference(Polygon(ring).buffer(0))
+    return ink
+
+
+def slot_of(ink: Polygon, value) -> float:
+    """The e slot (as in `e_slot`) of an e given as its ink and its RecordingPen recording, y up."""
     lines, start, cur = [], None, None
-    for op, args in rec.value:
+    for op, args in value:
         if op == "moveTo":
             start = cur = args[0]
         elif op == "lineTo":

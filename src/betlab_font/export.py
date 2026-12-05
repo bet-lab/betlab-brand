@@ -165,9 +165,15 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 # Every state carries its CRNR value (`corner`, round = CRNR / 100) and its EBAR value (`ebar`): the weight
 # states are fully rounded (CRNR 100) with the logo's e bar (LOGO_EBAR), plus normal-cut corner states S 32/56/80
 # at CRNR 0 and 50 and e bar states S 56 at EBAR -10 and 16 (the axis ends). Command structure is identical in all.
+# The small-cut weights S 32/64/80 sit at the font's opsz masters: font-size 16 (h 11.68), h 16 and h 24
+# (opsz 16 / 0.73 and 24 / 0.73, rounded to 4 decimals in the JSON) and the normal cut at 56. Between h 24 and 56
+# the e slot shrinks linearly in font-size, so linear interpolation in opsz between those two states is exact;
+# without the h 16 and h 24 states, interpolating 16 to 56 made the e slot 54.56 font units at S 32, h 24
+# (the rule then: 39.54) and shrank the letter gap through the transition.
 PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
+PATH_SMALL_OPSZ = ((16, 0.73 * 16), (round(16 / 0.73, 4), 16), (round(24 / 0.73, 4), 24))  # (opsz, opsz_h)
 PATH_STATES = tuple((S, 56, None, 100, LOGO_EBAR) for S in (32, 48, 56, 64, 72, 80)) + \
-    tuple((S, 16, 0.73 * 16, 100, LOGO_EBAR) for S in (32, 64, 80)) + \
+    tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in (32, 64, 80)) + \
     tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in (32, 56, 80)) + \
     tuple((56, 56, None, 100, e) for e in (-10, 16))  # (S, opsz, opsz_h, CRNR, EBAR)
 PATH_GLYPHS = "betla"
@@ -219,11 +225,13 @@ def write_paths_json(out_dir: Path) -> Path:
             sidebearings="LSB = RSB = gap / 2 around each glyph's nominal box; l is 1.05 S wide, so its "
                          "sidebearings are reduced by (lw - S) in total (lw - S)/2 per side",
             advance="2 (w + G), w the nominal width in drawing units, G the gap in drawing units"),
-        interpolation="Pick the axis to interpolate (S, opsz, corner or ebar), then use the two states that "
-                      "bracket the target and share the other axis values. The full e weight ladder "
-                      "(32, 48, 56, 64, 72, 80) exists only at opsz 56 (the normal cut), corner 100, ebar 4 "
-                      "(the logo's e bar); ebar -10, 4 and 16 exist at S 56, opsz 56, corner 100. ebar moves "
-                      "only the e.",
+        interpolation="Pick the axis to interpolate (S, opsz, corner or ebar), then use the two neighbouring "
+                      "states that bracket the target and share the other axis values. opsz states: 16, 21.9178 "
+                      "(h 16), 32.8767 (h 24) and 56 (the normal cut), h = 0.73 x opsz; between 32.8767 and 56 the "
+                      "e slot shrinks linearly in opsz, so that span is exact, and the letter gap stays 52 from h 24 "
+                      "up. The full e weight ladder (32, 48, 56, 64, 72, 80) exists only at opsz 56 (the normal "
+                      "cut), corner 100, ebar 4 (the logo's e bar); ebar -10, 4 and 16 exist at S 56, opsz 56, "
+                      "corner 100. ebar moves only the e.",
         glyphs=glyph_paths())
     path = out_dir / "betlab-paths.json"
     path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")

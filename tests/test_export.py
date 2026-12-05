@@ -1,6 +1,10 @@
+import hashlib
 import io
+import json
+import os
 import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -8,6 +12,7 @@ from PIL import Image
 from betlab_font import export
 
 SVG = "{http://www.w3.org/2000/svg}"
+GOLDEN = Path(__file__).resolve().parent / "golden" / "logo-hashes.json"
 
 
 def _svg(built, *args, **kwargs):
@@ -184,3 +189,35 @@ def test_logo_files_stay_the_normal_cut(built):
         truth = affinity.affine_transform(truth, [2, 0, 0, -2, 2 * (x + lsb), 730])
         assert _svg_ink(d).boundary.hausdorff_distance(truth.boundary) <= 0.5, ch
         x += advance
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def test_logo_files_match_the_golden_hashes(built, tmp_path):
+    """The six logo files against tests/golden/logo-hashes.json, made from the committed font rules. SVGs by their
+    bytes; PNGs by the bytes of the SVG they rasterise plus their pixel size (Chromium's anti-aliasing may differ
+    between machines, the SVG it draws may not). A change to the logos must update the golden file on purpose:
+    BETLAB_UPDATE_GOLDEN=1 uv run pytest tests/test_export.py -k golden"""
+    import pytest
+
+    ttf = built.with_suffix(".ttf")
+    written = {p.name: p for p in export.export_logos(tmp_path, font=ttf)}
+    sources = {f"betlab-wordmark-{name}.png": export.wordmark_svg(export.LOGO_S, export.LOGO_FS, fg, font=ttf)
+               for name, fg in (("light", export.FG_LIGHT_BG), ("dark", export.FG_DARK_BG))}
+    sources |= {f"favicon-{n}.png": export.favicon_svg(n, font=ttf) for n in export.FAVICON_SIZES}
+    got = {}
+    for name, path in sorted(written.items()):
+        data = path.read_bytes()
+        if name.endswith(".svg"):
+            got[name] = {"sha256": _sha(data)}
+        else:
+            got[name] = {"source_sha256": _sha(sources[name].encode()), "size": list(Image.open(io.BytesIO(data)).size)}
+    assert len(got) == 6
+    if os.environ.get("BETLAB_UPDATE_GOLDEN"):
+        GOLDEN.parent.mkdir(exist_ok=True)
+        GOLDEN.write_text(json.dumps({"update": "BETLAB_UPDATE_GOLDEN=1 uv run pytest tests/test_export.py -k golden",
+                                      "files": got}, indent=2) + "\n")
+        pytest.skip("golden logo hashes rewritten")
+    assert got == json.loads(GOLDEN.read_text())["files"]

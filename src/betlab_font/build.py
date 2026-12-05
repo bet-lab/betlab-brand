@@ -4,7 +4,9 @@ Axes: wght = 10 S (stroke thickness S in drawing units), opsz = CSS font-size in
 height h = 0.73 * font-size, and CRNR ("Corner") = 100 x the corner rounding: 100 = the full fillets
 (the default look), 0 = sharp corners. Masters sit on a full grid of WEIGHTS x OPSZ_MASTERS x CORNERS
 (48 masters), so the font interpolates trilinearly inside each cell. EBAR ("E Bar") = the e bar moved up in
-drawing units (-10..16, default 4, e only) is carried by sparse sources holding just the e (`sparse_sources`). Drawing units (365 = ascender) are scaled by FONT_SCALE.
+drawing units (-10..16, default 4, e only) is carried by sparse sources holding just the e (`sparse_sources`).
+More e-only sources sit on the small cut's slot branch point (KINK_S). Drawing units (365 = ascender) are scaled
+by FONT_SCALE.
 
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
 the static default-weight instance OUT_DIR/betlabWordmarkDraft-S54.ttf and .woff2)
@@ -69,6 +71,14 @@ EBAR_DEFAULT = 4
 # that to 2.8.
 E_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)
 EBAR_SOURCES = (-10, -6, -2, 4, 10, 16)
+# The small cut's e slot is max(0.36 S, 1.3 * 365 / h): at the h 24 master its branch point S = KINK_S (54.92)
+# falls between the S 48 and S 56 e sources, and through the transition (h 24 to 40.88) the slot keeps a kink
+# there. e-only sources at wght 10 KINK_S on the h 24 master (KINK_SOURCES) make the slot piecewise linear in S
+# like the rule; at h 16 and below the branch point is past S 80 and in the normal cut there is none, so no other
+# opsz location needs it.
+KINK_S = 1.3 * reference.H / reference.SMALL_H / reference._K["slot"]
+KINK_OPSZ = (reference.SMALL_H / 0.73, reference.SMALL_H)  # (opsz, opsz_h) of the h 24 master
+KINK_EBARS = (EBAR_DEFAULT,)
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -143,18 +153,24 @@ def write_masters(out_dir: Path) -> Path:
         axis = AxisDescriptor()
         axis.tag, axis.name, axis.minimum, axis.default, axis.maximum = tag, name, lo, default, hi
         doc.addAxis(axis)
+    def add(S, opsz, opsz_h, corner, ebar, glyphs):
+        ufo = master(S, opsz, opsz_h, corner, ebar, glyphs)
+        path = out_dir / f"{FILE_STEM}-wght{10 * S:.6g}-opsz{opsz:.2f}-crnr{corner:g}-ebar{ebar:g}.ufo"
+        ufo.save(path, overwrite=True)
+        source = SourceDescriptor()
+        source.path, source.filename = str(path), path.name
+        source.familyName, source.styleName = FAMILY, ufo.info.styleName
+        source.location = {"Weight": 10 * S, "Optical size": opsz, CORNER_NAME: corner, EBAR_NAME: ebar}
+        doc.addSource(source)
+
     full = [(S, EBAR_DEFAULT, None) for S in WEIGHTS]
     for opsz, opsz_h in OPSZ_MASTERS:
         for corner in CORNERS:
             for S, ebar, glyphs in full + [(S, ebar, ("e",)) for S, ebar in sparse_sources()]:
-                ufo = master(S, opsz, opsz_h, corner, ebar, glyphs)
-                path = out_dir / f"{FILE_STEM}-wght{10 * S:g}-opsz{opsz:.2f}-crnr{corner:g}-ebar{ebar:g}.ufo"
-                ufo.save(path, overwrite=True)
-                source = SourceDescriptor()
-                source.path, source.filename = str(path), path.name
-                source.familyName, source.styleName = FAMILY, ufo.info.styleName
-                source.location = {"Weight": 10 * S, "Optical size": opsz, CORNER_NAME: corner, EBAR_NAME: ebar}
-                doc.addSource(source)
+                add(S, opsz, opsz_h, corner, ebar, glyphs)
+    for corner in CORNERS:
+        for ebar in KINK_EBARS:
+            add(KINK_S, *KINK_OPSZ, corner, ebar, ("e",))
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds
