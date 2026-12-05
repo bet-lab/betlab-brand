@@ -92,12 +92,14 @@ h1 {
 
 .export h2 { margin-bottom: 12px; }
 
-/* The wordmark box: font-size = h / 0.73, line-height 0.73 em = ascender 730 - descender 0. */
+/* The wordmark box: font-size = h / 0.73, line-height 0.73 em = ascender 730 - descender 0. calt sets "betlab" with
+   the logo alternates; Chromium turns it off under letter-spacing unless it is asked for. */
 .preview, .sample-word {
   font-family: "betlab Sans";
   line-height: 0.73;
   white-space: nowrap;
   font-kerning: none;
+  font-feature-settings: "calt" 1;
 }
 
 .stage {

@@ -15,7 +15,11 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest", "playwright"]
+dev = [
+    "pytest",
+    "playwright",
+    "uharfbuzz>=0.57.0",
+]
 
 [build-system]
 requires = ["hatchling"]

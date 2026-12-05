@@ -10,7 +10,8 @@ def white_features(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> 
     ry = Rr - p["e_tb"]
     up = ry + p["bar"][0]
     lo = ry - p["bar"][1]
-    return {"e 위 속공간": up, "e 틈": p["slot"], "e 아래 속공간": lo, "a 속공간": 2 * (Rr - S), "b 속공간": 2 * (R - S),
+    # the e's right gap runs from its level arm (thickness e_tb) to the bar's underside: the lower counter's height
+    return {"e 위 속공간": up, "e 틈": lo, "e 아래 속공간": lo, "a 속공간": 2 * (Rr - S), "b 속공간": 2 * (R - S),
             "글자 사이": p["G"] - ((p["lw"] - S) / 2), "t 가로획 아래": (p["H"] - S) - p["tbar"][1]}
 
 
@@ -28,8 +29,8 @@ def verdict(S: float, h: float | None, opsz_h: float | None = None, ebar: float 
 
 def ebar_room(S: float) -> tuple[float, float]:
     """(down, up): how far (drawing units) the e bar can move from its original position (ebar 0) before the
-    lower opening or the upper counter falls below LIMIT * S. The slot and the letter gaps do not depend on
-    the bar position, so this is the whole e envelope of `verdict` for the bar height. The EBAR axis
+    lower opening (the lower counter, which is also the e's right gap) or the upper counter falls below LIMIT * S. The
+    letter gaps do not depend on the bar position, so this is the whole e envelope of `verdict` for the bar height. The EBAR axis
     (-10..16) fits inside it up to S 70, the editor's heaviest weight; at S 72 EBAR -10 closes the lower
     opening (room 9.14) and at S 80 EBAR 16 the upper counter too (room 7.09)."""
     f = white_features(S, None, ebar=0.0)  # room is measured from the original bar, not the font's default EBAR 4

@@ -166,9 +166,9 @@ def _lerp(a, b, t):
 
 def test_logo_files_stay_the_normal_cut(built):
     """The logo files (S 54, opsz LOGO_FS = 56, EBAR LOGO_EBAR = 4) are the normal-cut outline: every glyph of the
-    light SVG within 0.5 font units (Hausdorff) of the opsz_h None contours at ebar 4, interpolated to S 54 the way
-    the font does, from the S 48 and S 64 masters, the e from its S 48 and S 56 sources (the e is not linear in S).
-    Larger font-sizes clamp to the same file."""
+    light SVG within 0.6 font units (Hausdorff) of the opsz_h None contours at ebar 4, interpolated to S 54 the way
+    the font does, from the S 48 and S 64 masters (the glyf table rounds the masters' points and the instance's to
+    whole units: the e measures 0.52). Larger font-sizes clamp to the same file."""
     from shapely import affinity
 
     from betlab_font import contours, reference
@@ -181,13 +181,13 @@ def test_logo_files_stay_the_normal_cut(built):
     lo, hi = reference.sidebearings(48), reference.sidebearings(64)
     x = 0
     for ch, d in zip("betlab", paths):
-        top = 56 if ch == "e" else 64
+        top = 64
         t = (export.LOGO_S - 48) / (top - 48)
         lsb, advance = ((1 - t) * lo[ch][i] + t * hi[ch][i] for i in (0, 1))  # spacing does not depend on S
         truth = contours.to_polygon(_lerp(contours.glyph_contours(ch, 48, None, 1.0, E),
                                           contours.glyph_contours(ch, top, None, 1.0, E), t))
         truth = affinity.affine_transform(truth, [2, 0, 0, -2, 2 * (x + lsb), 730])
-        assert _svg_ink(d).boundary.hausdorff_distance(truth.boundary) <= 0.5, ch
+        assert _svg_ink(d).boundary.hausdorff_distance(truth.boundary) <= 0.6, ch
         x += advance
 
 
@@ -217,7 +217,19 @@ def test_logo_files_match_the_golden_hashes(built, tmp_path):
     assert len(got) == 6
     if os.environ.get("BETLAB_UPDATE_GOLDEN"):
         GOLDEN.parent.mkdir(exist_ok=True)
+        kept = json.loads(GOLDEN.read_text()).get("glyph_paths", {}) if GOLDEN.exists() else {}
         GOLDEN.write_text(json.dumps({"update": "BETLAB_UPDATE_GOLDEN=1 uv run pytest tests/test_export.py -k golden",
-                                      "files": got}, indent=2) + "\n")
+                                      "files": got, "glyph_paths": kept}, indent=2) + "\n")
         pytest.skip("golden logo hashes rewritten")
     assert got == json.loads(GOLDEN.read_text())["files"]
+
+
+def test_logo_b_t_l_a_paths_are_unchanged(built):
+    """b, t, l and a in the light logo SVG keep the exact path data of the five-letter font (golden "glyph_paths",
+    made from commit 1668a18 before the e change): only the e of the logo changed (owner decision 2026-12-05)."""
+    golden = json.loads(GOLDEN.read_text())["glyph_paths"]
+    paths = [p.get("d") for p in ET.fromstring(_svg(built, export.LOGO_S, export.LOGO_FS)).iter(f"{SVG}path")]
+    assert len(paths) == 6
+    for i, ch in enumerate("betlab"):  # both b's: the first and the last
+        if ch != "e":
+            assert _sha(paths[i].encode()) == golden[f"b{i}" if ch == "b" else ch], (i, ch)

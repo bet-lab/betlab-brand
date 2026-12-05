@@ -5,15 +5,15 @@ height h = 0.73 * font-size, and CRNR ("Corner") = 100 x the corner rounding: 10
 (the default look), 0 = sharp corners. Masters sit on a full grid of WEIGHTS x OPSZ_MASTERS x CORNERS
 (48 masters), so the font interpolates trilinearly inside each cell. EBAR ("E Bar") = the e bar moved up in
 drawing units (-10..16, default 4, e only) is carried by sparse sources holding just the e (`sparse_sources`).
-More e-only sources sit at h 18, 20 and 22 inside the small cut (E_OPSZ) and on its slot branch curve
-(`kink_sources`). Drawing units (365 = ascender) are scaled
-by FONT_SCALE.
+Drawing units (365 = ascender) are scaled by FONT_SCALE.
 
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabSans-VF.ttf and .woff2, and
 the static default-weight instance OUT_DIR/betlabSans-S54.ttf and .woff2)
 """
+import math
 import subprocess
 import sys
+from functools import lru_cache
 import tempfile
 from pathlib import Path
 
@@ -22,7 +22,7 @@ from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, Source
 from fontTools.ttLib import TTFont, woff2
 from fontTools.varLib import instancer
 
-from . import reference
+from . import reference, spacing
 from .export import LOGO_EBAR, LOGO_FS, LOGO_S
 from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notdef
 
@@ -35,8 +35,15 @@ LICENSE_DESCRIPTION = "This Font Software is licensed under the SIL Open Font Li
 LICENSE_URL = "https://openfontlicense.org/open-font-license-official-text/"  # ID 14
 FILE_STEM = "betlabSans-VF"
 STATIC_STEM = f"betlabSans-S{LOGO_S}"  # default weight (S 54, owner decision 2026-12-04), normal cut
-UNICODES = {"space": 0x20, "b": 0x62, "e": 0x65, "t": 0x74, "l": 0x6C, "a": 0x61}
-GLYPH_ORDER = [".notdef", "space", "b", "e", "t", "l", "a"]
+# Text letters carry the text spacing (spacing.py); the wordmark's letters also have logo-spaced alternates with
+# exactly the outlines and places of the five-letter font, and the calt feature sets "betlab" with them (the
+# position rule: betlab typed in text is the logo). The logo files and the editor draw the alternates.
+LETTERS = reference.LETTERS
+LOGO_TEXT = reference.LOGO_TEXT
+logo_name = reference.logo_name
+LOGO_GLYPHS = [logo_name(ch) for ch in sorted(reference.LOGO_LETTERS)]
+UNICODES = {"space": 0x20, **{ch: ord(ch) for ch in LETTERS}}
+GLYPH_ORDER = [".notdef", "space", *LETTERS, *LOGO_GLYPHS]
 
 # Masters. Stroke thickness S per weight master; wght user value = 10 S. S 48 is there because the
 # e between the S 32 and S 64 masters drifts from the oracle (IoU 0.989 at S 48, h 12 px, without it).
@@ -65,49 +72,16 @@ EBAR_TAG, EBAR_NAME = "EBAR", "E Bar"
 EBAR_RANGE = (-10, 16)
 EBAR_DEFAULT = 4
 # Sparse e-only sources on the grid E_WEIGHTS x OPSZ_MASTERS x CORNERS x EBAR_SOURCES (the full masters are the
-# EBAR_DEFAULT layer of it at WEIGHTS). varLib needs the grid complete: a source missing at one opsz or weight
-# makes the neighbours' regions spill over (6.6 drawing units off at S 32, font-size 16, with extra weights at
-# font-size 16 only). Measured against the oracle e (Hausdorff, simulated with varLib's own model) over S 32..70,
-# every opsz master, CRNR 0/50/100 and EBAR -10..16: with the WEIGHTS alone 2.1 off at font-size 22 (S 70) and
-# 5.4 at font-size 16; with the S 40/56/72 e sources the worst outside font-size 16 is 0.54. At font-size 16
-# (h 11.68 px), S 57..70 with EBAR <= 2, the slot bottom crosses the counter bottom (the "deep slot" switch of
-# contours._e), where the lower terminal moves as a square root and no affordable grid follows it: the worst
-# there is 3.2 drawing units (0.1 px at that size; S 63, EBAR -10, CRNR 0). Doubling the sources only brings
-# that to 2.8.
-E_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)
-EBAR_SOURCES = (-10, -6, -2, 4, 10, 16)
-# The small cut's e slot is max(0.36 S, 1.3 * 365 / h). Between the h 16 and h 24 masters the 1 / h branch is not
-# linear in opsz (2 font units off at h 20 with only those masters), and the branch point S = kink_s(h) = 1318 / h
-# moves from S 82.4 (h 16, past the axis) to 54.92 (h 24) through the editor's weights (S 70 at h 18.83), so the
-# font interpolated the e straight across it: at S 70, h 19 the slot was 55.81 font units against the rule's 50.40.
-# E_OPSZ adds e-only opsz locations at h 18, 20 and 22 with the full e grid (E_WEIGHTS x EBAR_SOURCES x CORNERS:
-# varLib needs it complete there as well), and kink_sources() puts e-only sources on the branch curve at every
-# small-cut opsz location where it lies inside the weight axis (h 18, 20, 22, 24: S 73.23, 65.90, 59.91, 54.92),
-# per CRNR at EBAR_DEFAULT. Measured over S 32..70, h 16..24 (0.5 px), CRNR 0/50/100, EBAR -10/4/16: the slot
-# within 1.17 font units of the rule and the e within 0.97 drawing units of the oracle (Hausdorff); before, 5.7 and
-# 4.0. Sources at every px (h 17..23) did worse (1.9 and 1.1: the branch sources past S 72 at h 17 and 18 spill),
-# as did the kink sources at every EBAR_SOURCES value (1.06 drawing units at S 66, h 18) and an h 20 grid alone
-# with kink sources at h 18 and 22 (1.53 and 1.09). At h 16 and below the branch point is past S 80 and in the
-# transition and normal cut there is none.
-E_OPSZ_H = (18, 20, 22)
-E_OPSZ = tuple((h / 0.73, h) for h in E_OPSZ_H)
-KINK_EBARS = (EBAR_DEFAULT,)
-
-
-def kink_s(h: float) -> float:
-    """Weight S at which the small cut's slot max(0.36 S, 1.3 * 365 / h) switches branch at height h <= 24."""
-    return 1.3 * reference.H / min(h, reference.SMALL_H) / reference._K["slot"]
-
-
-KINK_S = kink_s(reference.SMALL_H)
-
-
-def kink_sources() -> list[tuple[float, float, float, float]]:
-    """(S, opsz, opsz_h, EBAR) of the e-only sources on the slot branch curve: one per opsz location of the small
-    cut (full master or E_OPSZ) whose branch point lies inside the weight axis, per KINK_EBARS."""
-    levels = sorted([*((o, h) for o, h in OPSZ_MASTERS if h is not None), *E_OPSZ], key=lambda l: l[1])
-    return [(kink_s(h), opsz, h, ebar) for opsz, h in levels if h <= reference.SMALL_H
-            and E_WEIGHTS[0] < kink_s(h) < E_WEIGHTS[-1] for ebar in KINK_EBARS]
+# EBAR_DEFAULT layer of it). varLib needs the grid complete: a source missing at one opsz or weight makes the
+# neighbours' regions spill over. The e (with its level arm) does not depend on the optical size, so the grid only
+# follows the bar: where its underside and top meet the counter ellipse and its fillet slides along the outer circle.
+# Measured against the oracle e (scripts/measure_e_sources.py: Hausdorff, varLib's own model on unrounded points)
+# over S 32..80, CRNR 0/50/100 and EBAR -10..16: with EBAR -10, 4, 16 alone 0.62 drawing units off (S 58, CRNR 0,
+# EBAR -4); with -2 and 10 added 0.41 (S 56, CRNR 0, EBAR -6); extra weights (S 40, 56, 72) brought that to 0.20
+# but the bar does not need them. (The e with the old slot needed those weights, e-only opsz locations at h 18, 20
+# and 22 and sources on the slot's branch curve: 894 sources then, 240 now.)
+E_WEIGHTS = WEIGHTS
+EBAR_SOURCES = (-10, -2, 4, 10, 16)
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -126,14 +100,13 @@ def _draw(pen, contours: list[Contour], dx: float) -> None:
 
 def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_DEFAULT,
            ebar: float = EBAR_DEFAULT, glyphs: tuple[str, ...] | None = None) -> ufoLib2.Font:
-    """One master UFO. Sidebearings are G/2 on each side of the glyph's nominal box (the oracle word's
-    spacing); `l` is lw wide on a nominal width S, so it reaches (lw - S)/2 into each sidebearing.
-    `corner` is the CRNR value (0..100), `ebar` the EBAR value; spacing depends on neither (nor does the e's,
-    on the weight: its advance is 2 Rr + G). `glyphs` (of "betla") makes a sparse source holding only those
-    glyphs."""
+    """One master UFO. Text letters are placed by spacing.text_metrics (side-white fit); the logo alternates keep the
+    wordmark's box spacing: G/2 on each side of the glyph's nominal box, `l` lw wide on a nominal width S so it
+    reaches (lw - S)/2 into each sidebearing. `corner` is the CRNR value (0..100), `ebar` the EBAR value; spacing
+    depends on neither. A full master carries the calt and kern features (`features`). `glyphs` makes a sparse
+    source holding only those glyphs, without features."""
     p = reference.full_params(S, opsz_h)
     G = p["G"]
-    bearings = reference.sidebearings(S, opsz_h)
     font = ufoLib2.Font()
     info = font.info
     info.familyName = FAMILY
@@ -154,16 +127,50 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
         g.width = (NOTDEF_WIDTH + G) * FONT_SCALE
         g = font.newGlyph("space")
         g.width = ADVANCE_SPACE * FONT_SCALE
-    for ch, (lsb, advance) in bearings.items():
-        if glyphs is not None and ch not in glyphs:
+    for name in GLYPH_ORDER[2:]:
+        if glyphs is not None and name not in glyphs:
             continue
-        g = font.newGlyph(ch)
-        _draw(g.getPen(), glyph_contours(ch, S, opsz_h, corner / 100, ebar), lsb)
+        dx, _, advance = spacing.metrics(name, S, opsz_h)
+        g = font.newGlyph(name)
+        _draw(g.getPen(), glyph_contours(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h, corner / 100, ebar), dx)
         g.width = advance * FONT_SCALE
     for name, code in UNICODES.items():
         if name in font:
             font[name].unicodes = [code]
+    if glyphs is None:
+        font.features.text = features(S, opsz_h)
     return font
+
+
+@lru_cache(maxsize=None)
+def kern_pairs() -> tuple[tuple[str, str], ...]:
+    """Every pair kerned at some full master (weight x opsz; kerning does not follow CRNR or EBAR). All masters list
+    the same pairs, with 0 where a master needs none, so varLib can merge them."""
+    found = set()
+    for S in WEIGHTS:
+        for _, opsz_h in OPSZ_MASTERS:
+            found |= set(spacing.kerning(S, opsz_h))
+    return tuple(sorted(found))
+
+
+def kern_value(a: str, b: str, S: float, opsz_h: float | None) -> int:
+    """Kern of the pair at the master, font units, rounded up so the inks stay at least min_gap apart."""
+    return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h).get((a, b), 0.0) - 1e-9)
+
+
+def features(S: float, opsz_h: float | None) -> str:
+    """Feature file of the full master at weight S and optical size opsz_h: calt sets the sequence LOGO_TEXT with
+    the logo alternates; kern moves the pairs of kern_pairs() apart by kern_value."""
+    sub = " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT)
+    # an occurrence that shares its first b with the one before ("betlabetlab") starts after a substituted b.logo
+    chained = logo_name(LOGO_TEXT[0]) + " " + " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT[1:])
+    lines = ["languagesystem DFLT dflt;", "languagesystem latn dflt;", "",
+             "lookup LOGO {", *(f"    sub {ch} by {logo_name(ch)};" for ch in sorted(reference.LOGO_LETTERS)),
+             "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;"]
+    if kern_pairs():
+        lines += ["", "feature kern {",
+                  *(f"    pos {a} {b} {kern_value(a, b, S, opsz_h)};" for a, b in kern_pairs()), "} kern;"]
+    return "\n".join(lines) + "\n"
 
 
 def sparse_sources() -> list[tuple[float, float]]:
@@ -198,16 +205,8 @@ def write_masters(out_dir: Path) -> Path:
     full = [(S, EBAR_DEFAULT, None) for S in WEIGHTS]
     for opsz, opsz_h in OPSZ_MASTERS:
         for corner in CORNERS:
-            for S, ebar, glyphs in full + [(S, ebar, ("e",)) for S, ebar in sparse_sources()]:
+            for S, ebar, glyphs in full + [(S, ebar, ("e", logo_name("e"))) for S, ebar in sparse_sources()]:
                 add(S, opsz, opsz_h, corner, ebar, glyphs)
-    for opsz, opsz_h in E_OPSZ:
-        for corner in CORNERS:
-            for S in E_WEIGHTS:
-                for ebar in EBAR_SOURCES:
-                    add(S, opsz, opsz_h, corner, ebar, ("e",))
-    for S, opsz, opsz_h, ebar in kink_sources():
-        for corner in CORNERS:
-            add(S, opsz, opsz_h, corner, ebar, ("e",))
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds

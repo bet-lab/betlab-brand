@@ -16,9 +16,10 @@ _K = dict(bar=56 / 64, slot=0.36, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=
 
 
 # Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the
-# e slot and the letter gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut; in between
-# the e slot shrinks linearly in h (= in font-size) from its SMALL_H value to the normal 0.36 S (owner decision
-# 2026-12-05; the old logo's 18/64 = 0.28 S before).
+# letter gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut. `slot` is the old e's slot rule
+# (0.36 S, owner decision 2026-12-05; 1.3 px in the small cut, shrinking linearly in h through the transition): the
+# e itself now opens through its level arm (its right gap is the lower counter) and no longer uses it; the c is
+# opened at the old e's lower terminal height of the normal cut, and the corner radius keeps its cap.
 SMALL_H = 24
 NORMAL_FS = 56
 NORMAL_H = 0.73 * NORMAL_FS  # 40.88
@@ -35,8 +36,8 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: floa
 
     PoC image coordinates, y down: `bar` = (top, bottom) offsets from the e circle centre
     (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
-    `opsz_h` (rendered height in px) picks the optical size: up to SMALL_H (24) the small cut, slot and G
-    >= 1.3 px on screen; between SMALL_H and NORMAL_H (40.88, font-size 56) the transition, the slot linear in
+    `opsz_h` (rendered height in px) picks the optical size: up to SMALL_H (24) the small cut, slot (the old e slot
+    rule, see the note on SMALL_H) and G >= 1.3 px on screen; between SMALL_H and NORMAL_H (40.88, font-size 56) the transition, the slot linear in
     h from its SMALL_H value down to the normal 0.36 S (never below) and G as at SMALL_H; None or
     >= NORMAL_H the normal cut.
     `round` scales the corner radius: 1 = the full fillets (the font's CRNR 100), 0 = sharp corners.
@@ -57,6 +58,13 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: floa
                 lw=k["lw"] * S, corner=c, tbar=(150, 150 + 65 / 64 * Hh), G=G)
 
 
+def e_levels(S: float, ebar: float = 0.0) -> tuple[float, float]:
+    """(top, underside) of the e bar, y up (baseline 0), at weight S and EBAR `ebar`; the bar does not depend on the
+    optical size."""
+    bar = params(S, None, ebar=ebar)["bar"]
+    return _P0["Rr"] - bar[0], _P0["Rr"] - bar[1]
+
+
 def full_params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> dict:
     """`params` merged over the base constants (R, Rr, H, ...), still y down. For checks and tools."""
     return dict(_P0, **params(S, opsz_h, round, ebar))
@@ -73,14 +81,19 @@ def _b(x0, p):
 
 
 def _e(x0, p):
+    """Ring (outer circle, elliptical counter) + bar; below the bar the right half is open and the lower stroke runs
+    out from the ring's bottom (x = Rr) as a level arm of thickness e_tb to the right end x = 2 Rr, cut vertically
+    (owner decision 2026-12-05, round 12). The right gap is the lower counter's height, so the e does not depend on
+    the optical size."""
     S, Rr, H_ = p["S"], p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H_ - Rr
-    ry = Rr - (p["e_tb"] or S)
-    inner = affinity.scale(_disc(cx, cy, 1), r, ry, origin=(cx, cy))
+    tb = p["e_tb"] or S
+    inner = affinity.scale(_disc(cx, cy, 1), r, Rr - tb, origin=(cx, cy))
     ring = _disc(cx, cy, Rr).difference(inner)
     bt, bb = cy + p["bar"][0], cy + p["bar"][1]
     bar = box(cx - r - 2, bt, cx + Rr, bb).intersection(_disc(cx, cy, Rr))
-    slot = box(cx, bb, cx + Rr + 5, bb + p["slot"])
-    return ring.union(bar).difference(slot), 2 * Rr
+    opening = box(cx, bb, cx + Rr + 5, H_ + 5)  # the right half below the bar's underside (y down)
+    arm = box(cx, H_ - tb, x0 + 2 * Rr, H_)
+    return ring.union(bar).difference(opening).union(arm), 2 * Rr
 
 
 def _t(x0, p):
@@ -101,6 +114,15 @@ def _a(x0, p):
 
 
 _GLYPH = dict(b=_b, e=_e, t=_t, l=_l, a=_a)
+LETTERS = "".join(sorted(_GLYPH))  # the letters with oracle outlines, in alphabetical order
+LOGO_TEXT = "betlab"  # the wordmark: typed in text, the font's calt sets it with the logo alternates
+LOGO_LETTERS = "betla"  # the wordmark's letters: each has a logo-spaced alternate besides its text-spaced glyph
+LOGO_SUFFIX = ".logo"
+
+
+def logo_name(ch: str) -> str:
+    """Glyph name of the logo-spaced alternate of wordmark letter `ch` (the font's calt puts it in "betlab")."""
+    return ch + LOGO_SUFFIX
 
 
 def _finish(g, p):

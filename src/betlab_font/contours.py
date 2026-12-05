@@ -12,8 +12,7 @@ Concave corners stay sharp.
 """
 import math
 
-from shapely.geometry import LinearRing, LineString, MultiPolygon, Polygon
-from shapely.geometry import Point as ShapelyPoint
+from shapely.geometry import LinearRing, MultiPolygon, Polygon
 from shapely.ops import unary_union
 
 from .reference import full_params
@@ -179,46 +178,6 @@ def _t(p: dict) -> list[Contour]:
 
 
 
-def _step_handles(a: Point, b: Point, center: Point, end: Point) -> tuple[Point, Point]:
-    """Handles of one cubic from a up the straight step to b, then round the fillet (centre `center`, radius
-    |b - center|) to `end`. The cubic's two handle lengths are fitted so it stays within a few hundredths of
-    a drawing unit of that line-and-arc path: a blend of the arc's handles and the step's middle is 0.5 off
-    for small radii (round 0.07 at S 80, opsz_h 11.68)."""
-    (_, (_, g2, _)), = Pen(b).arc_to(end, center, pieces=1).segments
-    d = _unit(_sub(end, g2))
-    path = LineString([a, b] + _cubic(b, *(Pen(b).arc_to(end, center, pieces=1).segments[0][1]), 24))
-    L = math.dist(a, end)
-
-    def err(t0: float, t1: float) -> float:
-        pts = _cubic(a, (a[0], a[1] + t0), (end[0] - t1 * d[0], end[1] - t1 * d[1]), end, 24)
-        curve = LineString(pts)
-        return max(max(path.distance(ShapelyPoint(q)) for q in pts),
-                   max(curve.distance(ShapelyPoint(path.interpolate(i / 48, normalized=True))) for i in range(49)))
-
-    best = (L / 3, L / 3)
-    span = L
-    for _ in range(14):
-        cands = [(best[0] + i * span / 4, best[1] + j * span / 4) for i in range(-2, 3) for j in range(-2, 3)]
-        best = min(((max(t0, 0.0), max(t1, 0.0)) for t0, t1 in cands), key=lambda t: err(*t))
-        span /= 2.5
-    t0, t1 = best
-    return (a[0], a[1] + t0), (end[0] - t1 * d[0], end[1] - t1 * d[1])
-
-
-def _bisect(f, lo: float, hi: float, what: str) -> float:
-    """Root of f on [lo, hi]; f(lo) and f(hi) must have opposite signs, else ValueError naming `what`."""
-    flo = f(lo)
-    if (flo > 0) == (f(hi) > 0):
-        raise ValueError(f"{what}: no solution on [{lo}, {hi}]")
-    for _ in range(200):
-        mid = (lo + hi) / 2
-        if (f(mid) > 0) == (flo > 0):
-            lo = mid
-        else:
-            hi = mid
-    return (lo + hi) / 2
-
-
 def _ellipse_point(center: Point, rx: float, ry: float, deg: float, offset: float = 0.0) -> Point:
     """Point at parametric angle `deg` on the ellipse, moved `offset` along the outward normal."""
     t = math.radians(deg)
@@ -238,91 +197,48 @@ def _circle_fillet(center: Point, R: float, y: float, c: float, above: bool) -> 
 
 
 def _e(p: dict) -> list[Contour]:
-    """Ring (outer circle, elliptical counter) + bar - slot on the right below the bar.
+    """Ring (outer circle, elliptical counter) + bar; below the bar the right half is open and the lower stroke runs
+    out as a level arm from the ring's bottom to x = 2 Rr, cut vertically.
 
-    The upper counter is a hole. The lower counter opens through the slot, so its edge belongs to the
-    outer contour: bar underside -> fillet onto the outer circle -> once round the circle -> fillet onto
-    the slot bottom -> slot bottom -> lower terminal fillet -> counter ellipse back to the bar underside.
-
-    Lower terminal, normal case (slot bottom above the counter bottom): the fillet is tangent to the slot
-    bottom and the ellipse. Deep case (slot bottom below the counter bottom, e.g. S 80 at opsz_h 11.68):
-    the oracle has a short vertical step at x = 137 from its sharp lower corner (137, yb) up to the
-    counter bottom. The slot bottom ends at that lower corner and one curve segment climbs to the ellipse:
-    - c at least the step's reach: the opening replaces the step's top corner by a radius-c arc through
-      the lower corner, tangent to the ellipse; the segment is that arc.
-    - smaller c: the step keeps a straight part up to a radius-c fillet tangent to the step and the
-      ellipse. The segment runs from the lower corner to the fillet's end on the ellipse with the
-      fillet's own handles: at the switch the straight part is empty and it is the arc above, and at
-      c = 0 both handles sit on the ellipse bottom, so the segment is the sharp step itself (a straight
-      line with its handles on it).
-    So every case, and every corner rounding, shares one point structure.
+    The upper counter is a hole. The lower counter opens to the right above the arm, so its edge belongs to the
+    outer contour: bar underside -> fillet onto the outer circle -> round the circle to its bottom -> arm bottom ->
+    the arm end's two fillets -> arm top -> the counter ellipse from its bottom back to the bar underside. The arm's
+    top is the ellipse's bottom tangent (both at y = e_tb), so the arm meets the counter without a corner, as its
+    bottom meets the outer circle. The structure does not depend on the weight, size, corner rounding or bar height.
     """
     S, R, c = p["S"], p["Rr"], p["corner"]
     C = (R, R)
     rx, ry = R - S, R - p["e_tb"]
+    T = p["e_tb"]
     y_top, y_bot = R - p["bar"][0], R - p["bar"][1]  # bar top and underside (bar is y-down in params)
-    yb = y_bot - p["slot"]  # slot bottom
 
     def ellipse_deg_at(y: float, right: bool) -> float:
         s = (y - R) / ry
         return math.degrees(math.atan2(s, math.sqrt(1 - s * s) * (1 if right else -1)))
-
-    # lower terminal: start of its fillet on the slot bottom (a), centre (o3), angle on the ellipse (t3)
-    if yb >= R - ry:
-        t3 = _bisect(lambda d: _ellipse_point(C, rx, ry, d, c)[1] - (yb - c), -90.0, 0.0,
-                     "e lower terminal fillet")
-        o3 = _ellipse_point(C, rx, ry, t3, c)
-        a = (o3[0], yb)
-    step = None  # deep case with a straight part left on the step: (c1, c2) of the step-and-fillet curve
-    if yb < R - ry:
-        a = (R, yb)
-        mid = (R, (yb + R - ry) / 2)  # middle of the sharp step
-        if c <= _EPS:
-            t3 = -90.0
-            step = (mid, mid)
-        else:  # fillet tangent to the step x = R: its centre lies on x = R - c
-            t3 = _bisect(lambda d: _ellipse_point(C, rx, ry, d, c)[0] - (R - c), -180.0, -90.0,
-                         f"e slot step {R - ry - yb:.2f} vs corner {c:.2f}: fillet on the step")
-            o3 = _ellipse_point(C, rx, ry, t3, c)
-            if o3[1] >= yb:  # the fillet starts above the lower corner: the step keeps a straight part
-                step = _step_handles((R, yb), (R, o3[1]), o3, _ellipse_point(C, rx, ry, t3))
-            else:  # the fillet would start below the lower corner: an arc through that corner instead
-                t3 = _bisect(lambda d: math.dist(_ellipse_point(C, rx, ry, d, c), a) - c, -180.0, -90.0,
-                             f"e slot step {R - ry - yb:.2f} vs corner {c:.2f}: fillet through the step corner")
-                o3 = _ellipse_point(C, rx, ry, t3, c)
 
     t_end = ellipse_deg_at(y_bot, right=False)  # bar underside meets the counter on the left (sharp)
     if t_end > 0:  # a raised bar (light weight, ebar up) puts its underside above the centre: keep the angle
         t_end -= 360  # continuous through the left extreme (-180), so the lower counter arc still runs clockwise
     start = _ellipse_point(C, rx, ry, t_end)
     o1, bar_end, on_circle1 = _circle_fillet(C, R, y_bot, c, above=True)
-    o2, slot_end, on_circle2 = _circle_fillet(C, R, yb, c, above=False)
     a1 = math.degrees(math.atan2(on_circle1[1] - R, on_circle1[0] - R))
-    a2 = math.degrees(math.atan2(on_circle2[1] - R, on_circle2[0] - R)) + 360
     _check_fits(0.0, bar_end[0] - start[0], "e bar underside")
-    _check_fits(0.0, slot_end[0] - a[0], "e slot bottom")
-    _check_fits(0.0, t3 - t_end, "e lower counter arc")
-    _check_fits(0.0, a2 - 270, "e outer circle: bottom extreme")
-    # The circle's inner on-curve points sit at its four extremes in every master. Points that slide along
-    # the circle between masters would interpolate along a chord and cut into the ring (IoU 0.983 at S 48
-    # between the S 32 and S 64 masters), and on-curve extremes keep the control box equal to the ink box.
-    # A raised bar (ebar up, light weights) can put the fillet's end above the right extreme (a1 > 0):
-    # the right extreme then lies in the slot, the ink's rightmost point is the fillet's end itself, and the
-    # piece up to the extreme becomes a zero-length curve there, so the structure stays the same.
+    _check_fits(0.0, -90 - t_end, "e lower counter arc")
+    # The circle's on-curve points sit at its four extremes in every master. Points that slide along the circle
+    # between masters would interpolate along a chord and cut into the ring, and on-curve extremes keep the control
+    # box equal to the ink box. A raised bar (ebar up, light weights) can put the fillet's end above the right
+    # extreme (a1 > 0): the piece up to the extreme then becomes a zero-length curve there.
     outer = Pen(start).line_to(bar_end).arc_to(on_circle1, o1, pieces=1)
     if a1 <= 0:
         outer.arc(C, R, a1, 0, pieces=1).arc(C, R, 0, 90)
     else:
         outer.curve_to(on_circle1, on_circle1, on_circle1).arc(C, R, a1, 90, pieces=1)
     outer = (outer.arc(C, R, 90, 180).arc(C, R, 180, 270)
-             .arc(C, R, 270, a2, end=on_circle2, pieces=1)
-             .arc_to(slot_end, o2, pieces=2)
-             .line_to(a))
-    if step is not None:
-        outer.curve_to(*step, _ellipse_point(C, rx, ry, t3))
-    else:  # a zero-radius fillet (c = 0, normal case) is a zero-length curve at a
-        outer.arc_to(_ellipse_point(C, rx, ry, t3), o3, pieces=1)
-    outer = outer.arc(C, rx, t3, t_end, ry=ry, end=start, pieces=2).close()
+             .round_corner((2 * R, 0), (2 * R, T), c)
+             .round_corner((2 * R, T), (R, T), c)
+             .line_to((R, T))
+             .arc(C, rx, -90, t_end, ry=ry, end=start, pieces=2)
+             .close())
 
     t_top = ellipse_deg_at(y_top, right=True)  # bar top meets the counter on both sides (sharp)
     left = _ellipse_point(C, rx, ry, 180 - t_top)
