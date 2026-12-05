@@ -1,8 +1,8 @@
-// betlab wordmark editor: weight, spacing, corners, colours, size cut and preview height in the URL; previews at
+// betlab wordmark editor: weight, spacing, corners, e bar, colours, size cut and preview height in the URL; previews at
 // three heights; SVG/PNG/icon export, always on a transparent ground (the background colour is a preview setting).
 // Heights are wordmark heights h in px: font-size = h / 0.73 (ascender 730, descender 0, UPM 1000),
 // "opsz" = clamp(font-size, 16, 56) unless the size cut is forced, "wght" = 10 S, "CRNR" = corners (100 rounded,
-// 0 sharp). The export shapes the word with harfbuzzjs from the TTF (harfbuzz does not read WOFF2) and follows
+// 0 sharp), "EBAR" = the e bar, drawing units up from its original height (4 = the logo). The export shapes the word with harfbuzzjs from the TTF (harfbuzz does not read WOFF2) and follows
 // betlab_font.export.wordmark_svg and favicon_svg.
 import * as hb from "./vendor/harfbuzzjs/index.mjs";
 import "./vendor/shoelace/components/radio-group/radio-group.js";
@@ -17,6 +17,8 @@ const S_RANGE = [32, 70]; // the editor stops at S 70; the font axis itself goes
 const LS_RANGE = [-40, 120]; // letter-spacing in font units, added to every gap between letters
 const CR_RANGE = [0, 100]; // CRNR axis: 100 = the rounded corners (default), 0 = sharp corners
 const CR_DEFAULT = 100;
+const EB_RANGE = [-10, 16]; // EBAR axis: the e bar moved down (-) or up (+), drawing units
+const EB_DEFAULT = 4; // the logo's e bar (export.LOGO_EBAR), the font default
 const S_DEFAULT = 54; // default weight chosen by the owner (2026-12-04)
 const FG_DEFAULT = "17181b";
 const BG_DEFAULT = "ffffff"; // the preview ground; never part of a download
@@ -59,7 +61,8 @@ function parseHex(raw, fallback) {
 }
 
 const defaults = () => ({
-  S: S_DEFAULT, fg: FG_DEFAULT, bg: BG_DEFAULT, size: null, ls: 0, cr: CR_DEFAULT, cut: "auto", png: PNG_DEFAULT,
+  S: S_DEFAULT, fg: FG_DEFAULT, bg: BG_DEFAULT, size: null, ls: 0, cr: CR_DEFAULT, eb: EB_DEFAULT, cut: "auto",
+  png: PNG_DEFAULT,
 });
 
 const query = new URLSearchParams(location.search);
@@ -70,6 +73,7 @@ const state = {
   size: parseNumber(query.get("size"), SIZE_RANGE, null), // null: fit the stage width
   ls: parseNumber(query.get("ls"), LS_RANGE, 0),
   cr: parseNumber(query.get("cr"), CR_RANGE, CR_DEFAULT),
+  eb: parseNumber(query.get("eb"), EB_RANGE, EB_DEFAULT),
   cut: CUTS.includes(query.get("cut")) ? query.get("cut") : "auto",
   png: parseNumber(query.get("png"), PNG_RANGE, PNG_DEFAULT),
 };
@@ -78,7 +82,8 @@ const state = {
 const previewOpsz = (h, s = state) => CUT_OPSZ[s.cut] ?? opszFor(h);
 /** opsz of the exported wordmark: the forced cut, or the normal cut in "auto" (exports are large). */
 const exportOpsz = (s) => CUT_OPSZ[s.cut] ?? LOGO_OPSZ;
-const variations = (h) => `"wght" ${10 * state.S}, "opsz" ${fmt(previewOpsz(h))}, "CRNR" ${state.cr}`;
+const variations = (h) =>
+  `"wght" ${10 * state.S}, "opsz" ${fmt(previewOpsz(h))}, "CRNR" ${state.cr}, "EBAR" ${state.eb}`;
 // Wordmark height ≤ 24 px uses the small cut (the smaller, the wider the e slot and letter gaps), from 41 px
 // (opsz 56) the normal cut; in between the e slot narrows gradually to the normal cut.
 const SMALL_OPSZ = (24 * UPM) / BOX; // opsz at wordmark height 24 px, the largest small cut
@@ -88,6 +93,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   stage: $("stage"), preview: $("preview"), meta: $("meta"),
   weight: $("weight"), weightNum: $("weight-num"), ls: $("ls"), lsNum: $("ls-num"), cr: $("cr"), crNum: $("cr-num"),
+  eb: $("eb"), ebNum: $("eb-num"),
   size: $("size"), sizeNum: $("size-num"), sizeFit: $("size-fit"),
   fg: $("fg"), fgHex: $("fg-hex"), bg: $("bg"), bgHex: $("bg-hex"),
   fgSwatches: $("fg-swatches"), bgSwatches: $("bg-swatches"), contrast: $("contrast"), contrastStatus: $("contrast-status"), contrastFix: $("contrast-fix"),
@@ -107,8 +113,9 @@ draw.setCubicToFunc((ax, ay, bx, by, x, y, d) =>
   d.out.push(`C${X(ax, d)} ${Y(ay, d)} ${X(bx, d)} ${Y(by, d)} ${X(x, d)} ${Y(y, d)}`));
 draw.setClosePathFunc((d) => d.out.push("Z"));
 
-function setInstance(S, opsz, cr) {
-  font.setVariations([new hb.Variation("wght", 10 * S), new hb.Variation("opsz", opsz), new hb.Variation("CRNR", cr)]);
+function setInstance(S, opsz, cr, eb) {
+  font.setVariations([new hb.Variation("wght", 10 * S), new hb.Variation("opsz", opsz), new hb.Variation("CRNR", cr),
+    new hb.Variation("EBAR", eb)]);
 }
 
 function glyphPath(gid, dx, dy = 0) {
@@ -117,9 +124,9 @@ function glyphPath(gid, dx, dy = 0) {
   return d.out.join("");
 }
 
-/** Glyph ids and pen positions of the word at weight S, the given opsz and corners cr, in font units. */
-function layout(S, opsz, ls = 0, cr = CR_DEFAULT) {
-  setInstance(S, opsz, cr);
+/** Glyph ids and pen positions of the word at weight S, the given opsz, corners cr and e bar eb, in font units. */
+function layout(S, opsz, ls = 0, cr = CR_DEFAULT, eb = EB_DEFAULT) {
+  setInstance(S, opsz, cr, eb);
   const buf = new hb.Buffer();
   buf.addText(TEXT);
   buf.guessSegmentProperties();
@@ -135,7 +142,7 @@ function layout(S, opsz, ls = 0, cr = CR_DEFAULT) {
 
 /** The wordmark as SVG: transparent, outlines only. The preview background is never written. */
 function exportSVG(s = { ...state }) {
-  const { glyphs, advance } = layout(s.S, exportOpsz(s), s.ls, s.cr);
+  const { glyphs, advance } = layout(s.S, exportOpsz(s), s.ls, s.cr, s.eb);
   const w = fmt(advance);
   const paths = glyphs.map(({ gid, x }) => `<path fill="#${s.fg}" d="${glyphPath(gid, x)}"/>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${BOX}">${paths.join("")}</svg>\n`;
@@ -159,7 +166,7 @@ const pngWidth = (height, advance) => Math.max(1, Math.ceil((height * advance) /
 /** Tallest PNG the canvas limits allow for these settings: width (with tracking) × height ≤ CANVAS_MAX_AREA and
  *  each side ≤ CANVAS_MAX_SIDE. */
 function pngMaxHeight(s = { ...state }) {
-  const { advance } = layout(s.S, exportOpsz(s), s.ls, s.cr);
+  const { advance } = layout(s.S, exportOpsz(s), s.ls, s.cr, s.eb);
   let h = Math.floor(Math.min(CANVAS_MAX_SIDE, (CANVAS_MAX_SIDE * BOX) / advance, Math.sqrt((CANVAS_MAX_AREA * BOX) / advance)));
   while (h > 1 && (pngWidth(h, advance) * h > CANVAS_MAX_AREA || pngWidth(h, advance) > CANVAS_MAX_SIDE)) h--;
   return h;
@@ -183,7 +190,7 @@ function iconSVG(size, s = { ...state }) {
   const dot = 2 * s.S; // stroke thickness in font units
   const gid = font.glyph("b".codePointAt(0));
   const measure = (opsz) => {
-    setInstance(s.S, opsz, s.cr);
+    setInstance(s.S, opsz, s.cr, s.eb);
     const { xBearing, width } = font.glyphExtents(gid);
     const content = width + ICON_GAP * dot + dot;
     return { x0: xBearing, content, side: Math.max(content, BOX) / (1 - 2 * ICON_PAD) };
@@ -265,7 +272,7 @@ function fitHeight() {
   const cs = getComputedStyle(el.stage);
   const avail = el.stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const fit = (opsz) =>
-    clamp(Math.floor((avail * BOX) / layout(state.S, opsz, state.ls, state.cr).advance), SIZE_RANGE[0], FIT_MAX);
+    clamp(Math.floor((avail * BOX) / layout(state.S, opsz, state.ls, state.cr, state.eb).advance), SIZE_RANGE[0], FIT_MAX);
   let h = fit(previewOpsz(FIT_MAX));
   for (let i = 0; i < 3; i++) { // the preview uses opsz for h, so measure with that
     const next = fit(previewOpsz(h));
@@ -279,7 +286,7 @@ const currentHeight = () => state.size ?? fitHeight();
 
 function getState() {
   return {
-    S: state.S, ls: state.ls, cr: state.cr, fg: state.fg, bg: state.bg, cut: state.cut, png: state.png,
+    S: state.S, ls: state.ls, cr: state.cr, eb: state.eb, fg: state.fg, bg: state.bg, cut: state.cut, png: state.png,
     size: currentHeight(), fit: state.size === null,
   };
 }
@@ -361,7 +368,8 @@ function syncSwatches(box, value) {
 }
 
 const fileStem = (s) =>
-  `betlab-wordmark-S${s.S}${s.cr === CR_DEFAULT ? "" : `-cr${s.cr}`}${s.cut === "auto" ? "" : `-${s.cut}`}`;
+  `betlab-wordmark-S${s.S}${s.cr === CR_DEFAULT ? "" : `-cr${s.cr}`}${s.eb === EB_DEFAULT ? "" : `-eb${s.eb}`}` +
+  `${s.cut === "auto" ? "" : `-${s.cut}`}`;
 
 function render() {
   const h = currentHeight();
@@ -371,7 +379,7 @@ function render() {
   el.stage.classList.toggle("on-dark", luminance(state.bg) < 0.4);
   syncStageFocus();
   el.meta.textContent =
-    `S ${state.S} · 자간 ${state.ls} · 모서리 ${state.cr} · 높이 ${h} px · opsz ${fmt(previewOpsz(h))} (${cutName(previewOpsz(h))})`;
+    `S ${state.S} · 자간 ${state.ls} · 모서리 ${state.cr} · e 가로줄 ${state.eb} · 높이 ${h} px · opsz ${fmt(previewOpsz(h))} (${cutName(previewOpsz(h))})`;
   el.samples.forEach((sample, i) => {
     const sh = SAMPLE_HEIGHTS[i];
     setWord(sample.querySelector(".sample-word"), sh, low);
@@ -382,6 +390,7 @@ function render() {
   el.weight.value = el.weightNum.value = state.S;
   el.ls.value = el.lsNum.value = state.ls;
   el.cr.value = el.crNum.value = state.cr;
+  el.eb.value = el.ebNum.value = state.eb;
   el.size.value = el.sizeNum.value = h;
   el.sizeFit.checked = state.size === null;
   el.weightPreset.value = [44, 54, 64].includes(state.S) ? String(state.S) : "";
@@ -419,6 +428,7 @@ function urlQuery(s = state) {
   const params = new URLSearchParams({ w: s.S, fg: s.fg, bg: s.bg });
   params.set("ls", s.ls);
   params.set("cr", s.cr);
+  params.set("eb", s.eb);
   if (s.cut !== "auto") params.set("cut", s.cut);
   if (s.png !== PNG_DEFAULT) params.set("png", s.png);
   if (s.size !== null) params.set("size", s.size);
@@ -476,6 +486,7 @@ async function attempt(work, done, failed) {
 function bind() {
   const number = (key, range) => (e) => { state[key] = parseNumber(e.target.value, range, state[key]); render(); };
   const onWeight = number("S", S_RANGE), onLs = number("ls", LS_RANGE), onCr = number("cr", CR_RANGE);
+  const onEb = number("eb", EB_RANGE);
   const onSize = number("size", SIZE_RANGE);
   el.weight.addEventListener("input", onWeight);
   el.weightNum.addEventListener("change", onWeight);
@@ -483,6 +494,8 @@ function bind() {
   el.lsNum.addEventListener("change", onLs);
   el.cr.addEventListener("input", onCr);
   el.crNum.addEventListener("change", onCr);
+  el.eb.addEventListener("input", onEb);
+  el.ebNum.addEventListener("change", onEb);
   el.sizeFit.addEventListener("change", () => {
     state.size = el.sizeFit.checked ? null : fitHeight(); // unchecking keeps the fitted height
     render();
@@ -496,7 +509,7 @@ function bind() {
   el.bgHex.addEventListener("change", onHex("bg", el.bgHex));
   for (const input of [el.fgHex, el.bgHex])
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.dispatchEvent(new Event("change")); });
-  for (const node of [el.weight, el.weightNum, el.ls, el.lsNum, el.cr, el.crNum, el.size, el.sizeNum, el.sizeFit, el.fg, el.bg])
+  for (const node of [el.weight, el.weightNum, el.ls, el.lsNum, el.cr, el.crNum, el.eb, el.ebNum, el.size, el.sizeNum, el.sizeFit, el.fg, el.bg])
     node.addEventListener("change", writeURL); // after the handlers above, so state is current
   buildSwatches(el.fgSwatches, FG_PRESETS, "fg");
   buildSwatches(el.bgSwatches, BG_PRESETS, "bg");
