@@ -177,11 +177,54 @@ def test_space_selects_the_focused_preset(page_for, engine):
 
 
 def test_copy_link_carries_the_current_state(page_for):
+    """The copied link is built from the state, not from the address bar, which lags when the browser refuses a
+    history update (WebKit's rate limit, simulated here)."""
     p = _open(page_for, "chromium", "?t=table")
     p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    p.evaluate("() => { history.replaceState = () => { throw new DOMException('rate limited', 'SecurityError'); }; }")
     p.fill("#text", "label")
-    p.click("#copy-link")  # at once, before the delayed address update
+    p.click("#copy-link")
     p.wait_for_function("navigator.clipboard.readText().then(t => t.includes('t=label'))", timeout=3000)
+    assert "t=table" in p.url
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_typing_at_the_limit_keeps_the_text(page_for, engine):
+    """At 500 characters a keystroke is refused (maxlength); nothing already there is dropped."""
+    p = _open(page_for, engine)
+    full = "a" * 499 + "z"
+    p.fill("#text", full)
+    p.evaluate("document.getElementById('text').setSelectionRange(0, 0)")
+    p.focus("#text")
+    p.keyboard.type("b")
+    assert p.evaluate("document.getElementById('text').value") == full and _state(p)["text"] == full
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_page_works_without_the_woff2(page_for, engine):
+    """If the display font is missing the text falls back to another face, and the page and its controls still work."""
+    p = _open(page_for, engine, "?t=label", drop=("font/betlabSans-VF.woff2",))
+    p.fill("#px-num", "90")
+    p.dispatch_event("#px-num", "change")
+    assert p.evaluate("getComputedStyle(document.getElementById('specimen')).fontSize") == "90px"
+    p.fill("#text", "table")
+    assert _state(p)["text"] == "table"
+
+
+def test_text_field_is_read_only_until_the_page_is_ready():
+    """The field starts read-only in the HTML, so text typed before the script knows the default text is not lost."""
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "site" / "type.html").read_text()
+    field = html[html.index('<textarea id="text"'):].split(">", 1)[0]
+    assert " readonly" in field and 'maxlength="500"' in field
+
+
+def test_sdist_leaves_out_the_page_tests():
+    """The page tests serve site/, which the source distribution does not carry."""
+    import tomllib
+    from pathlib import Path
+    conf = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())
+    assert {"/tests/test_editor.py", "/tests/test_type.py"} <= set(conf["tool"]["hatch"]["build"]["targets"]["sdist"]["exclude"])
 
 
 @pytest.mark.parametrize("engine", ENGINES)

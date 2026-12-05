@@ -717,6 +717,12 @@ def test_space_selects_the_focused_preset(page_for, engine):
     _focus(p, '#cut', 'small')
     p.keyboard.press("Space")
     assert p.evaluate("betlab.getState().cut") == "small"
+    _focus(p, '#png-preset', '2048')
+    p.keyboard.press("Space")
+    assert p.evaluate("betlab.getState().png") == 2048
+    _focus(p, '#weight-preset', '64')
+    p.keyboard.press("ArrowLeft")  # arrow keys still move the choice (Shoelace's own handler)
+    assert p.evaluate("betlab.getState().S") == 54
 
 
 def _focus(p, group, value):

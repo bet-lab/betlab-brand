@@ -1,7 +1,7 @@
 // betlab Sans specimen: type a text and see it at a weight (S, wght = 10 S), corner rounding (CRNR), e bar (EBAR)
 // and font size. The page renders with CSS (kerning and calt on, opsz following the font size), so what it shows is
-// what a browser does with the font. HarfBuzz (from the TTF) only tells which characters the font has.
-import * as hb from "./vendor/harfbuzzjs/index.mjs";
+// what a browser does with the font. HarfBuzz (from the TTF, loaded after the controls work) only tells which
+// characters the font has.
 import "./vendor/shoelace/components/radio-group/radio-group.js";
 import "./vendor/shoelace/components/radio-button/radio-button.js";
 import "./vendor/shoelace/components/button/button.js";
@@ -11,7 +11,7 @@ import { selectFocusedOnKey } from "./radio-keys.js";
 const FONT_TTF = "font/betlabSans-VF.ttf";
 const RANGES = { S: [32, 80], cr: [0, 100], eb: [-10, 16], px: [12, 240] };
 const DEFAULTS = { S: 54, cr: 100, eb: 4, px: 64 };
-const TEXT_MAX = 500; // characters (code points), newlines as one
+const TEXT_MAX = 500; // characters in the URL (code points, newlines as one); the text field's maxlength is the same
 const OPSZ_RANGE = [16, 56]; // the font's opsz axis = CSS font-size px
 const SMALL_FS = 24 / 0.73; // font-size at wordmark height 24 px: the largest small cut
 const NORMAL_FS = 56; // from here the normal cut
@@ -69,8 +69,9 @@ function render() {
   root.setProperty("--wght", 10 * state.S);
   root.setProperty("--crnr", state.cr);
   root.setProperty("--ebar", state.eb);
-  if (el.text.value !== state.text) el.text.value = state.text;
-  el.specimen.textContent = state.text;
+  const text = state.text ?? ""; // null until the default text is known
+  if (el.text.value !== text) el.text.value = text;
+  el.specimen.textContent = text;
   el.specimen.style.fontSize = `${state.px}px`;
   el.specimen.style.setProperty("--opsz", opszFor(state.px));
   for (const [range, num, key] of [[el.weight, el.weightNum, "S"], [el.cr, el.crNum, "cr"], [el.eb, el.ebNum, "eb"],
@@ -80,17 +81,20 @@ function render() {
   }
   el.preset.value = ["44", "54", "64"].includes(String(state.S)) ? String(state.S) : "";
   el.meta.textContent = `굵기 S ${state.S} · 모서리 ${state.cr} · e 가로줄 ${signed(state.eb)} · ${state.px} px · ${cutName(state.px)}`;
-  for (const line of el.waterfall.querySelectorAll(".line")) line.textContent = state.text;
+  for (const line of el.waterfall.querySelectorAll(".line")) line.textContent = text;
   scheduleURL();
 }
 
-function buildStatic() {
+function buildWaterfall() {
   el.waterfall.replaceChildren(...WATERFALL.map((px) => {
     const li = document.createElement("li");
     li.innerHTML = `<span class="px">${px} px</span>` +
       `<span class="line" tabindex="0" style="font-size:${px}px;--opsz:${opszFor(px)}"></span>`;
     return li;
   }));
+}
+
+function buildCoverage() {
   const chars = [...covered].sort((a, b) => a.codePointAt(0) - b.codePointAt(0));
   el.set.textContent = chars.join(" ");
   const shown = SAMPLES.filter((s) => [...s].every((c) => c === " " || covered.has(c)));
@@ -104,7 +108,7 @@ let urlTimer = null;
 
 function urlQuery() {
   const params = new URLSearchParams();
-  if (state.text !== defaultText) params.set("t", state.text);
+  if (state.text !== null && state.text !== defaultText) params.set("t", state.text);
   params.set("w", state.S);
   params.set("cr", state.cr);
   params.set("eb", state.eb);
@@ -138,7 +142,8 @@ function notify(message, variant = "neutral") {
 
 function bind() {
   el.text.addEventListener("input", () => {
-    const capped = capText(el.text.value);
+    const capped = capText(el.text.value); // maxlength stops typing at the limit; this only trims a pasted value set
+    // by script, which maxlength does not check
     if (capped !== el.text.value) el.text.value = capped;
     state.text = capped;
     render();
@@ -178,6 +183,7 @@ function bind() {
 /** The characters the font maps (printable ASCII), read from the TTF with HarfBuzz; empty if it cannot be read. */
 async function readCoverage() {
   try {
+    const hb = await import("./vendor/harfbuzzjs/index.mjs");
     const res = await fetch(FONT_TTF);
     if (!res.ok) throw new Error(`${FONT_TTF}: ${res.status}`);
     const font = new hb.Font(new hb.Face(new hb.Blob(await res.arrayBuffer())));
@@ -191,19 +197,19 @@ async function readCoverage() {
 }
 
 async function start() {
-  // The controls work from the first moment; the text field shows the URL's text at once and is read-only until
-  // the default text (which depends on the font's letters) is known, so nothing typed meanwhile is lost.
+  // The controls work as soon as this module runs. The text field is read-only from the HTML on, until the default
+  // text (which depends on the font's letters) is known, so nothing typed meanwhile is lost.
   readQuery();
-  el.text.readOnly = true;
-  if (state.text !== null) el.text.value = state.text;
-  await Promise.all(["sl-radio-group", "sl-radio-button", "sl-button", "sl-alert"].map((t) => customElements.whenDefined(t)));
+  buildWaterfall();
+  bind();
+  render();
   covered = await readCoverage();
   defaultText = SAMPLES.find((s) => [...s].every((c) => c === " " || covered.has(c))) ?? defaultText;
   if (state.text === null) state.text = defaultText;
-  buildStatic();
-  bind();
+  buildCoverage();
   render();
   el.text.readOnly = false;
+  await Promise.all(["sl-radio-group", "sl-radio-button", "sl-button", "sl-alert"].map((t) => customElements.whenDefined(t)));
   await document.fonts.load(`16px "betlab Sans"`).catch(() => {}); // a missing font falls back; the page still works
   return true;
 }
