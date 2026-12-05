@@ -165,13 +165,14 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 # Every state carries its CRNR value (`corner`, round = CRNR / 100) and its EBAR value (`ebar`): the weight
 # states are fully rounded (CRNR 100) with the logo's e bar (LOGO_EBAR), plus normal-cut corner states S 32/56/80
 # at CRNR 0 and 50 and e bar states S 56 at EBAR -10 and 16 (the axis ends). Command structure is identical in all.
-# The small-cut weights S 32/64/80 sit at the font's opsz masters: font-size 16 (h 11.68), h 16 and h 24
+# The small-cut weights S 32/64/80 sit at the font's opsz masters: font-size 16 (h 11.68), h 16, 18, 20, 22 and 24
+# (the e-only sources at h 18/20/22 follow the e slot's branch inside 16-24 px)
 # (opsz 16 / 0.73 and 24 / 0.73, rounded to 4 decimals in the JSON) and the normal cut at 56. Between h 24 and 56
 # the e slot shrinks linearly in font-size, so linear interpolation in opsz between those two states is exact;
 # without the h 16 and h 24 states, interpolating 16 to 56 made the e slot 54.56 font units at S 32, h 24
 # (the rule then: 39.54) and shrank the letter gap through the transition.
 PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
-PATH_SMALL_OPSZ = ((16, 0.73 * 16), (round(16 / 0.73, 4), 16), (round(24 / 0.73, 4), 24))  # (opsz, opsz_h)
+PATH_SMALL_OPSZ = ((16, 0.73 * 16),) + tuple((round(h / 0.73, 4), h) for h in (16, 18, 20, 22, 24))  # (opsz, opsz_h)
 PATH_STATES = tuple((S, 56, None, 100, LOGO_EBAR) for S in (32, 48, 56, 64, 72, 80)) + \
     tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in (32, 64, 80)) + \
     tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in (32, 56, 80)) + \
@@ -200,12 +201,31 @@ def _d(commands: list[list]) -> str:
     return "".join(c[0] + " ".join(f"{v:g}" for v in c[1:]) for c in commands)
 
 
+# The font's non-e glyphs have masters only at h 16 and 24, so between them its letter gap G is linear in opsz
+# (the e-only sources at h 18/20/22 move only e's own gap, which follows 1/h); the states at those heights carry that gap.
+PATH_FONT_GAP_H = (18, 20, 22)
+
+
+def _font_gap_bearings(S, opsz_h, bearings):
+    g = {h: reference.full_params(S, h)["G"] for h in (16, 24)}
+    t = (opsz_h - 16) / 8
+    G = (1 - t) * g[16] + t * g[24]
+    G0 = reference.full_params(S, opsz_h)["G"]
+    return {ch: (lsb, adv) if ch == "e" else (lsb + (G - G0) / 2, adv + (G - G0))
+            for ch, (lsb, adv) in bearings.items()}
+
+
+def _state_bearings(S, opsz_h):
+    bearings = reference.sidebearings(S, opsz_h)
+    return _font_gap_bearings(S, opsz_h, bearings) if opsz_h in PATH_FONT_GAP_H else bearings
+
+
 def glyph_paths(states=PATH_STATES) -> dict:
     """{ch: [{S, opsz, corner, ebar, advance, commands, d}, ...]} straight from glyph_contours, one entry per
     state."""
     out = {ch: [] for ch in PATH_GLYPHS}
     for S, opsz, opsz_h, corner, ebar in states:
-        bearings = reference.sidebearings(S, opsz_h)
+        bearings = _state_bearings(S, opsz_h)
         for ch in PATH_GLYPHS:
             lsb, advance = bearings[ch]
             cmds = _commands(glyph_contours(ch, S, opsz_h, corner / 100, ebar), lsb)
@@ -227,7 +247,9 @@ def write_paths_json(out_dir: Path) -> Path:
             advance="2 (w + G), w the nominal width in drawing units, G the gap in drawing units"),
         interpolation="Pick the axis to interpolate (S, opsz, corner or ebar), then use the two neighbouring "
                       "states that bracket the target and share the other axis values. opsz states: 16, 21.9178 "
-                      "(h 16), 32.8767 (h 24) and 56 (the normal cut), h = 0.73 x opsz; between 32.8767 and 56 the "
+                      "(h 16), 24.6575 (h 18), 27.3973 (h 20), 30.137 (h 22), 32.8767 (h 24) and 56 (the normal "
+                      "cut), h = 0.73 x opsz; the e slot is not linear across 16-24 px, so use the neighbouring "
+                      "states, 18/20/22 included; between 32.8767 and 56 the "
                       "e slot shrinks linearly in opsz, so that span is exact, and the letter gap stays 52 from h 24 "
                       "up. The full e weight ladder (32, 48, 56, 64, 72, 80) exists only at opsz 56 (the normal "
                       "cut), corner 100, ebar 4 (the logo's e bar); ebar -10, 4 and 16 exist at S 56, opsz 56, "
