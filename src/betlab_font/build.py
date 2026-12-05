@@ -12,6 +12,7 @@ the static default-weight instance OUT_DIR/betlabSans-S54.ttf and .woff2)
 """
 import math
 import subprocess
+from builtins import round as builtins_round
 import sys
 from functools import lru_cache
 import tempfile
@@ -224,7 +225,9 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
     for (a, b), k in table.items():
         for lo, hi in zip(WEIGHTS, WEIGHTS[1:]):
             # a pair kerned at either end can rise anywhere inside (sharp f-z at the normal cut: 0 up to S 57, 3.4 by
-            # S 60): look at the quarters too; otherwise the middle
+            # S 60): look at the quarters too; otherwise the middle. (A pair needing kern only inside an interval and
+            # at no weight master was measured over every whole S 32..80 at every opsz and CRNR master: at most 0.002
+            # font units, c-d at S 39, CRNR 0, the normal cut.)
             for t in (0.25, 0.5, 0.75) if k[lo] or k[hi] else (0.5,):
                 lack = _shortfall(a, b, lo + t * (hi - lo), opsz_h, round, (1 - t) * k[lo] + t * k[hi])
                 if lack:
@@ -236,17 +239,17 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
     """Kern of the pair at weight S, font units, rounded up so the inks stay at least min_gap apart. At a weight master
     the kern table's value; between them (a full master made at another weight, e.g. for a static instance) the line
-    between the two masters, as the variable font interpolates it."""
+    between the two masters' values, rounded, as the variable font gives it; past the axis the rule's own."""
     k = _kern_table(opsz_h, round)[(a, b)]
     if S in k:
-        v = k[S]
-    else:
-        S = min(max(S, WEIGHTS[0]), WEIGHTS[-1])
-        lo = max(w for w in WEIGHTS if w <= S)
-        hi = min(w for w in WEIGHTS if w >= S)
-        t = 0.0 if hi == lo else (S - lo) / (hi - lo)
-        v = (1 - t) * k[lo] + t * k[hi]
-    return math.ceil(FONT_SCALE * v - 1e-9)
+        return math.ceil(FONT_SCALE * k[S] - 1e-9)
+    if not WEIGHTS[0] < S < WEIGHTS[-1]:  # past the axis: the rule itself, like the metrics (_source_metrics)
+        return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
+    lo = max(w for w in WEIGHTS if w < S)
+    hi = min(w for w in WEIGHTS if w > S)
+    t = (S - lo) / (hi - lo)
+    # the font interpolates the masters' whole-unit kerns and rounds
+    return builtins_round((1 - t) * kern_value(a, b, lo, opsz_h, round) + t * kern_value(a, b, hi, opsz_h, round))
 
 
 def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:

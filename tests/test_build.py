@@ -363,5 +363,11 @@ def test_full_master_at_an_intermediate_weight():
     between the bracketing masters' kerns, as the variable font interpolates them."""
     ufo = build.master(54, reference.NORMAL_FS, None)
     assert set(build.GLYPH_ORDER) <= set(ufo.keys()) and "feature kern" in ufo.features.text
-    lo, hi = build.kern_value("f", "z", 48, 16, 0.0), build.kern_value("f", "z", 64, 16, 0.0)
-    assert min(lo, hi) <= build.kern_value("f", "z", 54, 16, 0.0) <= max(lo, hi) + 1
+    for (a, b), op, r in ((("f", "z"), 16, 0.0), (("e", "x"), None, 0.0), (("v", "v"), 16, 1.0)):
+        lo, hi = build.kern_value(a, b, 48, op, r), build.kern_value(a, b, 64, op, r)
+        for S in (50, 54, 60):
+            t = (S - 48) / 16
+            assert build.kern_value(a, b, S, op, r) == round((1 - t) * lo + t * hi), (a, b, S)
+    # past the axis the rule itself, as the metrics: S 85's kern is the rule's, not S 80's
+    import math
+    assert build.kern_value("f", "x", 85, 16, 0.0) == math.ceil(2 * spacing.kerning(85, 16, round=0.0).get(("f", "x"), 0) - 1e-9)
