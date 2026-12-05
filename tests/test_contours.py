@@ -187,6 +187,21 @@ EBARS = [build.EBAR_RANGE[0], build.EBAR_RANGE[1], build.EBAR_DEFAULT, 0, *build
 E_LOC = [(S, op) for S in build.E_WEIGHTS for _, op in build.OPSZ_MASTERS]
 
 
+def _deep(S, op, e):
+    """The e's slot bottom lies below its counter bottom (contours._e's deep case)."""
+    p = reference.full_params(S, op, 1.0, e)
+    return p["Rr"] - p["bar"][1] - p["slot"] < p["e_tb"]
+
+
+def test_deep_slot_case_is_covered_at_every_opsz_master():
+    """With the 0.36 S slot the deep case reaches the normal cut (S 80, EBAR -10) as well as the small cuts, so
+    the structure and outline tests below run through it at every opsz master."""
+    for _, op in build.OPSZ_MASTERS:
+        deep = {(S, e) for S, o in E_LOC if o == op for e in EBARS if _deep(S, o, e)}
+        assert (80, -10) in deep, op
+        assert any(not _deep(S, o, e) for S, o in E_LOC if o == op for e in EBARS)
+
+
 @pytest.mark.parametrize("ch", GLYPHS)
 def test_same_structure_at_every_ebar(ch):
     """Including the light weights where a raised bar's underside passes above the counter centre (S 32 at

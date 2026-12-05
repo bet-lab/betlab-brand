@@ -12,12 +12,13 @@ from shapely.ops import unary_union
 H = 365
 _P0 = dict(S=64, R=132.5, Rr=137, H=H, G=26, bar=(-25, 31), slot=18, tbar=(150, 215), tw_extra=0.5,
            lw=None, x0=0, e_tb=None, a_S=None, corner=0)
-_K = dict(bar=56 / 64, slot=18 / 64, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
+_K = dict(bar=56 / 64, slot=0.36, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
 
 
 # Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the
 # e slot and the letter gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut; in between
-# the e slot shrinks linearly in h (= in font-size) from its SMALL_H value to the normal 0.28 S.
+# the e slot shrinks linearly in h (= in font-size) from its SMALL_H value to the normal 0.36 S (owner decision
+# 2026-12-05; the old logo's 18/64 = 0.28 S before).
 SMALL_H = 24
 NORMAL_FS = 56
 NORMAL_H = 0.73 * NORMAL_FS  # 40.88
@@ -36,7 +37,7 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: floa
     (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
     `opsz_h` (rendered height in px) picks the optical size: up to SMALL_H (24) the small cut, slot and G
     >= 1.3 px on screen; between SMALL_H and NORMAL_H (40.88, font-size 56) the transition, the slot linear in
-    h from its SMALL_H value down to the normal 0.28 S (never below) and G as at SMALL_H; None or
+    h from its SMALL_H value down to the normal 0.36 S (never below) and G as at SMALL_H; None or
     >= NORMAL_H the normal cut.
     `round` scales the corner radius: 1 = the full fillets (the font's CRNR 100), 0 = sharp corners.
     `ebar` moves the e bar centre up by that many drawing units (the font's EBAR; negative = down), after its

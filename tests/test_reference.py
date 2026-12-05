@@ -3,9 +3,12 @@ import pytest
 from betlab_font import reference as R, checks as C
 
 
-def test_old_logo_values_at_S64():
+def test_values_at_S64():
+    """The old logo's counters (53 and 47); the e slot is 0.36 S = 23.04 (owner decision 2026-12-05; the old logo
+    had 18 = 0.28 S)."""
     f = C.white_features(64)
-    assert round(f["e 틈"], 1) == 18.0 and round(f["e 위 속공간"], 1) == 53.0 and round(f["e 아래 속공간"], 1) == 47.0
+    assert round(f["e 틈"], 2) == 23.04 and round(f["e 위 속공간"], 1) == 53.0 and round(f["e 아래 속공간"], 1) == 47.0
+    assert R.params(54)["slot"] == pytest.approx(0.36 * 54)
 
 
 def test_square_root_contrast_above_64():
@@ -38,7 +41,7 @@ def test_normal_cut_from_font_size_56():
 @pytest.mark.parametrize("S", [32, 40, 48, 54, 64, 80])
 def test_transition_slot_is_linear_in_font_size(S):
     """Between h 24 and NORMAL_H the e slot runs linearly (in h, so in font-size) from the small cut at h 24 to
-    the normal 0.28 S, never below it; G stays as at h 24; nothing else changes."""
+    the normal 0.36 S, never below it; G stays as at h 24; nothing else changes."""
     small, normal = R.params(S, 24), R.params(S, None)
     for t in (0.1, 0.25, 0.5, 0.75, 0.9):
         h = 24 + t * (R.NORMAL_H - 24)
