@@ -58,7 +58,7 @@ GitHub Pages 뿌리 기준 경로다.
 | 경로 | 내용 |
 | --- | --- |
 | `index.html` | 워드마크 편집 페이지 |
-| `font/betlabWordmarkDraft-VF.woff2`, `font/betlabWordmarkDraft-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~33, 모서리 `CRNR` 0~100 — 100은 지금의 둥근 모서리, 0은 날카롭게 자른 모서리) |
+| `font/betlabWordmarkDraft-VF.woff2`, `font/betlabWordmarkDraft-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~33, 모서리 `CRNR` 0~100 — 100은 지금의 둥근 모서리, 0은 날카롭게 자른 모서리, 가로획 대비 `CNTR` 60~100 — 100은 지금 두께, 낮출수록 e 가로줄·e 위아래·t 가로획이 세로획보다 얇다, e 가로줄 높이 `EBAR` 0~6 — 그림 단위로 e 가로줄을 위로 올린다, 기본 0) |
 | `font/betlabWordmarkDraft-S54.woff2`, `font/betlabWordmarkDraft-S54.ttf` | 기본 굵기(S 54, 보통 판) 정적 서체 |
 | `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 밝은 바탕용 워드마크 |
 | `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 어두운 바탕용 워드마크 |

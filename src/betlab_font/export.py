@@ -39,16 +39,25 @@ FAVICON_GAP = 0.5  # b-to-dot gap, in dot diameters
 
 
 CORNER_DEFAULT = 100  # CRNR of the logo files and the default everywhere: the full rounded corners
+CONTRAST_DEFAULT = 100  # CNTR: horizontal strokes as thick as today
+EBAR_DEFAULT = 0  # EBAR: the e bar at its original height
+# Optional axes, (tag, name in errors, keyword, default): older builds lack some of them; there only the
+# default can be drawn.
+_OPTIONAL_AXES = (("CRNR", "corner", "corner", CORNER_DEFAULT), ("CNTR", "contrast", "contrast", CONTRAST_DEFAULT),
+                  ("EBAR", "e bar", "ebar", EBAR_DEFAULT))
 
 
 @lru_cache(maxsize=None)
-def _instance(font: Path, wght: float, opsz: float, corner: float = CORNER_DEFAULT) -> TTFont:
+def _instance(font: Path, wght: float, opsz: float, corner: float = CORNER_DEFAULT,
+              contrast: float = CONTRAST_DEFAULT, ebar: float = EBAR_DEFAULT) -> TTFont:
     ttf = TTFont(font)
     location = {"wght": wght, "opsz": opsz}
-    if "CRNR" in {a.axisTag for a in ttf["fvar"].axes}:
-        location["CRNR"] = corner
-    elif corner != CORNER_DEFAULT:
-        raise ValueError(f"{Path(font).name} has no corner axis (CRNR), so corner={corner:g} cannot be drawn")
+    tags = {a.axisTag for a in ttf["fvar"].axes}
+    for (tag, what, key, default), value in zip(_OPTIONAL_AXES, (corner, contrast, ebar)):
+        if tag in tags:
+            location[tag] = value
+        elif value != default:
+            raise ValueError(f"{Path(font).name} has no {what} axis ({tag}), so {key}={value:g} cannot be drawn")
     return instancer.instantiateVariableFont(ttf, location)
 
 
@@ -72,11 +81,14 @@ def _svg(width: float, height: float, body: str, bg: str | None) -> str:
 
 
 def wordmark_svg(S: float, fs: float, fg: str = FG_LIGHT_BG, bg: str | None = None,
-                 font: Path | None = None, tracking: float = 0, corner: float = CORNER_DEFAULT) -> str:
+                 font: Path | None = None, tracking: float = 0, corner: float = CORNER_DEFAULT,
+                 contrast: float = CONTRAST_DEFAULT, ebar: float = EBAR_DEFAULT) -> str:
     """The word "betlab" at stroke thickness S and CSS font-size fs (px); transparent unless bg is given.
     `tracking` (font units) is added to every gap between letters, not after the last one. `corner` is the
-    CRNR axis value: 100 = rounded corners (the logo files), 0 = sharp."""
-    ttf = _instance(Path(font or DEFAULT_FONT), 10 * S, _opsz(fs), corner)
+    CRNR axis value: 100 = rounded corners (the logo files), 0 = sharp. `contrast` is the CNTR value (100 =
+    horizontal strokes as thick as the verticals' rule, 60 = the lightest) and `ebar` the EBAR value (the e
+    bar moved up, drawing units, 0..6). A font without one of these axes draws only its default value."""
+    ttf = _instance(Path(font or DEFAULT_FONT), 10 * S, _opsz(fs), corner, contrast, ebar)
     cmap, hmtx = ttf.getBestCmap(), ttf["hmtx"]
     x, paths = 0, []
     for ch in "betlab":

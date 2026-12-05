@@ -21,27 +21,33 @@ def _hthick(S: float) -> float:
     return S if S <= 64 else 64 * (S / 64) ** 0.5
 
 
-def params(S: float, opsz_h: float | None = None, round: float = 1.0) -> dict:
+def params(S: float, opsz_h: float | None = None, round: float = 1.0,
+           contrast: float = 1.0, ebar: float = 0.0) -> dict:
     """Ratio-defined parameters (keys S, bar, slot, e_tb, lw, corner, tbar, G).
 
     PoC image coordinates, y down: `bar` = (top, bottom) offsets from the e circle centre
     (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
     `opsz_h` (rendered height in px) enables the small-size cut: slot and G >= 1.3 px on screen.
     `round` scales the corner radius: 1 = the full fillets (the font's CRNR 100), 0 = sharp corners.
+    `contrast` multiplies the three horizontal-stroke thicknesses (e bar, e top/bottom, t crossbar):
+    1 = today (the font's CNTR 100), 0.6 = the lightest (CNTR 60). `ebar` moves the e bar centre up by
+    that many drawing units (the font's EBAR), after its offset below the circle centre.
+    The defaults reproduce the original formula exactly.
     """
     k = _K; Hh = _hthick(S)
-    bar_t = k["bar"] * Hh; off = k["bar_off"] * Hh
+    bar_t = k["bar"] * Hh * contrast; off = k["bar_off"] * Hh - ebar
     slot = k["slot"] * S; G = 26
     if opsz_h:
         slot = max(slot, 1.3 * H / opsz_h); G = max(G, 1.3 * H / opsz_h)
     c = round * min(k["corner"] * S, 0.45 * bar_t, 0.45 * slot + 6)
-    return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh, lw=k["lw"] * S,
-                corner=c, tbar=(150, 150 + 65 / 64 * Hh), G=G)
+    return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh * contrast,
+                lw=k["lw"] * S, corner=c, tbar=(150, 150 + 65 / 64 * Hh * contrast), G=G)
 
 
-def full_params(S: float, opsz_h: float | None = None, round: float = 1.0) -> dict:
+def full_params(S: float, opsz_h: float | None = None, round: float = 1.0,
+                contrast: float = 1.0, ebar: float = 0.0) -> dict:
     """`params` merged over the base constants (R, Rr, H, ...), still y down. For checks and tools."""
-    return dict(_P0, **params(S, opsz_h, round))
+    return dict(_P0, **params(S, opsz_h, round, contrast, ebar))
 
 
 def _disc(cx, cy, r):
@@ -93,23 +99,24 @@ def _finish(g, p):
     return affinity.scale(g, 1, -1, origin=(0, H / 2))
 
 
-def glyph(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> Polygon:
+def glyph(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0,
+          contrast: float = 1.0, ebar: float = 0.0) -> Polygon:
     """One glyph, y up (baseline 0, ascender top 365). Ink starts at x = 0; for `l` it spans 0..lw (lw = 1.05 S).
-    `round` scales the corner radius (0 = sharp corners, no opening)."""
-    p = full_params(S, opsz_h, round)
+    `round` scales the corner radius (0 = sharp corners, no opening); `contrast` and `ebar` as in `params`."""
+    p = full_params(S, opsz_h, round, contrast, ebar)
     g, _ = _GLYPH[ch](0, p)
     return _finish(g, p)
 
 
-def word(S: float, opsz_h: float | None = None, text: str = "betlab",
-         round: float = 1.0) -> list[tuple[str, Polygon, float, float]]:
+def word(S: float, opsz_h: float | None = None, text: str = "betlab", round: float = 1.0,
+         contrast: float = 1.0, ebar: float = 0.0) -> list[tuple[str, Polygon, float, float]]:
     """The word, y up, as (char, polygon, nominal box left x, nominal width w); first glyph x0 = 0.
 
     PoC semantics: w is 2R (b), 2Rr (e, a), tw = R + S/2 + 0.5 (t), S (l); next x = x + w + G.
     The `l` polygon is wider (lw) and shifted left by (lw - S) / 2 from its nominal box,
     so it grows into the gaps without pushing the next glyph.
     """
-    p = full_params(S, opsz_h, round); x = p["x0"]; out = []
+    p = full_params(S, opsz_h, round, contrast, ebar); x = p["x0"]; out = []
     for ch in text:
         if ch == "l" and p["lw"]:
             g, _ = _l(x - (p["lw"] - p["S"]) / 2, p); w = p["S"]
