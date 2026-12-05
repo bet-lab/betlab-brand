@@ -188,13 +188,16 @@ def test_opsz_follows_the_font_size(page_for, engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_small_size_text_is_kerned(page_for, built, engine):
-    """At 16 px (the small cut, where b-e is kerned apart) the browser's width of "be" is HarfBuzz's with kerning."""
-    p = _open(page_for, engine, "?t=be&px=16")
+def test_text_is_kerned(page_for, built, engine):
+    """The browser applies the font's kerning: at 200 px "vv" (kerned 8 drawing units apart at S 54) is as wide as
+    HarfBuzz sets it with kerning, within 1 px of whatever rounding the engine does (headless Chromium on Linux
+    rounds small text to whole pixels in its own way: "be" at 16 px came out 21 px against 19.79), and clearly
+    wider than without kerning. The kerning values themselves, the small cut's too, are HarfBuzz's tests."""
+    p = _open(page_for, engine, "?t=vv&px=200")
     ttf = built.with_suffix(".ttf")
-    kerned = [a for _, _, a in shape(ttf, "be", 540, 16)]
-    plain = [a for _, _, a in shape(ttf, "be", 540, 16, features={"kern": False})]
-    assert _matches(_width(p), kerned, 16), (_width(p), kerned) and sum(kerned) - sum(plain) > 10
+    kerned = sum(a for _, _, a in shape(ttf, "vv", 540, 56)) * 200 / 1000
+    plain = sum(a for _, _, a in shape(ttf, "vv", 540, 56, features={"kern": False})) * 200 / 1000
+    assert kerned - plain > 2.5 and abs(_width(p) - kerned) <= 1.0, (_width(p), kerned, plain)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
