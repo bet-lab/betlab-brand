@@ -11,7 +11,7 @@ import { selectFocusedOnKey } from "./radio-keys.js";
 const FONT_TTF = "font/betlabSans-VF.ttf";
 const RANGES = { S: [32, 80], cr: [0, 100], eb: [-10, 16], px: [12, 240] };
 const DEFAULTS = { S: 54, cr: 100, eb: 4, px: 64 };
-const TEXT_MAX = 500; // characters in the URL (code points, newlines as one); the text field's maxlength is the same
+const TEXT_MAX = 500; // UTF-16 code units, newlines as one: the text field's maxlength counts the same way
 const OPSZ_RANGE = [16, 56]; // the font's opsz axis = CSS font-size px
 const SMALL_FS = 24 / 0.73; // font-size at wordmark height 24 px: the largest small cut
 const NORMAL_FS = 56; // from here the normal cut
@@ -35,6 +35,7 @@ const el = {
 };
 
 let covered = new Set();
+let coverageReady = false; // the default text depends on the font's letters
 let defaultText = SAMPLES[SAMPLES.length - 3];
 const state = { ...DEFAULTS, text: "" };
 
@@ -45,9 +46,16 @@ function clampInt(value, [lo, hi], fallback) {
   return Math.min(hi, Math.max(lo, Math.round(n)));
 }
 
-/** The text as the page keeps it: newlines as "\n" (what a textarea gives back), at most TEXT_MAX characters, never
- *  cut inside a surrogate pair. */
-const capText = (t) => Array.from(t.replace(/\r\n?/g, "\n")).slice(0, TEXT_MAX).join("");
+/** The text as the page keeps it: newlines as "\n" (what a textarea gives back), at most TEXT_MAX code units like the
+ *  field's maxlength, never cut inside a surrogate pair. */
+function capText(t) {
+  let out = "";
+  for (const ch of t.replace(/\r\n?/g, "\n")) {
+    if (out.length + ch.length > TEXT_MAX) break;
+    out += ch;
+  }
+  return out;
+}
 
 const opszFor = (px) => Math.min(OPSZ_RANGE[1], Math.max(OPSZ_RANGE[0], px));
 
@@ -173,7 +181,7 @@ function bind() {
     }
   });
   $("reset").addEventListener("click", () => {
-    Object.assign(state, DEFAULTS, { text: defaultText });
+    Object.assign(state, DEFAULTS, { text: coverageReady ? defaultText : null });
     render();
     writeURL();
     notify("처음 값으로 돌렸습니다.");
@@ -205,6 +213,7 @@ async function start() {
   render();
   covered = await readCoverage();
   defaultText = SAMPLES.find((s) => [...s].every((c) => c === " " || covered.has(c))) ?? defaultText;
+  coverageReady = true;
   if (state.text === null) state.text = defaultText;
   buildCoverage();
   render();

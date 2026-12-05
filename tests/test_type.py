@@ -119,12 +119,43 @@ def test_no_external_requests_or_console_errors(page_for, engine):
 
 
 def test_url_text_cap_keeps_characters_whole(page_for):
-    """The 500-character cap counts characters, never cuts a surrogate pair, and counts a CRLF newline once."""
+    """The URL's text is capped like the field's maxlength (500 UTF-16 code units, a CRLF newline counted once),
+    never inside a surrogate pair."""
     from urllib.parse import quote
+    p = _open(page_for, "chromium", "?t=" + quote("a" * 498 + "😀"))
+    assert _state(p)["text"] == "a" * 498 + "😀"
     p = _open(page_for, "chromium", "?t=" + quote("a" * 499 + "😀"))
-    assert _state(p)["text"] == "a" * 499 + "😀"
+    assert _state(p)["text"] == "a" * 499
     p = _open(page_for, "chromium", "?t=" + quote("a" * 498 + "\r\nb"))
     assert _state(p)["text"] == "a" * 498 + "\nb"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_controls_work_while_the_ttf_is_still_loading(page_for, engine):
+    """With the TTF (the letters list) held back, the size control already works and the field is read-only; once the
+    TTF arrives the default text and the letters fill in, and the early setting stays."""
+    held = []
+
+    def hold(page):
+        page.route("**/font/betlabSans-VF.ttf", lambda route: held.append(route))
+
+    p = page_for(engine, "", path="type.html", ready=None, before=hold)
+    p.wait_for_function("document.querySelectorAll('#waterfall .line').length === 6", timeout=10_000)
+    for _ in range(100):  # the route handler runs while Playwright waits
+        if held:
+            break
+        p.wait_for_timeout(50)
+    assert held and p.evaluate("document.getElementById('text').readOnly")
+    p.fill("#px-num", "150")
+    p.dispatch_event("#px-num", "change")
+    assert p.evaluate("getComputedStyle(document.getElementById('specimen')).fontSize") == "150px"
+    for route in held:
+        route.continue_()
+    p.wait_for_function("window.betlabType && window.betlabType.ready", timeout=10_000)
+    p.evaluate("betlabType.ready")
+    s = _state(p)
+    assert s["px"] == 150 and s["text"] == "betlab table label" and s["covered"] == "abelt"
+    assert not p.evaluate("document.getElementById('text').readOnly")
 
 
 @pytest.mark.parametrize("engine", ENGINES)
