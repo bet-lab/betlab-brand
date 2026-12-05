@@ -165,7 +165,8 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 # Every state carries its CRNR value (`corner`, round = CRNR / 100) and its EBAR value (`ebar`): the weight
 # states are fully rounded (CRNR 100) with the logo's e bar (LOGO_EBAR), plus normal-cut corner states S 32/56/80
 # at CRNR 0 and 50 and e bar states S 56 at EBAR -10 and 16 (the axis ends). Command structure is identical in all.
-# The small-cut weights S 32/64/80 sit at the font's opsz masters: font-size 16 (h 11.68), h 16, 18, 20, 22 and 24
+# The small-cut weights S 32/48/64/80 (the font's e sources at every small height) plus, where inside 32-80, the
+# slot branch weight S_b(h) = build.kink_s(h) (S 54.92 h 24, 59.91 h 22, 65.90 h 20, 73.23 h 18) sit at the font's opsz masters: font-size 16 (h 11.68), h 16, 18, 20, 22 and 24
 # (the e-only sources at h 18/20/22 follow the e slot's branch inside 16-24 px)
 # (opsz 16 / 0.73 and 24 / 0.73, rounded to 4 decimals in the JSON) and the normal cut at 56. Between h 24 and 56
 # the e slot shrinks linearly in font-size, so linear interpolation in opsz between those two states is exact;
@@ -173,10 +174,33 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 # (the rule then: 39.54) and shrank the letter gap through the transition.
 PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
 PATH_SMALL_OPSZ = ((16, 0.73 * 16),) + tuple((round(h / 0.73, 4), h) for h in (16, 18, 20, 22, 24))  # (opsz, opsz_h)
-PATH_STATES = tuple((S, 56, None, 100, LOGO_EBAR) for S in (32, 48, 56, 64, 72, 80)) + \
-    tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in (32, 64, 80)) + \
-    tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in (32, 56, 80)) + \
-    tuple((56, 56, None, 100, e) for e in (-10, 16))  # (S, opsz, opsz_h, CRNR, EBAR)
+
+
+def small_weights(opsz_h: float) -> tuple[float, ...]:
+    """Weight stations of the small-cut states at height opsz_h: the font's e sources there (S 32, 48, 64, 80)
+    plus the slot branch weight build.kink_s(h) where it lies inside the axis, in order (4 decimals)."""
+    stations = {32, 48, 64, 80}
+    from . import build  # lazy: build imports this module's constants
+    k = build.kink_s(opsz_h)
+    if build.E_WEIGHTS[0] < k < build.E_WEIGHTS[-1]:
+        stations.add(round(k, 4))
+    return tuple(sorted(stations))
+
+
+def path_states() -> tuple:
+    """(S, opsz, opsz_h, CRNR, EBAR) of every state."""
+    return tuple((S, 56, None, 100, LOGO_EBAR) for S in (32, 48, 56, 64, 72, 80)) + \
+        tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in small_weights(opsz_h)) + \
+        tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in (32, 56, 80)) + \
+        tuple((56, 56, None, 100, e) for e in (-10, 16))  # (S, opsz, opsz_h, CRNR, EBAR)
+
+
+def __getattr__(name):  # PATH_STATES is built lazily (small_weights needs build, which imports this module)
+    if name == "PATH_STATES":
+        return path_states()
+    raise AttributeError(name)
+
+
 PATH_GLYPHS = "betla"
 
 
@@ -220,9 +244,10 @@ def _state_bearings(S, opsz_h):
     return _font_gap_bearings(S, opsz_h, bearings) if opsz_h in PATH_FONT_GAP_H else bearings
 
 
-def glyph_paths(states=PATH_STATES) -> dict:
+def glyph_paths(states=None) -> dict:
     """{ch: [{S, opsz, corner, ebar, advance, commands, d}, ...]} straight from glyph_contours, one entry per
     state."""
+    states = path_states() if states is None else states
     out = {ch: [] for ch in PATH_GLYPHS}
     for S, opsz, opsz_h, corner, ebar in states:
         bearings = _state_bearings(S, opsz_h)
@@ -251,7 +276,10 @@ def write_paths_json(out_dir: Path) -> Path:
                       "states that bracket the target and share the other axis values. opsz states: 16, 21.9178 "
                       "(h 16), 24.6575 (h 18), 27.3973 (h 20), 30.137 (h 22), 32.8767 (h 24) and 56 (the normal "
                       "cut), h = 0.73 x opsz; the e slot is not linear across 16-24 px, so use the neighbouring "
-                      "states, 18/20/22 included; between 32.8767 and 56 the "
+                      "states, 18/20/22 included. Small-cut states exist at S 32, 48, 64 and 80 for every small "
+                      "height, plus a branch state at h 18, 20, 22 and 24 (S 73.23, 65.9, 59.91, 54.92): within the "
+                      "small-cut band interpolate weight only between neighbouring states at the same height (the "
+                      "branch states have height-specific S), as the font does between its e sources; between 32.8767 and 56 the "
                       "e slot shrinks linearly in opsz, so that span is exact, and the letter gap stays 52 from h 24 "
                       "up. The full e weight ladder (32, 48, 56, 64, 72, 80) exists only at opsz 56 (the normal "
                       "cut), corner 100, ebar 4 (the logo's e bar); ebar -10, 4 and 16 exist at S 56, opsz 56, "

@@ -4,7 +4,7 @@ import pytest
 
 from helpers import area_iou, e_slot, ink_gaps, instance, recording_ink, slot_of
 
-from betlab_font import contours, export, raster, reference
+from betlab_font import build, contours, export, raster, reference
 
 E = export.LOGO_EBAR
 NORMAL = [s for s in export.PATH_STATES if s[1] == 56 and s[3] == 100 and s[4] == E]
@@ -82,17 +82,19 @@ def test_paths_json_state_contract(tmp_path):
     assert "spacing" in data and "interpolation" in data
     expected = (
         {(S, 56, 100, 4) for S in (32, 48, 56, 64, 72, 80)}
-        | {(S, op, 100, 4) for S in (32, 64, 80) for op in (16, 21.9178, 24.6575, 27.3973, 30.137, 32.8767)}
+        | {(S, op, 100, 4) for S in (32, 48, 64, 80) for op in (16, 21.9178, 24.6575, 27.3973, 30.137, 32.8767)}
+        | {(round(build.kink_s(h), 4), op, 100, 4)
+           for h, op in ((18, 24.6575), (20, 27.3973), (22, 30.137), (24, 32.8767))}
         | {(S, 56, c, 4) for S in (32, 56, 80) for c in (0, 50)}
         | {(56, 56, 100, e) for e in (-10, 16)}
     )
-    assert len(expected) == 32
+    assert len(expected) == 42
     for g in "betla":
         states = data["glyphs"][g]
         for st in states:
             assert {"S", "opsz", "corner", "ebar", "advance", "commands", "d"} <= set(st)
         got = [(st["S"], st["opsz"], st["corner"], st["ebar"]) for st in states]
-        assert len(got) == len(set(got)) == 32
+        assert len(got) == len(set(got)) == 42
         assert set(got) == expected
         # the e bar states share the command structure of the default ones, and only the e moves
         assert len({tuple(c[0] for c in st["commands"]) for st in states}) == 1
@@ -166,3 +168,29 @@ def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
     assert font_slot == pytest.approx(2 * reference.params(S, h)["slot"], abs=rule_tol)
     gap_tol = 1.25 if h == 19 else 1.0  # measured 1.035 at h 19, within 1.0 elsewhere
     assert _json_gaps(data, S, opsz) == pytest.approx(ink_gaps(ttf, "betla", 10 * S, opsz), abs=gap_tol)
+
+
+@pytest.mark.parametrize("h", [18, 20, 22, 24])
+def test_json_weight_interpolation_in_small_band_matches_the_font(built, tmp_path, h):
+    """Between the JSON's weight stations at one small height (32, 48, branch S_b(h), 64, 80), linear interpolation
+    in S gives the font's e slot within 1.0 font unit at S 50..70 (those bracketed by states at that height)."""
+    import json
+    data = json.loads(export.write_paths_json(tmp_path).read_text())
+    opsz = round(h / 0.73, 4)
+    states = sorted((st for st in data["glyphs"]["e"] if st["opsz"] == opsz and st["corner"] == 100
+                     and st["ebar"] == E), key=lambda st: st["S"])
+    ttf = built.with_suffix(".ttf")
+    worst = 0.0
+    for S in (50, 54, 58, 62, 66, 70):
+        lo = max((st for st in states if st["S"] <= S), key=lambda st: st["S"], default=None)
+        hi = min((st for st in states if st["S"] >= S), key=lambda st: st["S"], default=None)
+        assert lo and hi
+        t = 0 if hi is lo else (S - lo["S"]) / (hi["S"] - lo["S"])
+        cmds = [[a[0], *((1 - t) * x + t * y for x, y in zip(a[1:], b[1:]))]
+                for a, b in zip(lo["commands"], hi["commands"])]
+        rec = _recording(cmds)
+        err = abs(slot_of(recording_ink(rec), rec) - e_slot(instance(ttf, 10 * S, opsz)))
+        worst = max(worst, err)
+        print("slot err h", h, "S", S, round(err, 3))
+        assert err <= 1.0, (h, S, err)
+    print("worst h", h, round(worst, 3))
