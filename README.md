@@ -18,7 +18,7 @@
 | `src/` | 서체 소스(윤곽·굵기 축 정의)와 빌드 코드 |
 | `tests/` | 서체·내보내기·편집 페이지 시험(pytest, Playwright chromium·webkit) |
 | `scripts/` | `build_font.sh`, `export_logos.sh`, `build_site.sh` |
-| `site/` | 워드마크 편집 페이지(아래 「편집 페이지」). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
+| `site/` | 워드마크 편집 페이지(아래 「편집 페이지」)와 서체 견본 페이지(`type.html`, 아래 「서체 견본 페이지」). `scripts/build_site.sh`가 `site/font/`·`site/logo/`를 채운다 |
 | `poc/tools/` | 디자인 결정을 위해 만든 PoC 스크립트(Python, fontTools·skia-pathops) |
 | `poc/sheets/` | 초기 견본 페이지(대소문자 구성, 서체, 굵기, 쓰임) |
 
@@ -48,6 +48,16 @@ scripts/build_site.sh && uv run python -m http.server -d site -b 127.0.0.1 8000
 - **그 밖**: 링크 복사, 처음 값으로.
 
 주소의 값: `w`(굵기 S), `ls`(자간), `cr`(모서리), `eb`(e 가로줄, 기본 4), `fg`·`bg`(16진수 색, `bg` 기본 `ffffff`), `cut`(`small`·`normal`, 없으면 자동), `png`(PNG 높이, 기본 512), `size`(미리보기 높이, 없으면 자동 맞춤). 범위를 벗어난 값은 가장 가까운 끝값으로, 읽을 수 없는 값은 기본값으로 바뀐다.
+
+## 서체 견본 페이지
+
+`type.html`은 betlab Sans로 글을 쳐 보는 페이지다. 편집 페이지와 달리 그림을 내려받지 않고, 서체 파일(가변 TTF·WOFF2, 기본 굵기 S 54 TTF)과 라이선스로 가는 링크를 둔다.
+
+- **글자**: 굵기 S 32~80(바로 고르기 S 44·54·64), 모서리 0~100, e 가로줄 −10~+16.
+- **크기**: 글자 크기 12~240 px. 크기 축(opsz)은 글자 크기를 따라간다(33 px 이하 작은 판, 56 px 이상 보통 판).
+- **견본**: 친 글을 큰 크기와 12·16·24·36·64·120 px로 보이고, 서체에 들어 있는 글자와 그 글자로만 된 단어·문장을 보인다. 커닝과 `calt`가 켜져 있어 betlab을 치면 로고 배치로 보인다.
+
+주소의 값: `t`(글, 처음 글이면 생략), `w`(굵기 S), `cr`(모서리), `eb`(e 가로줄), `px`(글자 크기). 범위를 벗어난 값은 가장 가까운 끝값으로, 읽을 수 없는 값은 기본값으로 바뀐다. 글은 500자까지다.
 
 GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`, 모핑용 글자별 경로 데이터 `dist/paths/betlab-paths.json`, 무게·모서리·e 가로줄 상태별 경로)로 받을 수 있다. `main`에서 도는 실행은 자기가 빌드·시험한 `site/`만 GitHub Pages로 게시하고, 차례가 왔을 때 `main`에 더 새 커밋이 있으면 배포 잡에 들어가기 전에(기다리다 새 커밋이 오면 그 배포를 실패로 남기고) `main` 최신으로 워크플로를 다시 돌려 결국 시험을 통과한 최신이 게시되는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
 
@@ -92,7 +102,7 @@ uv run --with fonttools --with skia-pathops python poc/tools/poc_compare.py
 | --- | --- | --- |
 | 서체 betlab Sans (`dist/`·`site/font/`의 서체 파일) | SIL Open Font License 1.1, 예약 글꼴 이름 "betlab" | [`OFL.txt`](OFL.txt) |
 | 로고 파일 (워드마크·파비콘·아이콘, 편집 페이지에서 내보낸 그림) | 오픈 라이선스 아님, 사용 지침 | [`LOGO.md`](LOGO.md) |
-| 코드 (`src/`·`scripts/`·`tests/`·`site/`의 편집 페이지 코드·`poc/` 도구) | MIT | [`LICENSE`](LICENSE) |
+| 코드 (`src/`·`scripts/`·`tests/`·`site/`의 편집·견본 페이지 코드·`poc/` 도구) | MIT | [`LICENSE`](LICENSE) |
 | 외부 코드 (`site/vendor/`) | 각자의 라이선스 | `site/vendor/harfbuzzjs/LICENSE`, `site/vendor/shoelace/LICENSE.md`, `site/vendor/shoelace/THIRD_PARTY_LICENSES.md` |
 
 - 워드마크 서체는 다른 서체의 윤곽 데이터를 쓰지 않고 잰 치수와 규칙으로 새로 그린다.
