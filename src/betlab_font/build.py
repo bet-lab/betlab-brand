@@ -238,19 +238,38 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
 
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
     """Kern of the pair at weight S, font units, rounded up so the inks stay at least min_gap apart. At a weight master
-    the kern table's value; between them (a full master made at another weight, e.g. for a static instance) the line
-    between the two masters' values, rounded, as the variable font gives it; past the axis the rule's own."""
+    the kern table's value; between them (a full master made at another weight, e.g. for a static instance) what the
+    variable font gives there; past the axis the rule's own."""
     if not WEIGHTS[0] <= S <= WEIGHTS[-1]:  # past the axis: the rule itself, like the metrics (_source_metrics)
         return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
     k = _kern_table(opsz_h, round)[(a, b)]
     if S in k:
         return math.ceil(FONT_SCALE * k[S] - 1e-9)
-    lo = max(w for w in WEIGHTS if w < S)
-    hi = min(w for w in WEIGHTS if w > S)
-    t = (S - lo) / (hi - lo)
-    # the font interpolates the masters' whole-unit kerns and rounds half up (otRound, as fontTools and HarfBuzz do;
-    # Python's round would take 8.5 to 8)
-    return otRound((1 - t) * kern_value(a, b, lo, opsz_h, round) + t * kern_value(a, b, hi, opsz_h, round))
+    # the variable font's own value: its kern model over the full masters (whole-unit kerns, deltas rounded as varLib
+    # rounds them), at this weight and the master's opsz and CRNR, rounded half up as fontTools and HarfBuzz do
+    model, locations = _kern_model()
+    values = [kern_value(a, b, w, op_h, c / 100) for w, op_h, c in locations]
+    deltas = model.getDeltas(values, round=otRound)
+    opsz = next(o for o, h in OPSZ_MASTERS if h == opsz_h)
+    return otRound(model.interpolateFromDeltas(_norm_location(S, opsz, 100 * round), deltas))
+
+
+def _norm_location(S: float, opsz: float, corner: float) -> dict[str, float]:
+    """A full master's location, normalized as varLib normalizes the designspace's axes."""
+    def norm(v, lo, default, hi):
+        return (v - default) / (hi - default) if v > default else (v - default) / (default - lo) if v < default else 0.0
+    return {"wght": norm(10 * S, 10 * WEIGHTS[0], 10 * DEFAULT[0], 10 * WEIGHTS[-1]),
+            "opsz": norm(opsz, OPSZ_MASTERS[0][0], DEFAULT[1], OPSZ_MASTERS[-1][0]),
+            "CRNR": norm(corner, CORNERS[0], CORNER_DEFAULT, CORNERS[-1])}
+
+
+@lru_cache(maxsize=None)
+def _kern_model():
+    """varLib's model of the GPOS kerns: the full masters (only they carry features), and their (S, opsz_h, CRNR)."""
+    from fontTools.varLib.models import VariationModel
+    locations = [(S, opsz_h, corner) for opsz, opsz_h in OPSZ_MASTERS for corner in CORNERS for S in WEIGHTS]
+    opsz_of = {h: o for o, h in OPSZ_MASTERS}
+    return VariationModel([_norm_location(S, opsz_of[h], c) for S, h, c in locations]), locations
 
 
 def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:

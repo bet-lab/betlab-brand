@@ -8,7 +8,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 from betlab_font import build, export, raster, reference, spacing
-from helpers import area_iou, e_slot, ink_gaps, instance, outline_of, reference_gaps, reference_ink
+from helpers import area_iou, e_slot, ink_gaps, instance, outline_of, reference_gaps, reference_ink, shape
 
 E = build.EBAR_DEFAULT  # the font's default e bar (export.LOGO_EBAR): the oracle at ebar 4
 
@@ -358,19 +358,26 @@ def test_embedding_is_unrestricted(built):  # OS/2.fsType 0 (installable); OFL d
         assert TTFont(path)["OS/2"].fsType == 0, path.name
 
 
+@pytest.mark.parametrize("pair,S,h,crnr", [(("f", "z"), 56, 16, 0), (("f", "s"), 50, 16, 0), (("e", "x"), 60, None, 0),
+                                           (("v", "v"), 54, 16, 100), (("a", "a"), 50, 16, 0), (("w", "x"), 54, 16, 50)])
+def test_intermediate_kern_is_the_fonts(built, pair, S, h, crnr):
+    """Between the weight masters kern_value gives what the variable font applies there (HarfBuzz, at the master's
+    opsz and CRNR): f-z at S 56 is 24 (its masters 11 and 38, the model's rounded deltas), not 25."""
+    fs = reference.NORMAL_FS if h is None else h / 0.73
+    op = next(o for o, hh in build.OPSZ_MASTERS if (hh is None and h is None) or (hh is not None and h is not None and abs(hh - h) < 1e-9))
+    ttf = built.with_suffix(".ttf")
+    kerned = shape(ttf, "".join(pair), 10 * S, fs, crnr)[0][2]
+    plain = shape(ttf, "".join(pair), 10 * S, fs, crnr, features={"kern": False})[0][2]
+    assert kerned - plain == build.kern_value(*pair, S, dict(build.OPSZ_MASTERS)[op], crnr / 100)
+
+
 def test_full_master_at_an_intermediate_weight():
     """A full master can still be made at any weight (not only the font's weight masters): its kerns are the line
     between the bracketing masters' kerns, as the variable font interpolates them."""
     ufo = build.master(54, reference.NORMAL_FS, None)
     assert set(build.GLYPH_ORDER) <= set(ufo.keys()) and "feature kern" in ufo.features.text
-    from fontTools.misc.roundTools import otRound
-    for (a, b), op, r in ((("f", "z"), 16, 0.0), (("e", "x"), None, 0.0), (("v", "v"), 16, 1.0)):
-        lo, hi = build.kern_value(a, b, 48, op, r), build.kern_value(a, b, 64, op, r)
-        for S in (50, 54, 56, 60):
-            t = (S - 48) / 16
-            assert build.kern_value(a, b, S, op, r) == otRound((1 - t) * lo + t * hi), (a, b, S)  # half up, as the font
-    assert build.kern_value("f", "z", 56, 16, 0.0) == otRound((build.kern_value("f", "z", 48, 16, 0.0)
-                                                               + build.kern_value("f", "z", 64, 16, 0.0)) / 2)
+    lo, hi = build.kern_value("f", "z", 48, 16, 0.0), build.kern_value("f", "z", 64, 16, 0.0)
+    assert min(lo, hi) <= build.kern_value("f", "z", 56, 16, 0.0) <= max(lo, hi)
     # past the axis the rule itself, as the metrics: S 85's kern is the rule's, not S 80's
     import math
     assert build.kern_value("f", "x", 85, 16, 0.0) == math.ceil(2 * spacing.kerning(85, 16, round=0.0).get(("f", "x"), 0) - 1e-9)
