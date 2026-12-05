@@ -29,6 +29,10 @@ from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notd
 FONT_SCALE = 2  # drawing 365 -> 730 font units
 UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, 0
 FAMILY = "betlab Sans"
+COPYRIGHT = ('Copyright 2026 betlab (Building Energy Technology Lab, Chonnam National University), '
+             'with Reserved Font Name "betlab".')  # name ID 0; the same line heads OFL.txt
+LICENSE_DESCRIPTION = "This Font Software is licensed under the SIL Open Font License, Version 1.1."  # ID 13
+LICENSE_URL = "https://openfontlicense.org"  # ID 14
 FILE_STEM = "betlabSans-VF"
 STATIC_STEM = f"betlabSans-S{LOGO_S}"  # placeholder default weight, normal cut
 UNICODES = {"space": 0x20, "b": 0x62, "e": 0x65, "t": 0x74, "l": 0x6C, "a": 0x61}
@@ -136,6 +140,7 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     info.styleName = ("Regular" if (S, opsz, corner, ebar) == (*DEFAULT, CORNER_DEFAULT, EBAR_DEFAULT)
                       else f"wght{10 * S:g} opsz{opsz:.2f} CRNR{corner:g} EBAR{ebar:g}")
     info.versionMajor, info.versionMinor = 0, 1
+    info.copyright, info.openTypeNameLicense, info.openTypeNameLicenseURL = COPYRIGHT, LICENSE_DESCRIPTION, LICENSE_URL
     info.openTypeOS2VendorID = VENDOR_ID
     info.unitsPerEm, info.ascender, info.descender, info.xHeight = UPM, ASCENDER, DESCENDER, X_HEIGHT
     info.openTypeOS2TypoLineGap = 0  # line box = the wordmark box (hhea ascent 730, descent 0, no gap)

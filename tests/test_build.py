@@ -377,3 +377,12 @@ def test_unique_ids_differ_and_end_with_postscript_name(built, tmp_path):
         assert uid.endswith(ps) and ";BETL;" in uid
         ids.append(uid)
     assert ids[0] != ids[1]
+
+
+def test_license_names(built):  # OFL 1.1 with Reserved Font Name "betlab" (2026-12-05 owner decision)
+    for path in (built.with_suffix(".ttf"), built.with_name(f"betlabSans-S{export.LOGO_S}.ttf")):
+        n = TTFont(path)["name"]
+        assert n.getDebugName(0) == ('Copyright 2026 betlab (Building Energy Technology Lab, Chonnam National '
+                                     'University), with Reserved Font Name "betlab".'), path.name
+        assert n.getDebugName(13) == "This Font Software is licensed under the SIL Open Font License, Version 1.1."
+        assert n.getDebugName(14) == "https://openfontlicense.org"

@@ -8,7 +8,7 @@
 - 디자인을 정하는 단계다. 정한 것과 남은 것은 [설계 문서](docs/superpowers/specs/2026-12-04-betlab-brand-design.md)에 있다.
 - 워드마크는 옛 로고의 글자를 규칙으로 다시 지은 시스템 서체로 만든다(굵기 축 S 32~80, 편집 페이지는 S 44~70, 작은 크기 판).
 - 정사각형 틀에서 그린 연구실 심볼은 보류했다.
-- 워드마크 서체(가변 판과 기본 굵기 정적 판), 로고 파일, 편집 페이지가 생겼다. 기본 굵기는 S 54로 정했다. 서체 이름은 betlab Sans로 정했다(2026-12-05, 지금은 b e t l a 다섯 글자만 들었고 a–z 전체로 넓힐 예정이다). 라이선스, 색, 함께 쓸 한글 서체는 아직 정하지 않았다.
+- 워드마크 서체(가변 판과 기본 굵기 정적 판), 로고 파일, 편집 페이지가 생겼다. 기본 굵기는 S 54로 정했다. 서체 이름은 betlab Sans로 정했다(2026-12-05, 지금은 b e t l a 다섯 글자만 들었고 a–z 전체로 넓힐 예정이다). 라이선스는 서체 OFL 1.1·로고 사용 지침·코드 MIT로 정했다(2026-12-05). 색, 함께 쓸 한글 서체는 아직 정하지 않았다.
 
 ## 폴더
 
@@ -84,6 +84,13 @@ uv run --with fonttools --with skia-pathops python poc/tools/poc_compare.py
 
 ## 라이선스
 
-- 워드마크 서체는 다른 서체의 윤곽 데이터를 쓰지 않고 잰 치수와 규칙으로 새로 그린다. 서체와 로고 파일의 라이선스는 아직 정하지 않았다.
+| 대상 | 라이선스 | 파일 |
+| --- | --- | --- |
+| 서체 betlab Sans (`dist/`·`site/font/`의 서체 파일) | SIL Open Font License 1.1, 예약 글꼴 이름 "betlab" | [`OFL.txt`](OFL.txt) |
+| 로고 파일 (워드마크·파비콘·아이콘, 편집 페이지에서 내보낸 그림) | 오픈 라이선스 아님, 사용 지침 | [`LOGO.md`](LOGO.md) |
+| 코드 (`src/`·`scripts/`·`tests/`·`site/`의 편집 페이지 코드·`poc/` 도구) | MIT | [`LICENSE`](LICENSE) |
+| 외부 코드 (`site/vendor/`) | 각자의 라이선스 | `site/vendor/harfbuzzjs/LICENSE`, `site/vendor/shoelace/LICENSE.md`, `site/vendor/shoelace/THIRD_PARTY_LICENSES.md` |
+
+- 워드마크 서체는 다른 서체의 윤곽 데이터를 쓰지 않고 잰 치수와 규칙으로 새로 그린다.
 - 편집 페이지에 넣은 harfbuzzjs 1.6.4(`site/vendor/harfbuzzjs/`)와 Shoelace 2.20.1의 컴포넌트 다섯(`site/vendor/shoelace/`, 약 240 KB)은 MIT 라이선스다. Shoelace 묶음 안에는 Lit(lit-html·lit-element·@lit/reactive-element, BSD-3-Clause), @floating-ui/core·dom·utils(MIT), @shoelace-style/localize(MIT), composed-offset-position(MIT)이 함께 들어 있어, 각 라이선스 전문과 저작권 표시를 `site/vendor/shoelace/THIRD_PARTY_LICENSES.md`에 둔다.
 - PoC 비교에 쓰는 Comfortaa·Poiret One·Limn Sans는 각자의 OFL 1.1을 따르며, `poc/fetch-fonts.sh`로 받아 쓰고 리포에 넣지 않는다.
