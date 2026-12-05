@@ -157,6 +157,23 @@ def test_corner_instances_follow_reference_outline(built, S, fs, crnr):
         assert d <= 1.0, (ch, d)
 
 
+@pytest.mark.parametrize("crnr", [0, 25, 75])
+@pytest.mark.parametrize("fs", [16, 56])
+@pytest.mark.parametrize("S", [40, 56, 70, 76])
+def test_letters_follow_reference_between_masters(built, S, fs, crnr):
+    """Between the weight and corner masters every letter stays within 1 drawing unit of the oracle (Hausdorff; the
+    glyf table's rounding included, measured up to 0.55: m at S 40) and area IoU >= 0.985 (thin strokes at S 32 lose
+    the most to rounding: w 0.987). The c's cut slides along its counter, steeply near reference.c_kink: within 1.75
+    up to S 70 (the editor's weights) and 3.0 heavier (measured 2.47 at S 76, CRNR 0; 0.04 px at font-size 56)."""
+    inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
+    op = None if fs >= reference.NORMAL_FS else 0.73 * fs
+    for ch in reference.LETTERS:
+        ours, ref = outline_of(inst, ch, unscale=2.0), reference_ink(ch, S, op, crnr / 100, E)
+        limit = (1.75 if S <= 70 else 3.0) if ch == "c" else 1.0
+        d = ours.boundary.hausdorff_distance(ref.boundary)
+        assert d <= limit and area_iou(ours, ref) >= 0.985, (ch, d)
+
+
 # (S, font-size, EBAR, CRNR): between and at the e-only EBAR sources, between the weight masters, at the axis ends.
 EBAR_POINTS = [(48, 56, -8, 100), (64, 56, 13, 100), (54, 56, -10, 100), (54, 56, 16, 100), (70, 56, 1, 50),
                (32, 16, 16, 100), (40, 16, -10, 0), (52, 16, 7, 100), (56, 16, -4, 50), (64, 16, 12, 100),

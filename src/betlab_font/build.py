@@ -181,9 +181,58 @@ def kern_pairs() -> tuple[tuple[str, str], ...]:
     return tuple(sorted(found))
 
 
+# Between two weight masters the font interpolates a pair's kern linearly, while the kern the rule needs can rise
+# steeply and level off (sharp f-z: 0 at S 48, 10.4 at S 54, 13.4 at S 64 at h 16), so the straight line between the
+# masters falls short. The kern table checks the middle of every weight interval and raises both masters' kerns by
+# whatever the line lacks there (the font's own placement: the oracle outline at that weight, the spacing the font
+# interpolates).
+KERN_CHECK = tuple((lo + hi) / 2 for lo, hi in zip(WEIGHTS, WEIGHTS[1:]))  # S 40, 56, 72
+
+
+def _placed_between(name: str, S: float, opsz_h: float | None, round: float):
+    dx, adv = _source_metrics(name, S, opsz_h, round)
+    poly = spacing._outline(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h, round).simplify(0.01)
+    from shapely import affinity
+    return affinity.translate(poly, dx, 0), adv
+
+
+def _shortfall(a: str, b: str, S: float, opsz_h: float | None, round: float, kern: float) -> float:
+    """How much more than `kern` (drawing units) the pair needs at weight S to keep min_gap, 0 if none."""
+    from shapely import affinity
+    (pa, adv), (pb, _) = _placed_between(a, S, opsz_h, round), _placed_between(b, S, opsz_h, round)
+    target = spacing.min_gap(opsz_h)
+
+    def dist(k):
+        return pa.distance(affinity.translate(pb, adv + k, 0))
+    if dist(kern) >= target:
+        return 0.0
+    lo, hi = kern, kern + 4 * reference.full_params(S, opsz_h)["G"]
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        if dist(mid) >= target:
+            hi = mid
+        else:
+            lo = mid
+    return hi - kern
+
+
+@lru_cache(maxsize=None)
+def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dict[float, float]]:
+    """{pair: {weight master: kern}} at one opsz and CRNR master, drawing units: the rule's kern at each weight
+    master, raised where the line between two masters falls short at KERN_CHECK."""
+    table = {pair: {S: spacing.kerning(S, opsz_h, round=round).get(pair, 0.0) for S in WEIGHTS} for pair in kern_pairs()}
+    for (a, b), k in table.items():
+        for lo, hi, mid in zip(WEIGHTS, WEIGHTS[1:], KERN_CHECK):
+            lack = _shortfall(a, b, mid, opsz_h, round, (k[lo] + k[hi]) / 2)
+            if lack:
+                k[lo] += lack
+                k[hi] += lack
+    return table
+
+
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
     """Kern of the pair at the master, font units, rounded up so the inks stay at least min_gap apart."""
-    return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
+    return math.ceil(FONT_SCALE * _kern_table(opsz_h, round)[(a, b)][S] - 1e-9)
 
 
 def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
