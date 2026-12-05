@@ -1,6 +1,10 @@
+import hashlib
 import io
+import json
+import os
 import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -8,6 +12,7 @@ from PIL import Image
 from betlab_font import export
 
 SVG = "{http://www.w3.org/2000/svg}"
+GOLDEN = Path(__file__).resolve().parent / "golden" / "logo-hashes.json"
 
 
 def _svg(built, *args, **kwargs):
@@ -19,7 +24,7 @@ def _view_box(svg: str) -> list[float]:
 
 
 def test_svg_is_the_wordmark_box_without_background(built):
-    svg = _svg(built, 56, 33)
+    svg = _svg(built, 56, 56)
     root = ET.fromstring(svg)
     x, y, w, h = _view_box(svg)
     assert (x, y, h) == (0, 0, 730) and w > 730
@@ -28,7 +33,7 @@ def test_svg_is_the_wordmark_box_without_background(built):
 
 
 def test_svg_background_rect_comes_first_and_covers_the_view_box(built):
-    svg = _svg(built, 56, 33, bg="#101114")
+    svg = _svg(built, 56, 56, bg="#101114")
     root = ET.fromstring(svg)
     first = root[0]
     assert first.tag == f"{SVG}rect" and first.get("fill") == "#101114"
@@ -36,7 +41,7 @@ def test_svg_background_rect_comes_first_and_covers_the_view_box(built):
 
 
 def test_png_height_is_the_requested_height_and_ink_is_drawn(built):
-    svg = _svg(built, 56, 33)
+    svg = _svg(built, 56, 56)
     img = Image.open(io.BytesIO(export.png(svg, 120))).convert("RGBA")
     w, h = _view_box(svg)[2:]
     assert img.height == 120 and abs(img.width - 120 * w / h) <= 1
@@ -68,7 +73,7 @@ def _ink(alpha, box) -> int:
 
 def test_wordmark_is_upright_and_fills_the_box_vertically(built):
     """The b has a narrow ascender on top and a wide bowl at the bottom; the box is exactly y 0..730."""
-    alpha = _alpha(export.png(_svg(built, 56, 33), 200))
+    alpha = _alpha(export.png(_svg(built, 56, 56), 200))
     w, h = alpha.size
     b = w // 6  # the b is the first of six glyphs of similar width
     assert _ink(alpha, (0, 0, b, 10)) > 0 and _ink(alpha, (0, h - 10, b, h)) > 0  # touches both box edges
@@ -86,8 +91,8 @@ def test_favicon_dot_sits_bottom_right_on_the_baseline(built):
 
 def test_corner_cuts_the_wordmark_sharp(built):
     """corner 0 = sharp: the l's top corners are inked; the default (100) keeps them round and equals the logo."""
-    sharp, round_ = _svg(built, 56, 33, corner=0), _svg(built, 56, 33)
-    assert round_ == _svg(built, 56, 33, corner=100) and sharp != round_
+    sharp, round_ = _svg(built, 56, 56, corner=0), _svg(built, 56, 56)
+    assert round_ == _svg(built, 56, 56, corner=100) and sharp != round_
     assert _view_box(sharp) == _view_box(round_)  # spacing does not move
     ink = [_alpha(export.png(svg, 365)) for svg in (sharp, round_)]
     assert _ink(ink[0], (0, 0, ink[0].width, 2)) > _ink(ink[1], (0, 0, ink[1].width, 2))
@@ -104,13 +109,13 @@ def test_two_axis_font_still_exports(built, tmp_path):
     assert {a.axisTag for a in two["fvar"].axes} == {"wght", "opsz"}
     path = tmp_path / "two-axis.ttf"
     two.save(path)
-    assert export.wordmark_svg(56, 33, font=path) == _svg(built, 56, 33)
+    assert export.wordmark_svg(56, 56, font=path) == _svg(built, 56, 56)
     with pytest.raises(ValueError, match="no corner axis"):
-        export.wordmark_svg(56, 33, font=path, corner=0)
+        export.wordmark_svg(56, 56, font=path, corner=0)
     with pytest.raises(ValueError, match="no contrast axis"):
-        export.wordmark_svg(56, 33, font=path, contrast=60)
+        export.wordmark_svg(56, 56, font=path, contrast=60)
     with pytest.raises(ValueError, match="no e bar axis"):
-        export.wordmark_svg(56, 33, font=path, ebar=6)
+        export.wordmark_svg(56, 56, font=path, ebar=6)
 
 
 def test_three_axis_font_still_exports(built, tmp_path):
@@ -122,19 +127,94 @@ def test_three_axis_font_still_exports(built, tmp_path):
     three = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CNTR": 100, "EBAR": 0})
     path = tmp_path / "three-axis.ttf"
     three.save(path)
-    assert export.wordmark_svg(56, 33, font=path, corner=0) == _svg(built, 56, 33, corner=0)
+    assert export.wordmark_svg(56, 56, font=path, corner=0) == _svg(built, 56, 56, corner=0)
     with pytest.raises(ValueError, match=r"no contrast axis \(CNTR\), so contrast=70"):
-        export.wordmark_svg(56, 33, font=path, contrast=70)
+        export.wordmark_svg(56, 56, font=path, contrast=70)
     with pytest.raises(ValueError, match="no e bar axis"):
-        export.wordmark_svg(56, 33, font=path, ebar=3)
+        export.wordmark_svg(56, 56, font=path, ebar=3)
 
 
 def test_contrast_and_ebar_change_the_wordmark(built):
     """The defaults are the logo; CNTR 60 thins the e and t, EBAR moves the e bar; the spacing stays."""
-    base = _svg(built, 56, 33)
-    assert base == _svg(built, 56, 33, contrast=100, ebar=0)
-    light, raised = _svg(built, 56, 33, contrast=60), _svg(built, 56, 33, ebar=6)
+    base = _svg(built, 56, 56)
+    assert base == _svg(built, 56, 56, contrast=100, ebar=0)
+    light, raised = _svg(built, 56, 56, contrast=60), _svg(built, 56, 56, ebar=6)
     assert light != base and raised != base and light != raised
     assert _view_box(light) == _view_box(raised) == _view_box(base)
     ink = [int((np.asarray(_alpha(export.png(svg, 365))) > 127).sum()) for svg in (base, light)]
     assert ink[1] < ink[0]  # thinner horizontals, less ink
+
+
+def _svg_ink(d: str):
+    """Ink of one SVG path (font units, y down), even-odd over its flattened contours."""
+    from fontTools.svgLib.path import parse_path
+    from shapely.geometry import Polygon
+    from helpers import _FlattenPen
+
+    pen = _FlattenPen(None)
+    parse_path(d, pen)
+    ink = Polygon()
+    for ring in pen.rings:
+        ink = ink.symmetric_difference(Polygon(ring).buffer(0))
+    return ink
+
+
+def _lerp(a, b, t):
+    return [[(k, tuple(tuple((1 - t) * pa[i] + t * pb[i] for i in range(2)) for pa, pb in zip(xa, xb)))
+             for (k, xa), (_, xb) in zip(ca, cb)] for ca, cb in zip(a, b)]
+
+
+def test_logo_files_stay_the_normal_cut(built):
+    """The logo files (S 54, opsz LOGO_FS = 56) are the normal-cut outline as before the transition: every glyph
+    of the light SVG within 0.5 font units (Hausdorff) of the opsz_h None contours, interpolated from the S 48 and
+    S 64 masters to S 54 the way the font does (the e is not linear in S: against glyph_contours(54) directly it
+    is 1.3 units off, the same before and after). Larger font-sizes clamp to the same file."""
+    from shapely import affinity
+
+    from betlab_font import contours, reference
+
+    assert export.LOGO_FS == export.OPSZ_RANGE[1] == reference.NORMAL_FS == 56
+    svg = _svg(built, export.LOGO_S, export.LOGO_FS)
+    assert svg == _svg(built, export.LOGO_S, 200)
+    paths = [p.get("d") for p in ET.fromstring(svg).iter(f"{SVG}path")]
+    t = (export.LOGO_S - 48) / 16
+    lo, hi = reference.sidebearings(48), reference.sidebearings(64)
+    x = 0
+    for ch, d in zip("betlab", paths):
+        lsb, advance = ((1 - t) * lo[ch][i] + t * hi[ch][i] for i in (0, 1))
+        truth = contours.to_polygon(_lerp(contours.glyph_contours(ch, 48, None), contours.glyph_contours(ch, 64, None), t))
+        truth = affinity.affine_transform(truth, [2, 0, 0, -2, 2 * (x + lsb), 730])
+        assert _svg_ink(d).boundary.hausdorff_distance(truth.boundary) <= 0.5, ch
+        x += advance
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def test_logo_files_match_the_golden_hashes(built, tmp_path):
+    """The six logo files against tests/golden/logo-hashes.json, made from the committed font rules. SVGs by their
+    bytes; PNGs by the bytes of the SVG they rasterise plus their pixel size (Chromium's anti-aliasing may differ
+    between machines, the SVG it draws may not). A change to the logos must update the golden file on purpose:
+    BETLAB_UPDATE_GOLDEN=1 uv run pytest tests/test_export.py -k golden"""
+    import pytest
+
+    ttf = built.with_suffix(".ttf")
+    written = {p.name: p for p in export.export_logos(tmp_path, font=ttf)}
+    sources = {f"betlab-wordmark-{name}.png": export.wordmark_svg(export.LOGO_S, export.LOGO_FS, fg, font=ttf)
+               for name, fg in (("light", export.FG_LIGHT_BG), ("dark", export.FG_DARK_BG))}
+    sources |= {f"favicon-{n}.png": export.favicon_svg(n, font=ttf) for n in export.FAVICON_SIZES}
+    got = {}
+    for name, path in sorted(written.items()):
+        data = path.read_bytes()
+        if name.endswith(".svg"):
+            got[name] = {"sha256": _sha(data)}
+        else:
+            got[name] = {"source_sha256": _sha(sources[name].encode()), "size": list(Image.open(io.BytesIO(data)).size)}
+    assert len(got) == 6
+    if os.environ.get("BETLAB_UPDATE_GOLDEN"):
+        GOLDEN.parent.mkdir(exist_ok=True)
+        GOLDEN.write_text(json.dumps({"update": "BETLAB_UPDATE_GOLDEN=1 uv run pytest tests/test_export.py -k golden",
+                                      "files": got}, indent=2) + "\n")
+        pytest.skip("golden logo hashes rewritten")
+    assert got == json.loads(GOLDEN.read_text())["files"]

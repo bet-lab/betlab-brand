@@ -1,7 +1,7 @@
 // betlab wordmark editor: weight, spacing, corners, colours, size cut and preview height in the URL; previews at
 // three heights; SVG/PNG/icon export, always on a transparent ground (the background colour is a preview setting).
 // Heights are wordmark heights h in px: font-size = h / 0.73 (ascender 730, descender 0, UPM 1000),
-// "opsz" = clamp(font-size, 16, 33) unless the size cut is forced, "wght" = 10 S, "CRNR" = corners (100 rounded,
+// "opsz" = clamp(font-size, 16, 56) unless the size cut is forced, "wght" = 10 S, "CRNR" = corners (100 rounded,
 // 0 sharp). The export shapes the word with harfbuzzjs from the TTF (harfbuzz does not read WOFF2) and follows
 // betlab_font.export.wordmark_svg and favicon_svg.
 import * as hb from "./vendor/harfbuzzjs/index.mjs";
@@ -20,10 +20,10 @@ const CR_DEFAULT = 100;
 const S_DEFAULT = 54; // default weight chosen by the owner (2026-12-04)
 const FG_DEFAULT = "17181b";
 const BG_DEFAULT = "ffffff"; // the preview ground; never part of a download
-const OPSZ_RANGE = [16, 33];
+const OPSZ_RANGE = [16, 56]; // font-size 56 (wordmark height 40.88 px) and up: the normal cut
 const CUT_OPSZ = { small: OPSZ_RANGE[0], normal: OPSZ_RANGE[1] }; // forced cuts; "auto" follows the height
 const CUTS = ["auto", "small", "normal"];
-const LOGO_OPSZ = 33; // the normal cut, master of the logo files and of exports in "auto"
+const LOGO_OPSZ = 56; // the normal cut, master of the logo files and of exports in "auto"
 const SIZE_RANGE = [8, 240];
 const FIT_MAX = 200; // largest automatic preview height
 const PNG_RANGE = [16, 4096];
@@ -79,8 +79,10 @@ const previewOpsz = (h, s = state) => CUT_OPSZ[s.cut] ?? opszFor(h);
 /** opsz of the exported wordmark: the forced cut, or the normal cut in "auto" (exports are large). */
 const exportOpsz = (s) => CUT_OPSZ[s.cut] ?? LOGO_OPSZ;
 const variations = (h) => `"wght" ${10 * state.S}, "opsz" ${fmt(previewOpsz(h))}, "CRNR" ${state.cr}`;
-// Wordmark height ≤ 24 px (opsz < 33) uses the small cut — the smaller, the wider the e slot and letter gaps.
-const cutName = (opsz) => (opsz < OPSZ_RANGE[1] ? "작은 판" : "보통 판");
+// Wordmark height ≤ 24 px uses the small cut (the smaller, the wider the e slot and letter gaps), from 41 px
+// (opsz 56) the normal cut; in between the e slot narrows gradually to the normal cut.
+const SMALL_OPSZ = (24 * UPM) / BOX; // opsz at wordmark height 24 px, the largest small cut
+const cutName = (opsz) => (opsz <= SMALL_OPSZ ? "작은 판" : opsz >= OPSZ_RANGE[1] ? "보통 판" : "전환 구간");
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -385,7 +387,7 @@ function render() {
   el.weightPreset.value = [44, 54, 64].includes(state.S) ? String(state.S) : "";
   el.cut.value = state.cut;
   el.cutNote.textContent = {
-    auto: "미리보기 높이가 24 px 이하이면 작은 판(작을수록 e 틈과 글자 사이를 넓힘), 그보다 크면 보통 판으로 그립니다. 내려받는 파일은 보통 판입니다.",
+    auto: "미리보기 높이가 24 px 이하이면 작은 판, 41 px 이상이면 보통 판, 그 사이는 e 틈을 서서히 줄입니다. 내려받는 파일은 보통 판입니다.",
     small: "작은 판은 e 틈과 글자 사이가 넓어 작게 쓸 때 잘 읽힙니다. 미리보기와 내려받기 모두 작은 판입니다.",
     normal: "보통 판은 로고 파일의 기준 판입니다. 미리보기와 내려받기 모두 보통 판입니다.",
   }[state.cut];

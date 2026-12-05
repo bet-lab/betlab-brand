@@ -1,10 +1,12 @@
 import re
 
-from helpers import area_iou
+import pytest
+
+from helpers import area_iou, e_slot, ink_gaps, instance, recording_ink, slot_of
 
 from betlab_font import contours, export, raster, reference
 
-NORMAL = [s for s in export.PATH_STATES if s[1] == 33 and s[3] == 100]
+NORMAL = [s for s in export.PATH_STATES if s[1] == 56 and s[3] == 100]
 TOKEN = re.compile(r"([MLCZ])([^MLCZ]*)")
 
 
@@ -62,7 +64,7 @@ def test_d_matches_contours():
 
 
 def test_corner_midpoint_matches_round_half():
-    paths = export.glyph_paths([(56, 33, None, 0), (56, 33, None, 100)])
+    paths = export.glyph_paths([(56, 56, None, 0), (56, 56, None, 100)])
     for ch, (sharp, rnd) in paths.items():
         lsb = reference.sidebearings(56)[ch][0]
         mid = [[a[0], *[(x + y) / 2 for x, y in zip(a[1:], b[1:])]] for a, b in zip(sharp["commands"], rnd["commands"])]
@@ -78,15 +80,69 @@ def test_paths_json_state_contract(tmp_path):
     assert data["upm"] == 1000 and data["ascender"] == 730
     assert "spacing" in data and "interpolation" in data
     expected = (
-        {(S, 33, 100) for S in (32, 48, 56, 64, 72, 80)}
-        | {(S, 16, 100) for S in (32, 64, 80)}
-        | {(S, 33, c) for S in (32, 56, 80) for c in (0, 50)}
+        {(S, 56, 100) for S in (32, 48, 56, 64, 72, 80)}
+        | {(S, op, 100) for S in (32, 64, 80) for op in (16, 21.9178, 32.8767)}
+        | {(S, 56, c) for S in (32, 56, 80) for c in (0, 50)}
     )
-    assert len(expected) == 15
+    assert len(expected) == 21
     for g in "betla":
         states = data["glyphs"][g]
         for st in states:
             assert {"S", "opsz", "corner", "advance", "commands", "d"} <= set(st)
         got = [(st["S"], st["opsz"], st["corner"]) for st in states]
-        assert len(got) == len(set(got)) == 15
+        assert len(got) == len(set(got)) == 21
         assert set(got) == expected
+
+
+def _json_states(data, ch, S):
+    """{opsz: commands} of glyph ch at weight S, corner 100, from the path JSON."""
+    return {st["opsz"]: st for st in data["glyphs"][ch] if st["S"] == S and st["corner"] == 100}
+
+
+def _interpolated(data, ch, S, opsz):
+    """Glyph ch at (S, opsz) by linear interpolation between the two neighbouring opsz states, as the JSON's
+    `interpolation` note tells consumers to: (commands, advance)."""
+    states = _json_states(data, ch, S)
+    lo = max(o for o in states if o <= opsz)
+    hi = min(o for o in states if o >= opsz)
+    t = 0 if hi == lo else (opsz - lo) / (hi - lo)
+    a, b = states[lo], states[hi]
+    cmds = [[ca[0], *((1 - t) * x + t * y for x, y in zip(ca[1:], cb[1:]))] for ca, cb in zip(a["commands"], b["commands"])]
+    return cmds, (1 - t) * a["advance"] + t * b["advance"]
+
+
+def _recording(commands):
+    """JSON commands (font units, y down) as a RecordingPen recording in font units, y up."""
+    def up(v):
+        return tuple((v[i], 730 - v[i + 1]) for i in range(0, len(v), 2))
+    ops = {"M": "moveTo", "L": "lineTo", "C": "curveTo", "Z": "closePath"}
+    return [(ops[c[0]], up(c[1:])) for c in commands]
+
+
+def _json_gaps(data, S, opsz, text="betla"):
+    """Ink gaps (font units) between neighbouring glyphs of `text` laid out by the interpolated JSON advances."""
+    x, boxes = 0, []
+    for ch in text:
+        cmds, advance = _interpolated(data, ch, S, opsz)
+        x0, _, x1, _ = recording_ink(_recording(cmds)).bounds
+        boxes.append((x + x0, x + x1))
+        x += advance
+    return [b[0] - a[1] for a, b in zip(boxes, boxes[1:])]
+
+
+@pytest.mark.parametrize("h", [24, 30, 36])
+@pytest.mark.parametrize("S", [32, 64, 80])
+def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
+    """Interpolating the JSON linearly between neighbouring opsz states gives the font's e slot and letter gaps
+    within 1 font unit at h 24 and in the transition (h 30, 36). With only the opsz 16 and 56 states the e slot
+    was 54.56 instead of 39.54 at S 32, h 24, and the gaps kept shrinking above h 24."""
+    import json
+    data = json.loads(export.write_paths_json(tmp_path).read_text())
+    opsz = h / 0.73
+    cmds, _ = _interpolated(data, "e", S, opsz)
+    rec = _recording(cmds)
+    ttf = built.with_suffix(".ttf")
+    font_slot = e_slot(instance(ttf, 10 * S, opsz))
+    assert slot_of(recording_ink(rec), rec) == pytest.approx(font_slot, abs=1.0)
+    assert font_slot == pytest.approx(2 * reference.params(S, h)["slot"], abs=1.0)
+    assert _json_gaps(data, S, opsz) == pytest.approx(ink_gaps(ttf, "betla", 10 * S, opsz), abs=1.0)

@@ -100,7 +100,7 @@ def test_exported_svg_matches_the_python_convention(page_for, built, ls, cr):
     assert (x, y, h) == (0, 0, 730)
     paths = root.findall(f"{SVG}path")
     assert paths and all(p.get("d") and p.get("fill") == "#17181b" for p in paths)
-    reference = export.wordmark_svg(56, 33, font=built.with_suffix(".ttf"), tracking=ls, corner=cr)
+    reference = export.wordmark_svg(56, 56, font=built.with_suffix(".ttf"), tracking=ls, corner=cr)
     ref_w = float(ET.fromstring(reference).get("viewBox").split()[2])
     assert w == pytest.approx(ref_w, abs=0.5)
     # Same glyph outlines as the Python exporter: compare the first point of every path.
@@ -323,22 +323,31 @@ def _opsz(p, selector=".preview"):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_size_cut_forces_the_preview_and_samples(page_for, engine):
-    assert _opsz(page_for(engine, "?size=200")) == 33
+    assert _opsz(page_for(engine, "?size=200")) == 56
     assert _opsz(page_for(engine, "?size=200&cut=small")) == 16
-    assert _opsz(page_for(engine, "?size=10&cut=normal")) == 33
+    assert _opsz(page_for(engine, "?size=10&cut=normal")) == 56
     assert _opsz(page_for(engine, "?size=10")) == 16
     p = page_for(engine, "?size=200")
-    assert _opsz(p, ".sample-word[data-h='14']") < 33
+    assert _opsz(p, ".sample-word[data-h='14']") < 56
     p.click("#cut sl-radio-button[value='normal']")
     assert p.evaluate("betlab.getState().cut") == "normal"
-    assert _opsz(p, ".sample-word[data-h='14']") == 33
+    assert _opsz(p, ".sample-word[data-h='14']") == 56
     p.wait_for_function("new URLSearchParams(location.search).get('cut') === 'normal'", timeout=3000)
     p.click("#cut sl-radio-button[value='auto']")
     p.wait_for_function("!new URLSearchParams(location.search).has('cut')", timeout=3000)
     assert p.console_errors == []
 
 
-@pytest.mark.parametrize("cut,fs", [("small", 16), ("normal", 33), ("auto", 33)])
+@pytest.mark.parametrize("size,name", [(24, "작은 판"), (30, "전환 구간"), (40, "전환 구간"), (41, "보통 판")])
+def test_cut_name_follows_the_height(page_for, size, name):
+    """Up to 24 px the small cut, from 41 px (opsz 56) the normal cut, in between the transition."""
+    p = page_for("chromium", f"?size={size}")
+    assert _opsz(p) == pytest.approx(min(size / 0.73, 56), abs=0.01)
+    assert p.evaluate("document.getElementById('meta').textContent").endswith(f"({name})")
+    assert "41 px 이상이면 보통 판" in p.evaluate("document.getElementById('cut-note').textContent")
+
+
+@pytest.mark.parametrize("cut,fs", [("small", 16), ("normal", 56), ("auto", 56)])
 def test_export_follows_the_size_cut(page_for, built, cut, fs):
     svg = page_for("chromium", f"?w=56&cut={cut}").evaluate("betlab.exportSVG()")
     reference = export.wordmark_svg(56, fs, font=built.with_suffix(".ttf"))

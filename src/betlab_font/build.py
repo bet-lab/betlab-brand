@@ -6,7 +6,8 @@ height h = 0.73 * font-size, and CRNR ("Corner") = 100 x the corner rounding: 10
 (48 masters), so the font interpolates trilinearly inside each cell. CNTR ("Contrast") = 100 x the
 horizontal-stroke contrast (60..100, e and t only) and EBAR ("E Bar") = the e bar moved up in drawing units
 (0..6, e only) are carried by sparse sources holding just those glyphs at every master location
-(`sparse_sources`). Drawing units (365 = ascender) are scaled by FONT_SCALE.
+(`sparse_sources`). Three more e-only sources sit on the small cut's slot branch point (KINK_S). Drawing units
+(365 = ascender) are scaled by FONT_SCALE.
 
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
 the static default-weight instance OUT_DIR/betlabWordmarkDraft-S54.ttf and .woff2)
@@ -39,9 +40,12 @@ WEIGHTS = (32, 48, 64, 80)
 # (opsz user value, opsz_h for the oracle). Below h = 24 px the small cut widens the e slot and the
 # letter gaps as 1 / h. Masters at h 11.68 (font-size 16, the axis minimum), 16 and 24 follow that
 # curve: without the h 24 master the e slot at h 24 interpolates to 0.61 px (S 32); without the h 16
-# master the e drifts to IoU 0.984 at h 16 (S 48). From font-size 24 / 0.73 to 33 it is the normal cut.
-OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (33, None))
-DEFAULT = (64, 33)  # (S, opsz): wght 640, opsz 33 (and CRNR 100)
+# master the e drifts to IoU 0.984 at h 16 (S 48). From font-size 24 / 0.73 to 56 (h 24 to 40.88) the
+# oracle's e slot shrinks linearly in font-size to the normal cut (reference.NORMAL_FS), so plain
+# interpolation between the h 24 master and the normal master at 56 reproduces it (the e within 0.15
+# drawing units of the oracle there; nothing else changes between them).
+OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (reference.NORMAL_FS, None))
+DEFAULT = (64, reference.NORMAL_FS)  # (S, opsz): wght 640, opsz 56 (and CRNR 100)
 # Corner axis: CRNR user value = 100 x round (reference.params). The fillets shrink linearly with round,
 # so two masters would carry it, but the e's fillets onto its outer circle slide along the circle and the
 # deep-slot connection is nonlinear: with only CRNR 0 and 100 the font was up to 1.6 drawing units off the
@@ -73,6 +77,14 @@ EBAR_DEFAULT = 0
 # error over CNTR 90..100 x EBAR 0/3/6 x S 64/80 x CRNR 0/50/100 at the opsz masters is 0.87.
 CONTRAST_SOURCES = (60, 80, 90, 95, 97, 99, 100)
 EBAR_SOURCES = (0, 3, 6)
+# The small cut's e slot is max(0.28 S, 1.3 * 365 / h): at the h 24 master its branch point S = KINK_S (70.30)
+# falls between the S 64 and S 80 masters, and through the transition (h 24 to 40.88) the slot keeps a kink there.
+# Interpolating straight across it left the e slot 2.4 font units wide of the rule and the e 1.27 drawing units
+# off the oracle (Hausdorff, S 70.3, h 24, CRNR 0). An e-only sparse source at wght 10 KINK_S on the h 24 master
+# (each CRNR master, CNTR 100, EBAR 0) makes the slot piecewise linear in S like the rule; at h 16 and below the
+# branch point is past S 80 and in the normal cut there is none, so no other opsz location needs it.
+KINK_S = 1.3 * reference.H / reference.SMALL_H * 64 / 18
+KINK_OPSZ = (reference.SMALL_H / 0.73, reference.SMALL_H)  # (opsz, opsz_h) of the h 24 master
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -159,20 +171,25 @@ def write_masters(out_dir: Path) -> Path:
         axis = AxisDescriptor()
         axis.tag, axis.name, axis.minimum, axis.default, axis.maximum = tag, name, lo, default, hi
         doc.addAxis(axis)
+    def add(S, opsz, opsz_h, corner, contrast, ebar, glyphs):
+        ufo = master(S, opsz, opsz_h, corner, contrast, ebar, glyphs)
+        path = out_dir / (f"{FILE_STEM}-wght{10 * S:.6g}-opsz{opsz:.2f}-crnr{corner:g}"
+                          f"-cntr{contrast:g}-ebar{ebar:g}.ufo")
+        ufo.save(path, overwrite=True)
+        source = SourceDescriptor()
+        source.path, source.filename = str(path), path.name
+        source.familyName, source.styleName = FAMILY, ufo.info.styleName
+        source.location = {"Weight": 10 * S, "Optical size": opsz, CORNER_NAME: corner,
+                           CONTRAST_NAME: contrast, EBAR_NAME: ebar}
+        doc.addSource(source)
+
     for S in WEIGHTS:
         for opsz, opsz_h in OPSZ_MASTERS:
             for corner in CORNERS:
                 for contrast, ebar, glyphs in [(*_NEW_DEFAULTS, None), *sparse_sources()]:
-                    ufo = master(S, opsz, opsz_h, corner, contrast, ebar, glyphs)
-                    path = out_dir / (f"{FILE_STEM}-wght{10 * S:g}-opsz{opsz:.2f}-crnr{corner:g}"
-                                      f"-cntr{contrast:g}-ebar{ebar:g}.ufo")
-                    ufo.save(path, overwrite=True)
-                    source = SourceDescriptor()
-                    source.path, source.filename = str(path), path.name
-                    source.familyName, source.styleName = FAMILY, ufo.info.styleName
-                    source.location = {"Weight": 10 * S, "Optical size": opsz, CORNER_NAME: corner,
-                                       CONTRAST_NAME: contrast, EBAR_NAME: ebar}
-                    doc.addSource(source)
+                    add(S, opsz, opsz_h, corner, contrast, ebar, glyphs)
+    for corner in CORNERS:
+        add(KINK_S, *KINK_OPSZ, corner, *_NEW_DEFAULTS, ("e",))
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds

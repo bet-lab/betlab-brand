@@ -17,10 +17,42 @@ def test_small_size_widens_slot_and_gap():
     assert p["slot"] == pytest.approx(1.3 * 365 / 16) and p["G"] == pytest.approx(1.3 * 365 / 16)
 
 
+GRID_H = [12, 16, 24, 26, 30, 36, 40, 40.88, 41, 48, None]
+
+
 @pytest.mark.parametrize("S", [32, 40, 48, 56, 64, 72, 80])
-@pytest.mark.parametrize("h", [12, 16, 24, 48, None])
+@pytest.mark.parametrize("h", GRID_H)
 def test_grid_passes(S, h):
-    assert C.verdict(S, h, opsz_h=h if h and h <= 24 else None) == []
+    """Every white space >= 1 px at h px drawn with the cut for h (transition included); counters at large sizes."""
+    assert C.verdict(S, h, opsz_h=h) == []
+
+
+def test_normal_cut_from_font_size_56():
+    """opsz_h at or above NORMAL_H (font-size 56) is the normal cut, exactly params(S, None)."""
+    assert R.NORMAL_H == pytest.approx(0.73 * 56)
+    for S in (32, 54, 64, 80):
+        for h in (R.NORMAL_H, 41, 48, 200):
+            assert R.params(S, h) == R.params(S, None)
+
+
+@pytest.mark.parametrize("S", [32, 40, 48, 54, 64, 80])
+def test_transition_slot_is_linear_in_font_size(S):
+    """Between h 24 and NORMAL_H the e slot runs linearly (in h, so in font-size) from the small cut at h 24 to
+    the normal 0.28 S, never below it; G stays as at h 24; nothing else changes."""
+    small, normal = R.params(S, 24), R.params(S, None)
+    for t in (0.1, 0.25, 0.5, 0.75, 0.9):
+        h = 24 + t * (R.NORMAL_H - 24)
+        p = R.params(S, h)
+        assert p["slot"] == pytest.approx((1 - t) * small["slot"] + t * normal["slot"])
+        assert normal["slot"] <= p["slot"] <= small["slot"] and p["G"] == small["G"] == 26
+        assert {k: v for k, v in p.items() if k != "slot"} == {k: v for k, v in normal.items() if k != "slot"}
+
+
+def test_transition_keeps_the_e_slot_open_at_light_weights():
+    """S 32: the slot is >= 1 px everywhere in the band (it was 0.74 px at 30 px with the jump to the normal cut)."""
+    for i in range(0, 1001):
+        h = 24 + i * (R.NORMAL_H - 24) / 1000
+        assert R.params(32, h)["slot"] * h / 365 >= 1.0, h
 
 
 def test_S88_fails():
@@ -40,16 +72,16 @@ EBAR_ENDS = list(B.EBAR_RANGE)
 
 def test_new_arguments_default_to_todays_values():
     for S in (32, 54, 64, 80):
-        for op in (None, 11.68, 16, 24):
+        for op in (None, 11.68, 16, 24, 30):
             assert R.params(S, op, 1.0, 1.0, 0.0) == R.params(S, op)
 
 
 @pytest.mark.parametrize("ebar", EBAR_ENDS)
 @pytest.mark.parametrize("contrast", CNTR_ENDS)
 @pytest.mark.parametrize("S", [32, 40, 48, 56, 64, 72, 76, 80])
-@pytest.mark.parametrize("h", [12, 16, 24, 48, None])
+@pytest.mark.parametrize("h", [12, 16, 24, 30, 36, 48, None])
 def test_grid_passes_at_contrast_and_ebar_ends(S, h, contrast, ebar):
-    assert C.verdict(S, h, h if h and h <= 24 else None, contrast, ebar) == []
+    assert C.verdict(S, h, h, contrast, ebar) == []
 
 
 def test_ebar_range_is_inside_the_envelope():
@@ -82,5 +114,5 @@ def test_corner_does_not_follow_contrast_inside_the_axis():
     """The radius is min(0.2 S, 0.45 bar, ...): inside CNTR 60..100 the bar term never wins, so b, l and a
     do not change along CNTR (the font keeps them out of the contrast sources)."""
     for S in [32 + i / 2 for i in range(97)]:
-        for op in (None, 24, 16, 0.73 * 16):
+        for op in (None, 32, 24, 16, 0.73 * 16):
             assert R.params(S, op, 1.0, CNTR_ENDS[0])["corner"] == R.params(S, op)["corner"]
