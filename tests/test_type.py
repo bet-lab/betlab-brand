@@ -5,13 +5,13 @@ import pytest
 from fontTools.ttLib import TTFont
 
 from betlab_font import build
-from helpers import instance
+from helpers import instance, shape
 
 ENGINES = ["chromium", "webkit"]
 
 
-def _open(page_for, engine, query=""):
-    return page_for(engine, query, path="type.html", ready="betlabType")
+def _open(page_for, engine, query="", drop=()):
+    return page_for(engine, query, path="type.html", ready="betlabType", drop=drop)
 
 
 def _state(p):
@@ -41,6 +41,8 @@ def test_values_clamp_and_fall_back(page_for, engine):
     assert (s["S"], s["cr"], s["eb"], s["px"]) == (32, 100, 4, 12)
     s = _state(_open(page_for, engine, "?w=100&cr=-3&eb=99&px=9999"))
     assert (s["S"], s["cr"], s["eb"], s["px"]) == (80, 0, 16, 240)
+    s = _state(_open(page_for, engine, "?w=1e309&cr=-1e309"))  # numbers past any range still clamp
+    assert (s["S"], s["cr"]) == (80, 0)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -114,3 +116,85 @@ def test_no_external_requests_or_console_errors(page_for, engine):
     p = _open(page_for, engine, "?t=table&w=44")
     p.fill("#text", "label")
     assert p.external_requests == [] and p.console_errors == []
+
+
+def test_url_text_cap_keeps_characters_whole(page_for):
+    """The 500-character cap counts characters, never cuts a surrogate pair, and counts a CRLF newline once."""
+    from urllib.parse import quote
+    p = _open(page_for, "chromium", "?t=" + quote("a" * 499 + "😀"))
+    assert _state(p)["text"] == "a" * 499 + "😀"
+    p = _open(page_for, "chromium", "?t=" + quote("a" * 498 + "\r\nb"))
+    assert _state(p)["text"] == "a" * 498 + "\nb"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_opsz_follows_the_font_size(page_for, engine):
+    """opsz is written out (= font size, clamped to 16..56) rather than left to the engine's optical sizing."""
+    p = _open(page_for, engine, "?px=16")
+    fvs = "getComputedStyle(document.querySelector(%r)).fontVariationSettings"
+    assert '"opsz" 16' in p.evaluate(fvs % "#specimen")
+    assert '"opsz" 16' in p.evaluate(fvs % "#waterfall li:first-child .line")  # 12 px: the axis minimum
+    assert '"opsz" 56' in p.evaluate(fvs % "#waterfall li:last-child .line")  # 120 px
+    p.fill("#px-num", "40")
+    p.dispatch_event("#px-num", "change")
+    assert '"opsz" 40' in p.evaluate(fvs % "#specimen")
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_small_size_text_is_kerned(page_for, built, engine):
+    """At 16 px (the small cut, where b-e is kerned apart) the browser's width of "be" is HarfBuzz's with kerning."""
+    p = _open(page_for, engine, "?t=be&px=16")
+    width = p.evaluate("""(() => { const r = document.createRange();
+        r.selectNodeContents(document.getElementById('specimen')); return r.getBoundingClientRect().width; })()""")
+    ttf = built.with_suffix(".ttf")
+    kerned = sum(a for _, _, a in shape(ttf, "be", 540, 16)) * 16 / 1000
+    plain = sum(a for _, _, a in shape(ttf, "be", 540, 16, features={"kern": False})) * 16 / 1000
+    assert width == pytest.approx(kerned, abs=0.1) and kerned - plain > 0.2
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_page_works_without_the_ttf(page_for, engine):
+    """If the TTF (read only for the list of letters) is missing, the controls still work and the text falls back."""
+    p = _open(page_for, engine, "?px=30", drop=("font/betlabSans-VF.ttf",))
+    assert _state(p)["text"] == "betlab table label"
+    p.fill("#text", "label")
+    p.fill("#px-num", "90")
+    p.dispatch_event("#px-num", "change")
+    assert p.evaluate("getComputedStyle(document.getElementById('specimen')).fontSize") == "90px"
+    assert _state(p)["text"] == "label"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_space_selects_the_focused_preset(page_for, engine):
+    """Shoelace's radio group answers Space by re-selecting the checked button; the page picks the focused one."""
+    p = _open(page_for, engine)
+    _focus(p, '#weight-preset', '64')
+    p.keyboard.press("Space")
+    assert _state(p)["S"] == 64
+    _focus(p, '#weight-preset', '44')
+    p.keyboard.press("Enter")
+    assert _state(p)["S"] == 44
+
+
+def test_copy_link_carries_the_current_state(page_for):
+    p = _open(page_for, "chromium", "?t=table")
+    p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    p.fill("#text", "label")
+    p.click("#copy-link")  # at once, before the delayed address update
+    p.wait_for_function("navigator.clipboard.readText().then(t => t.includes('t=label'))", timeout=3000)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_long_waterfall_rows_scroll_on_a_phone(page_for, engine):
+    p = _open(page_for, engine)
+    p.set_viewport_size({"width": 390, "height": 844})
+    row = "document.querySelector('#waterfall li:last-child .line')"
+    assert p.evaluate(f"getComputedStyle({row}).overflowX") == "auto"
+    assert p.evaluate(f"{row}.scrollWidth > {row}.clientWidth")
+    assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def _focus(p, group, value):
+    """Focus a radio button's inner button, where Tab puts the focus (the host itself is not focusable)."""
+    p.evaluate("([g, v]) => document.querySelector(`${g} sl-radio-button[value='${v}']`)"
+               ".shadowRoot.querySelector('button').focus()", [group, value])

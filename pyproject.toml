@@ -34,5 +34,6 @@ pythonpath = ["src"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/pyproject.toml", "/README.md", "/LICENSE", "/OFL.txt"]
-# The editor tests serve the repository's site/ (with its vendored libraries), which the sdist does not carry.
-exclude = ["/tests/test_editor.py"]
+# The editor and specimen tests serve the repository's site/ (with its vendored libraries), which the sdist does not
+# carry.
+exclude = ["/tests/test_editor.py", "/tests/test_type.py"]

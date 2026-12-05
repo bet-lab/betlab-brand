@@ -705,3 +705,21 @@ def test_copy_png_button(page_for, engine):
         # WebKit cannot read the clipboard back under Playwright: assert the success notice and no page error.
         assert "복사했습니다" in text
     assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_space_selects_the_focused_preset(page_for, engine):
+    """Shoelace's radio group answers Space by re-selecting the checked button; the editor picks the focused one."""
+    p = page_for(engine, "")
+    _focus(p, '#weight-preset', '64')
+    p.keyboard.press("Space")
+    assert p.evaluate("betlab.getState().S") == 64
+    _focus(p, '#cut', 'small')
+    p.keyboard.press("Space")
+    assert p.evaluate("betlab.getState().cut") == "small"
+
+
+def _focus(p, group, value):
+    """Focus a radio button's inner button, where Tab puts the focus (the host itself is not focusable)."""
+    p.evaluate("([g, v]) => document.querySelector(`${g} sl-radio-button[value='${v}']`)"
+               ".shadowRoot.querySelector('button').focus()", [group, value])

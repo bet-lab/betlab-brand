@@ -6,11 +6,13 @@ import "./vendor/shoelace/components/radio-group/radio-group.js";
 import "./vendor/shoelace/components/radio-button/radio-button.js";
 import "./vendor/shoelace/components/button/button.js";
 import "./vendor/shoelace/components/alert/alert.js";
+import { selectFocusedOnKey } from "./radio-keys.js";
 
 const FONT_TTF = "font/betlabSans-VF.ttf";
 const RANGES = { S: [32, 80], cr: [0, 100], eb: [-10, 16], px: [12, 240] };
 const DEFAULTS = { S: 54, cr: 100, eb: 4, px: 64 };
-const TEXT_MAX = 500;
+const TEXT_MAX = 500; // characters (code points), newlines as one
+const OPSZ_RANGE = [16, 56]; // the font's opsz axis = CSS font-size px
 const SMALL_FS = 24 / 0.73; // font-size at wordmark height 24 px: the largest small cut
 const NORMAL_FS = 56; // from here the normal cut
 const WATERFALL = [12, 16, 24, 36, 64, 120];
@@ -39,9 +41,15 @@ const state = { ...DEFAULTS, text: "" };
 function clampInt(value, [lo, hi], fallback) {
   if (value === null || value === undefined || String(value).trim() === "") return fallback;
   const n = Number(value);
-  if (!Number.isFinite(n)) return fallback;
+  if (Number.isNaN(n)) return fallback; // a number past the range (1e309 is Infinity) still clamps
   return Math.min(hi, Math.max(lo, Math.round(n)));
 }
+
+/** The text as the page keeps it: newlines as "\n" (what a textarea gives back), at most TEXT_MAX characters, never
+ *  cut inside a surrogate pair. */
+const capText = (t) => Array.from(t.replace(/\r\n?/g, "\n")).slice(0, TEXT_MAX).join("");
+
+const opszFor = (px) => Math.min(OPSZ_RANGE[1], Math.max(OPSZ_RANGE[0], px));
 
 function readQuery() {
   const q = new URLSearchParams(location.search);
@@ -50,7 +58,7 @@ function readQuery() {
   state.eb = clampInt(q.get("eb"), RANGES.eb, DEFAULTS.eb);
   state.px = clampInt(q.get("px"), RANGES.px, DEFAULTS.px);
   const t = q.get("t");
-  state.text = t === null ? defaultText : t.slice(0, TEXT_MAX);
+  state.text = t === null ? null : capText(t); // null: the default text, known once the font's letters are
 }
 
 const cutName = (px) => (px <= SMALL_FS ? "작은 판" : px >= NORMAL_FS ? "보통 판" : "전환 구간");
@@ -64,6 +72,7 @@ function render() {
   if (el.text.value !== state.text) el.text.value = state.text;
   el.specimen.textContent = state.text;
   el.specimen.style.fontSize = `${state.px}px`;
+  el.specimen.style.setProperty("--opsz", opszFor(state.px));
   for (const [range, num, key] of [[el.weight, el.weightNum, "S"], [el.cr, el.crNum, "cr"], [el.eb, el.ebNum, "eb"],
     [el.px, el.pxNum, "px"]]) {
     range.value = state[key];
@@ -78,7 +87,8 @@ function render() {
 function buildStatic() {
   el.waterfall.replaceChildren(...WATERFALL.map((px) => {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="px">${px} px</span><span class="line" style="font-size:${px}px"></span>`;
+    li.innerHTML = `<span class="px">${px} px</span>` +
+      `<span class="line" tabindex="0" style="font-size:${px}px;--opsz:${opszFor(px)}"></span>`;
     return li;
   }));
   const chars = [...covered].sort((a, b) => a.codePointAt(0) - b.codePointAt(0));
@@ -127,8 +137,12 @@ function notify(message, variant = "neutral") {
 }
 
 function bind() {
-  el.text.maxLength = TEXT_MAX;
-  el.text.addEventListener("input", () => { state.text = el.text.value; render(); });
+  el.text.addEventListener("input", () => {
+    const capped = capText(el.text.value);
+    if (capped !== el.text.value) el.text.value = capped;
+    state.text = capped;
+    render();
+  });
   for (const [range, num, key] of [[el.weight, el.weightNum, "S"], [el.cr, el.crNum, "cr"], [el.eb, el.ebNum, "eb"],
     [el.px, el.pxNum, "px"]]) {
     range.addEventListener("input", () => { state[key] = clampInt(range.value, RANGES[key], state[key]); render(); });
@@ -138,15 +152,16 @@ function bind() {
       render();
     });
   }
+  selectFocusedOnKey(el.preset);
   el.preset.addEventListener("sl-change", () => {
     if (!el.preset.value) return;
     state.S = Number(el.preset.value);
     render();
   });
   $("copy-link").addEventListener("click", async () => {
-    writeURL();
+    writeURL(); // the address bar may lag (WebKit limits history updates); the copied link is built from the state
     try {
-      await navigator.clipboard.writeText(location.href);
+      await navigator.clipboard.writeText(new URL(urlQuery(), location.href).href);
       notify("링크를 복사했습니다.");
     } catch (err) {
       notify("링크를 복사하지 못했습니다. 주소 표시줄의 주소를 쓰세요.", "warning");
@@ -160,21 +175,36 @@ function bind() {
   });
 }
 
+/** The characters the font maps (printable ASCII), read from the TTF with HarfBuzz; empty if it cannot be read. */
+async function readCoverage() {
+  try {
+    const res = await fetch(FONT_TTF);
+    if (!res.ok) throw new Error(`${FONT_TTF}: ${res.status}`);
+    const font = new hb.Font(new hb.Face(new hb.Blob(await res.arrayBuffer())));
+    const out = new Set();
+    for (let cp = 0x21; cp <= 0x7e; cp++) if (font.glyph(cp)) out.add(String.fromCodePoint(cp));
+    return out;
+  } catch (err) {
+    console.warn(err);
+    return new Set();
+  }
+}
+
 async function start() {
-  const res = await fetch(FONT_TTF);
-  if (!res.ok) throw new Error(`${FONT_TTF}: ${res.status}`);
-  const font = new hb.Font(new hb.Face(new hb.Blob(await res.arrayBuffer())));
-  covered = new Set();
-  for (let cp = 0x21; cp <= 0x7e; cp++) if (font.glyph(cp)) covered.add(String.fromCodePoint(cp));
-  defaultText = SAMPLES.find((s) => [...s].every((c) => c === " " || covered.has(c))) ?? defaultText;
+  // The controls work from the first moment; the text field shows the URL's text at once and is read-only until
+  // the default text (which depends on the font's letters) is known, so nothing typed meanwhile is lost.
   readQuery();
-  await Promise.all([
-    document.fonts.load(`16px "betlab Sans"`),
-    ...["sl-radio-group", "sl-radio-button", "sl-button", "sl-alert"].map((t) => customElements.whenDefined(t)),
-  ]);
+  el.text.readOnly = true;
+  if (state.text !== null) el.text.value = state.text;
+  await Promise.all(["sl-radio-group", "sl-radio-button", "sl-button", "sl-alert"].map((t) => customElements.whenDefined(t)));
+  covered = await readCoverage();
+  defaultText = SAMPLES.find((s) => [...s].every((c) => c === " " || covered.has(c))) ?? defaultText;
+  if (state.text === null) state.text = defaultText;
   buildStatic();
   bind();
   render();
+  el.text.readOnly = false;
+  await document.fonts.load(`16px "betlab Sans"`).catch(() => {}); // a missing font falls back; the page still works
   return true;
 }
 

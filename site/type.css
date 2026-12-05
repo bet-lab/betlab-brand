@@ -21,8 +21,8 @@
   font-family: "betlab Sans";
   font-kerning: normal;
   font-feature-settings: "calt" 1, "kern" 1;
-  font-variation-settings: "wght" var(--wght, 540), "CRNR" var(--crnr, 100), "EBAR" var(--ebar, 4);
-  font-optical-sizing: auto;
+  /* opsz is set explicitly (= the font size, clamped to the axis): not every engine sizes downloaded fonts itself */
+  font-variation-settings: "wght" var(--wght, 540), "opsz" var(--opsz, 56), "CRNR" var(--crnr, 100), "EBAR" var(--ebar, 4);
 }
 
 .specimen-stage {
@@ -65,12 +65,15 @@
 }
 
 .waterfall .line {
-  overflow: hidden;
+  overflow-x: auto;
   white-space: nowrap;
   line-height: 1.12;
+  scrollbar-width: thin;
 }
+.waterfall .line:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .set {
+  --opsz: 56;
   margin: 0;
   font-size: 56px;
   line-height: 1.12;
@@ -78,6 +81,7 @@
 }
 
 .words p {
+  --opsz: 32;
   margin: 14px 0 0;
   font-size: 32px;
   line-height: 1.2;
@@ -103,6 +107,6 @@
   .bar { flex-wrap: wrap; row-gap: 8px; }
   h1, .bar-link { white-space: nowrap; }
   .specimen-stage { padding: 24px 16px; }
-  .set { font-size: 40px; }
-  .words p { font-size: 24px; }
+  .set { --opsz: 40; font-size: 40px; }
+  .words p { --opsz: 24; font-size: 24px; }
 }

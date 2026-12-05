@@ -46,7 +46,7 @@ def page_for(built, tmp_path):
     pw = sync_playwright().start()
     browsers = {}
 
-    def open_page(engine: str, query: str = "", path: str = "", ready: str = "betlab"):
+    def open_page(engine: str, query: str = "", path: str = "", ready: str = "betlab", drop: tuple[str, ...] = ()):
         if engine not in browsers:
             browsers[engine] = getattr(pw, engine).launch()
         page = browsers[engine].new_page(viewport={"width": 1280, "height": 800})
@@ -59,6 +59,8 @@ def page_for(built, tmp_path):
             if url.scheme in ("http", "https", "ws", "wss") and f"{url.scheme}://{url.netloc}" != origin:
                 page.external_requests.append(request.url)
         page.on("request", on_request)
+        for name in drop:  # files to serve as missing (404), e.g. "font/betlabSans-VF.ttf"
+            (root / name).unlink(missing_ok=True)
         page.goto(f"{origin}/{path}{query}")
         page.wait_for_function(f"window.{ready} && window.{ready}.ready", timeout=10_000)
         page.evaluate(f"{ready}.ready")
