@@ -12,12 +12,13 @@ from shapely.ops import unary_union
 H = 365
 _P0 = dict(S=64, R=132.5, Rr=137, H=H, G=26, bar=(-25, 31), slot=18, tbar=(150, 215), tw_extra=0.5,
            lw=None, x0=0, e_tb=None, a_S=None, corner=0)
-_K = dict(bar=56 / 64, slot=18 / 64, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
+_K = dict(bar=56 / 64, slot=0.36, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
 
 
 # Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the
 # e slot and the letter gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut; in between
-# the e slot shrinks linearly in h (= in font-size) from its SMALL_H value to the normal 0.28 S.
+# the e slot shrinks linearly in h (= in font-size) from its SMALL_H value to the normal 0.36 S (owner decision
+# 2026-12-05; the old logo's 18/64 = 0.28 S before).
 SMALL_H = 24
 NORMAL_FS = 56
 NORMAL_H = 0.73 * NORMAL_FS  # 40.88
@@ -29,24 +30,22 @@ def _hthick(S: float) -> float:
     return S if S <= 64 else 64 * (S / 64) ** 0.5
 
 
-def params(S: float, opsz_h: float | None = None, round: float = 1.0,
-           contrast: float = 1.0, ebar: float = 0.0) -> dict:
+def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> dict:
     """Ratio-defined parameters (keys S, bar, slot, e_tb, lw, corner, tbar, G).
 
     PoC image coordinates, y down: `bar` = (top, bottom) offsets from the e circle centre
     (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
     `opsz_h` (rendered height in px) picks the optical size: up to SMALL_H (24) the small cut, slot and G
     >= 1.3 px on screen; between SMALL_H and NORMAL_H (40.88, font-size 56) the transition, the slot linear in
-    h from its SMALL_H value down to the normal 0.28 S (never below) and G as at SMALL_H; None or
+    h from its SMALL_H value down to the normal 0.36 S (never below) and G as at SMALL_H; None or
     >= NORMAL_H the normal cut.
     `round` scales the corner radius: 1 = the full fillets (the font's CRNR 100), 0 = sharp corners.
-    `contrast` multiplies the three horizontal-stroke thicknesses (e bar, e top/bottom, t crossbar):
-    1 = today (the font's CNTR 100), 0.6 = the lightest (CNTR 60). `ebar` moves the e bar centre up by
-    that many drawing units (the font's EBAR), after its offset below the circle centre.
-    The defaults reproduce the original formula exactly.
+    `ebar` moves the e bar centre up by that many drawing units (the font's EBAR; negative = down), after its
+    offset below the circle centre. The defaults reproduce the original formula exactly (the font's default is
+    EBAR 4, build.EBAR_DEFAULT).
     """
     k = _K; Hh = _hthick(S)
-    bar_t = k["bar"] * Hh * contrast; off = k["bar_off"] * Hh - ebar
+    bar_t = k["bar"] * Hh; off = k["bar_off"] * Hh - ebar
     slot = k["slot"] * S; G = 26
     if opsz_h and opsz_h < NORMAL_H:
         h = min(opsz_h, SMALL_H)
@@ -54,14 +53,13 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0,
         t = max(opsz_h - SMALL_H, 0) / (NORMAL_H - SMALL_H)
         slot = max(slot, (1 - t) * small_slot + t * slot)
     c = round * min(k["corner"] * S, 0.45 * bar_t, 0.45 * slot + 6)
-    return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh * contrast,
-                lw=k["lw"] * S, corner=c, tbar=(150, 150 + 65 / 64 * Hh * contrast), G=G)
+    return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh,
+                lw=k["lw"] * S, corner=c, tbar=(150, 150 + 65 / 64 * Hh), G=G)
 
 
-def full_params(S: float, opsz_h: float | None = None, round: float = 1.0,
-                contrast: float = 1.0, ebar: float = 0.0) -> dict:
+def full_params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> dict:
     """`params` merged over the base constants (R, Rr, H, ...), still y down. For checks and tools."""
-    return dict(_P0, **params(S, opsz_h, round, contrast, ebar))
+    return dict(_P0, **params(S, opsz_h, round, ebar))
 
 
 def _disc(cx, cy, r):
@@ -113,24 +111,23 @@ def _finish(g, p):
     return affinity.scale(g, 1, -1, origin=(0, H / 2))
 
 
-def glyph(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0,
-          contrast: float = 1.0, ebar: float = 0.0) -> Polygon:
+def glyph(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> Polygon:
     """One glyph, y up (baseline 0, ascender top 365). Ink starts at x = 0; for `l` it spans 0..lw (lw = 1.05 S).
-    `round` scales the corner radius (0 = sharp corners, no opening); `contrast` and `ebar` as in `params`."""
-    p = full_params(S, opsz_h, round, contrast, ebar)
+    `round` scales the corner radius (0 = sharp corners, no opening); `ebar` as in `params`."""
+    p = full_params(S, opsz_h, round, ebar)
     g, _ = _GLYPH[ch](0, p)
     return _finish(g, p)
 
 
 def word(S: float, opsz_h: float | None = None, text: str = "betlab", round: float = 1.0,
-         contrast: float = 1.0, ebar: float = 0.0) -> list[tuple[str, Polygon, float, float]]:
+         ebar: float = 0.0) -> list[tuple[str, Polygon, float, float]]:
     """The word, y up, as (char, polygon, nominal box left x, nominal width w); first glyph x0 = 0.
 
     PoC semantics: w is 2R (b), 2Rr (e, a), tw = R + S/2 + 0.5 (t), S (l); next x = x + w + G.
     The `l` polygon is wider (lw) and shifted left by (lw - S) / 2 from its nominal box,
     so it grows into the gaps without pushing the next glyph.
     """
-    p = full_params(S, opsz_h, round, contrast, ebar); x = p["x0"]; out = []
+    p = full_params(S, opsz_h, round, ebar); x = p["x0"]; out = []
     for ch in text:
         if ch == "l" and p["lw"]:
             g, _ = _l(x - (p["lw"] - p["S"]) / 2, p); w = p["S"]

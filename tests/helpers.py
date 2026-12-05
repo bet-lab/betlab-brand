@@ -11,7 +11,7 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
-from betlab_font import reference
+from betlab_font import build, reference
 
 
 class _FlattenPen(BasePen):
@@ -69,12 +69,12 @@ def outline_of(font: TTFont, ch: str, unscale: float = 1.0) -> Polygon:
 
 
 @lru_cache(maxsize=None)
-def instance(path: Path, wght: float, opsz: float, crnr: float = 100, cntr: float = 100,
-             ebar: float = 0) -> TTFont:
-    """Static instance of the variable font at (wght, opsz, CRNR, CNTR, EBAR), user coordinates. Cached: do
-    not modify."""
+def instance(path: Path, wght: float, opsz: float, crnr: float = 100,
+             ebar: float = build.EBAR_DEFAULT) -> TTFont:
+    """Static instance of the variable font at (wght, opsz, CRNR, EBAR), user coordinates. Cached: do not
+    modify."""
     return instancer.instantiateVariableFont(TTFont(path), {"wght": wght, "opsz": opsz, "CRNR": crnr,
-                                                            "CNTR": cntr, "EBAR": ebar})
+                                                            "EBAR": ebar})
 
 
 def _font_ink_gaps(font: TTFont, text: str) -> list[float]:
@@ -92,11 +92,11 @@ def _font_ink_gaps(font: TTFont, text: str) -> list[float]:
     return [b[0] - a[1] for a, b in zip(boxes, boxes[1:])]
 
 
-def ink_gaps(path: Path, text: str, wght: float, opsz: float, crnr: float = 100, cntr: float = 100,
-             ebar: float = 0) -> list[float]:
+def ink_gaps(path: Path, text: str, wght: float, opsz: float, crnr: float = 100,
+             ebar: float = build.EBAR_DEFAULT) -> list[float]:
     """Ink gaps (font units) between neighbouring glyphs of `text` set in the built font at (wght, opsz, CRNR,
-    CNTR, EBAR)."""
-    return _font_ink_gaps(instance(path, wght, opsz, crnr, cntr, ebar), text)
+    EBAR)."""
+    return _font_ink_gaps(instance(path, wght, opsz, crnr, ebar), text)
 
 
 def area_iou(a: Polygon, b: Polygon) -> float:

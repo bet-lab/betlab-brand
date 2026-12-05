@@ -15,7 +15,10 @@ ENGINES = ["chromium", "webkit"]
 @pytest.mark.parametrize("engine", ENGINES)
 def test_clamps_weight(page_for, engine):  # Review Focus 3
     p = page_for(engine, "?w=100"); assert p.evaluate("betlab.getState().S") == 70
-    p = page_for(engine, "?w=20");  assert p.evaluate("betlab.getState().S") == 32
+    p = page_for(engine, "?w=20");  assert p.evaluate("betlab.getState().S") == 44
+    p = page_for(engine, "?w=43");  assert p.evaluate("betlab.getState().S") == 44
+    p = page_for(engine, "?w=44");  assert p.evaluate("betlab.getState().S") == 44
+    assert p.evaluate("[document.getElementById('weight').min, document.getElementById('weight-num').min]") == ["44", "44"]
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -57,6 +60,117 @@ def test_corner_reaches_preview_export_and_url(page_for):
     assert p.console_errors == []
 
 
+@pytest.mark.parametrize("engine", ENGINES)
+def test_ebar_clamps_and_falls_back(page_for, engine):
+    for query, want in (("?eb=99", 16), ("?eb=-50", -10), ("?eb=abc", 4), ("?eb=5px", 4), ("?eb=", 4),
+                        ("?eb=3.6", 4), ("?eb=-2.4", -2), ("?eb=-7", -7), ("", 4)):
+        assert page_for(engine, query).evaluate("betlab.getState().eb") == want, query
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_ebar_reaches_preview_export_url_and_link(page_for, engine):
+    p = page_for(engine, "?eb=-10")
+    settings = p.evaluate("getComputedStyle(document.querySelector('.preview')).fontVariationSettings")
+    assert '"EBAR" -10' in settings
+    assert p.evaluate("document.getElementById('eb').value") == "-10"
+    assert "e 가로줄 -10" in p.evaluate("document.getElementById('meta').textContent")
+    assert "-eb-10" in p.evaluate("document.getElementById('file-name').textContent")
+    assert p.evaluate("betlab.exportSVG()") != page_for(engine, "?eb=4").evaluate("betlab.exportSVG()")
+    p.evaluate("""() => {
+        const c = document.getElementById("eb");
+        c.value = 12;
+        c.dispatchEvent(new Event("input", { bubbles: true }));
+    }""")
+    assert p.evaluate("betlab.getState().eb") == 12
+    assert p.evaluate("document.getElementById('eb-num').value") == "12"
+    p.wait_for_function("new URLSearchParams(location.search).get('eb') === '12'", timeout=3000)
+    p.evaluate("""() => {
+        const n = document.getElementById("eb-num");
+        n.value = "40";
+        n.dispatchEvent(new Event("change", { bubbles: true }));
+    }""")
+    assert p.evaluate("betlab.getState().eb") == 16
+    p.wait_for_function("new URLSearchParams(location.search).get('eb') === '16'", timeout=3000)
+    assert "아래 -10 · 위 +16" in p.evaluate("document.querySelector('label[for=eb]').closest('.field').textContent")
+    assert p.console_errors == [] and p.external_requests == []
+
+
+_OVERLAY = """async ([svg, mode]) => {
+    const prev = document.querySelector('.preview');
+    document.querySelectorAll('.parity').forEach((n) => n.remove());
+    prev.style.color = mode === 'text' ? '#000' : 'transparent';
+    if (mode === 'svg') {
+        const r = prev.getBoundingClientRect();
+        const img = new Image();
+        img.className = 'parity';
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replaceAll('#17181b', '#000'));
+        await img.decode();
+        Object.assign(img.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', height: r.height + 'px' });
+        document.body.append(img);
+    }
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const r = prev.getBoundingClientRect();
+    return { x: r.left, y: r.top, width: r.width, height: r.height };
+}"""
+
+
+def _dark(png: bytes):
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    return np.asarray(Image.open(io.BytesIO(png)).convert("L")) < 128
+
+
+def _bar_centre(mask, x: int) -> float:
+    """Vertical centre (px from the top) of the e bar in pixel column x through the e's centre: the middle one of
+    the three ink runs there (ring top, bar, ring bottom)."""
+    runs, start = [], None
+    for i, ink in enumerate(list(mask[:, x]) + [False]):
+        if ink and start is None:
+            start = i
+        elif not ink and start is not None:
+            runs.append((start, i)); start = None
+    assert len(runs) == 3, runs
+    return (runs[1][0] + runs[1][1]) / 2
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_ebar_preview_matches_export(page_for, built, engine):
+    """At EBAR -10, 4 and 16 the export (harfbuzz) is the Python wordmark_svg at that ebar, and the preview (CSS
+    font-variation-settings) draws the same e bar as the export: the bar centre within 1 px (at 200 px the axis
+    moves it 7.7 px from -10 to 4), and the whole word closer to the export of its own EBAR than to any other.
+    (Pixel for pixel WebKit draws text a little heavier than the same outline as an image, 5 % of the ink at
+    every EBAR alike; Chromium matches to 59 px.)"""
+    svgs, shots = {}, {}
+    for eb in (-10, 4, 16):
+        p = page_for(engine, f"?w=56&size=200&eb={eb}")
+        svgs[eb] = svg = p.evaluate("betlab.exportSVG()")
+        reference = export.wordmark_svg(56, 56, font=built.with_suffix(".ttf"), ebar=eb)
+        assert float(ET.fromstring(svg).get("viewBox").split()[2]) == pytest.approx(
+            float(ET.fromstring(reference).get("viewBox").split()[2]), abs=0.5)
+        ref_paths = [q.get("d") for q in ET.fromstring(reference).findall(f"{SVG}path")]
+        paths = [q.get("d") for q in ET.fromstring(svg).findall(f"{SVG}path")]
+        assert len(paths) == len(ref_paths) == 6
+        for ours, theirs in zip(paths, ref_paths):
+            assert _ink(ours).symmetric_difference(_ink(theirs)).area <= 1e-3 * _ink(theirs).area, eb
+        p.evaluate("document.fonts.ready")
+        shots[eb] = (p, _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svg, "text"]))))
+    x0, _, x1, _ = _ink(ET.fromstring(svgs[4]).findall(f"{SVG}path")[1].get("d")).bounds
+    x = round((x0 + x1) / 2 * 200 / 730)  # the e's centre column, px
+    bars = {}
+    for eb, (p, text) in shots.items():
+        drawn = {e2: _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svgs[e2], "svg"]))) for e2 in svgs}
+        bars[eb] = _bar_centre(text, x)
+        assert bars[eb] == pytest.approx(_bar_centre(drawn[eb], x), abs=1.0), eb
+        diff = {e2: int((text ^ m).sum()) for e2, m in drawn.items()}
+        assert diff[eb] < min(v for e2, v in diff.items() if e2 != eb), (eb, diff)
+        assert p.console_errors == [] and p.external_requests == []
+    px = 2 * 200 / 730  # px per drawing unit
+    assert bars[-10] - bars[4] == pytest.approx(14 * px, abs=1.0) and bars[4] - bars[16] == pytest.approx(12 * px, abs=1.0)
+
+
 def test_small_preview_uses_small_master(page_for):  # Review Focus 2
     p = page_for("webkit", "?size=10"); assert "opsz\" 16" in p.evaluate("getComputedStyle(document.querySelector('.preview')).fontVariationSettings")
 
@@ -79,7 +193,7 @@ def test_preview_ground_is_white_by_default(page_for):
 
 def test_state_from_query_and_fallbacks(page_for):
     p = page_for("chromium", "?w=48&fg=ffffff&bg=101114&size=40")
-    assert p.evaluate("betlab.getState()") == {"S": 48, "ls": 0, "cr": 100, "fg": "ffffff", "bg": "101114", "cut": "auto",
+    assert p.evaluate("betlab.getState()") == {"S": 48, "ls": 0, "cr": 100, "eb": 4, "fg": "ffffff", "bg": "101114", "cut": "auto",
                                                "png": 512, "size": 40, "fit": False}
     assert page_for("chromium", "?ls=12px").evaluate("betlab.getState().ls") == 0
     assert page_for("chromium", "?w=60abc").evaluate("betlab.getState().S") == 54
@@ -172,7 +286,7 @@ def test_rapid_weight_changes_keep_the_url(page_for):  # WebKit rate-limits hist
     p.evaluate("""() => {
         const w = document.getElementById("weight");
         for (let i = 0; i < 300; i++) {
-            w.value = 32 + (i % 39);
+            w.value = 44 + (i % 27);
             w.dispatchEvent(new Event("input", { bubbles: true }));
         }
         w.value = 68;
@@ -464,11 +578,12 @@ def test_copy_svg_and_link(page_for):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_reset_returns_to_defaults(page_for, engine):
-    p = page_for(engine, "?w=40&ls=30&cr=0&fg=1f3d73&bg=000000&cut=small&png=2048&size=60")
+    p = page_for(engine, "?w=48&ls=30&cr=0&eb=-10&fg=1f3d73&bg=000000&cut=small&png=2048&size=60")
     p.click("#reset")
-    assert p.evaluate("betlab.getState()") == {**p.evaluate("betlab.getState()"), "S": 54, "ls": 0, "cr": 100,
+    assert p.evaluate("betlab.getState()") == {**p.evaluate("betlab.getState()"), "S": 54, "ls": 0, "cr": 100, "eb": 4,
                                                "fg": "17181b", "bg": "ffffff", "cut": "auto", "png": 512, "fit": True}
-    p.wait_for_function("location.search === '?w=54&fg=17181b&bg=ffffff&ls=0&cr=100'", timeout=3000)
+    assert p.evaluate("document.getElementById('eb-num').value") == "4"
+    p.wait_for_function("location.search === '?w=54&fg=17181b&bg=ffffff&ls=0&cr=100&eb=4'", timeout=3000)
     assert p.console_errors == []
 
 
