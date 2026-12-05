@@ -8,7 +8,7 @@ from betlab_font import build, contours, raster, reference
 # The font masters: weights S x optical sizes (opsz_h None = large, 24, 16 and 0.73 * 16 px).
 LOC = [(S, op) for S in build.WEIGHTS for _, op in build.OPSZ_MASTERS]
 IOU_LOC = LOC + [(56, None), (40, 16), (72, 16)]
-GLYPHS = ["b", "e", "t", "l", "a"]
+GLYPHS = list(reference.LETTERS)
 ROUNDS = [0.0, 0.5, 1.0]  # corner rounding: the CRNR 0, 50 and 100 masters
 SMALL_ROUNDS = [0.07, 0.25]  # between masters, where the small-radius approximation shows
 
@@ -71,7 +71,12 @@ def test_sharp_corners_have_no_fillet(S, op):
                 cur = pts[-1]
 
 
-@pytest.mark.parametrize("ch,expected", [("b", [1, -1]), ("e", [1, -1]), ("t", [1]), ("l", [1]), ("a", [1, -1])])
+HOLES = {"a": 1, "b": 1, "d": 1, "e": 1, "g": 1, "o": 1, "p": 1, "q": 1}  # letters with a closed counter
+TWO_PARTS = {"i", "j"}  # stem and dot
+
+
+@pytest.mark.parametrize("ch,expected", [(ch, [1, 1] if ch in TWO_PARTS else [1] + [-1] * HOLES.get(ch, 0))
+                                         for ch in GLYPHS])
 @pytest.mark.parametrize("S,op", LOC)
 def test_outer_ccw_holes_cw(ch, expected, S, op):
     """PostScript/UFO orientation in y-up coordinates: outer contours counter-clockwise, counters clockwise."""
