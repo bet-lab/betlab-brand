@@ -4,11 +4,36 @@ from betlab_font import build as B, reference as R, checks as C
 
 
 def test_values_at_S64():
-    """The old logo's counters (53 and 47); the e slot is 0.36 S = 23.04 (owner decision 2026-12-05; the old logo
-    had 18 = 0.28 S)."""
+    """The old logo's counters (53 and 47). The e's lower stroke runs out level into an arm, so its right gap is the
+    lower counter's height (owner decision 2026-12-05, round 12). params["slot"] keeps the old e slot 0.36 S (owner
+    decision 2026-12-05): the c is opened at that terminal height."""
     f = C.white_features(64)
-    assert round(f["e 틈"], 2) == 23.04 and round(f["e 위 속공간"], 1) == 53.0 and round(f["e 아래 속공간"], 1) == 47.0
+    assert round(f["e 위 속공간"], 1) == 53.0 and round(f["e 아래 속공간"], 1) == 47.0
+    assert f["e 틈"] == pytest.approx(f["e 아래 속공간"])
     assert R.params(54)["slot"] == pytest.approx(0.36 * 54)
+
+
+def test_new_e_arm_and_slot():
+    """The lower stroke leaves the ring's bottom (x = Rr) as a level arm of thickness T = e_tb out to x = 2 Rr (274),
+    cut vertically; the right gap runs from the arm's top to the bar's underside: 65 at S 54, EBAR 4 (spec)."""
+    p = R.full_params(54)
+    top, under = R.e_levels(54, 4)
+    assert top - under == pytest.approx(R.params(54)["bar"][1] - R.params(54)["bar"][0])
+    e = R.glyph("e", 54, ebar=4, round=0)
+    assert e.bounds[2] == pytest.approx(274) and e.bounds[1] == pytest.approx(0, abs=1e-6)
+    assert under - p["e_tb"] == pytest.approx(65, abs=0.5)
+    assert C.white_features(54, None, 4)["e 틈"] == pytest.approx(under - p["e_tb"])
+    # the arm: ink along the bottom from the ring's bottom to the right end, white just above it under the bar
+    from shapely.geometry import Point
+    for x in (140, 200, 270):
+        assert e.contains(Point(x, p["e_tb"] / 2)) and not e.contains(Point(x, p["e_tb"] + 1))
+
+
+def test_e_does_not_follow_opsz():
+    """Only the c keeps the old slot rule; the e's outline is the same at every size."""
+    for S in (32, 54, 80):
+        for op in (11.68, 16, 24, 30):
+            assert R.glyph("e", S, op, ebar=4).symmetric_difference(R.glyph("e", S, None, ebar=4)).area < 1e-6
 
 
 def test_square_root_contrast_above_64():
