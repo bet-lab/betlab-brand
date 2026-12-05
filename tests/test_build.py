@@ -212,3 +212,18 @@ def test_static_skips_axes_the_font_lacks(built, tmp_path):
     three.save(str(path))
     static = TTFont(build.build_static(path))
     assert "fvar" not in static and static.getGlyphOrder() == build.GLYPH_ORDER
+
+
+@pytest.mark.parametrize("crnr", [0, 50, 100])
+@pytest.mark.parametrize("h", [24, 24.5, 25, 26])
+@pytest.mark.parametrize("S", [69, 70, 72])
+def test_e_across_the_small_cut_slot_branch_point(built, S, h, crnr):
+    """At the h 24 master the small cut's slot max(0.28 S, 1.3 * 365 / h) switches branch at S 70.30, between the
+    S 64 and S 80 masters, and keeps that kink through the transition. The e-only source at build.KINK_S keeps the
+    e within 1 drawing unit of the oracle (Hausdorff) and its slot within 1 font unit of the rule; without it the
+    slot was 41.73 instead of 39.53 at S 70, h 25 and the e 1.27 units off at S 70.3, h 24, CRNR 0."""
+    inst = instance(built.with_suffix(".ttf"), S * 10, h / 0.73, crnr)
+    ref = reference.glyph("e", S, h, crnr / 100)
+    d = outline_of(inst, "e", unscale=2.0).boundary.hausdorff_distance(ref.boundary)
+    assert d <= 1.0, d
+    assert e_slot(inst) == pytest.approx(2 * reference.params(S, h)["slot"], abs=1.0)
