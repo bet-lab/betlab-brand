@@ -377,3 +377,22 @@ def test_unique_ids_differ_and_end_with_postscript_name(built, tmp_path):
         assert uid.endswith(ps) and ";BETL;" in uid
         ids.append(uid)
     assert ids[0] != ids[1]
+
+
+def _font_files(built):
+    static = built.with_name(f"betlabSans-S{export.LOGO_S}")
+    return [built, built.with_suffix(".ttf"), static.with_suffix(".woff2"), static.with_suffix(".ttf")]
+
+
+def test_license_names(built):  # OFL 1.1 with Reserved Font Name "betlab" (2026-12-05 owner decision)
+    first = (Path(__file__).resolve().parent.parent / "OFL.txt").read_text(encoding="utf-8").splitlines()[0]
+    for path in _font_files(built):
+        n = TTFont(path)["name"]
+        assert n.getDebugName(0) == first, path.name
+        assert n.getDebugName(13) == "This Font Software is licensed under the SIL Open Font License, Version 1.1."
+        assert n.getDebugName(14) == "https://openfontlicense.org/open-font-license-official-text/"
+
+
+def test_embedding_is_unrestricted(built):  # OS/2.fsType 0 (installable); OFL does not allow restricting embedding
+    for path in _font_files(built):
+        assert TTFont(path)["OS/2"].fsType == 0, path.name

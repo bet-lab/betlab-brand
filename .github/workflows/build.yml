@@ -35,6 +35,7 @@ jobs:
             dist/font/
             dist/logo/
             dist/paths/
+            site/license/
       - uses: actions/upload-pages-artifact@v5
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         with:

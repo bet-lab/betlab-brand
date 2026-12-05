@@ -2,6 +2,8 @@
 name = "betlab-font"
 version = "0.1.0"
 description = "betlab wordmark system typeface: oracle geometry, checks, and variable-font build"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "shapely",
@@ -25,3 +27,8 @@ packages = ["src/betlab_font"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/pyproject.toml", "/README.md", "/LICENSE", "/OFL.txt"]
+# The editor tests serve the repository's site/ (with its vendored libraries), which the sdist does not carry.
+exclude = ["/tests/test_editor.py"]
