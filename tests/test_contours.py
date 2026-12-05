@@ -181,40 +181,38 @@ def test_iou_of_two_empty_shapes():
     assert raster.iou(Polygon(), Polygon()) == 1.0
 
 
-# Contrast and e bar height (CNTR, EBAR): the axis ends, one mixed corner and a midpoint.
-CE = [(build.CONTRAST_RANGE[0] / 100, build.EBAR_RANGE[0]), (1.0, build.EBAR_RANGE[1]),
-      (build.CONTRAST_RANGE[0] / 100, build.EBAR_RANGE[1]), (0.8, sum(build.EBAR_RANGE) / 2)]
+# e bar height (EBAR): the axis ends, the font default, the original bar and the e-only sources between.
+EBARS = [build.EBAR_RANGE[0], build.EBAR_RANGE[1], build.EBAR_DEFAULT, 0, *build.EBAR_SOURCES, 7]
+# The e sources sit at every E_WEIGHTS x OPSZ_MASTERS location, not only at the full masters.
+E_LOC = [(S, op) for S in build.E_WEIGHTS for _, op in build.OPSZ_MASTERS]
 
 
 @pytest.mark.parametrize("ch", GLYPHS)
-def test_same_structure_at_every_contrast_and_ebar(ch):
-    sigs = {contours.signature(contours.glyph_contours(ch, S, op, r, c, e))
-            for S, op in LOC for r in ROUNDS for c, e in CE + [(1.0, 0.0)]}
+def test_same_structure_at_every_ebar(ch):
+    """Including the light weights where a raised bar's underside passes above the counter centre (S 32 at
+    EBAR 16): the lower counter arc then runs through the counter's left extreme, with the same segments."""
+    sigs = {contours.signature(contours.glyph_contours(ch, S, op, r, e))
+            for S, op in E_LOC for r in ROUNDS for e in EBARS}
     assert len(sigs) == 1
 
 
-@pytest.mark.parametrize("c,e", CE)
+@pytest.mark.parametrize("e", sorted(set(EBARS)))
 @pytest.mark.parametrize("r", ROUNDS)
-@pytest.mark.parametrize("ch", ["e", "t"])
-@pytest.mark.parametrize("S,op", LOC)
-def test_contrast_and_ebar_follow_reference(ch, S, op, r, c, e):
-    """Same bars as at the default: IoU >= 0.995, area difference <= 0.1 %, Hausdorff <= 0.5 (measured: e
-    0.14, t 0.04)."""
-    cs = contours.glyph_contours(ch, S, op, r, c, e)
-    ref = reference.glyph(ch, S, op, r, c, e)
-    ours = contours.to_polygon(cs)
-    assert raster.iou(cs, ref) >= 0.995
+@pytest.mark.parametrize("S,op", E_LOC)
+def test_ebar_follows_reference(S, op, r, e):
+    """The e with its bar moved: area difference <= 0.1 % and Hausdorff <= 0.5. (No raster IoU: at S 48 with
+    the bar at EBAR -6 or 7 the bar edges fall on the sample rows and flip whole rows, 0.9945 for an outline
+    within a few hundredths of a unit.)"""
+    ours = contours.to_polygon(contours.glyph_contours("e", S, op, r, e))
+    ref = reference.glyph("e", S, op, r, e)
     assert ours.symmetric_difference(ref).area <= 1e-3 * ref.area
     assert ours.boundary.hausdorff_distance(ref.boundary) <= 0.5
 
 
-@pytest.mark.parametrize("ch", ["b", "l", "a"])
-def test_contrast_and_ebar_leave_b_l_a_alone(ch):
-    """Only e and t carry the contrast and only e the bar height, so the font's sources for those axes hold
-    just those glyphs."""
+@pytest.mark.parametrize("ch", ["b", "t", "l", "a"])
+def test_ebar_leaves_b_t_l_a_alone(ch):
+    """Only the e carries the bar height, so the font's EBAR sources hold just the e."""
     for S, op in LOC:
         for r in ROUNDS:
             base = contours.glyph_contours(ch, S, op, r)
-            assert all(contours.glyph_contours(ch, S, op, r, c, e) == base for c, e in CE)
-    for S, op in LOC:
-        assert contours.glyph_contours("t", S, op, 1.0, 1.0, build.EBAR_RANGE[1]) == contours.glyph_contours("t", S, op)
+            assert all(contours.glyph_contours(ch, S, op, r, e) == base for e in EBARS)

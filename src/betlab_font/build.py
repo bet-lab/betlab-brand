@@ -3,10 +3,8 @@
 Axes: wght = 10 S (stroke thickness S in drawing units), opsz = CSS font-size in px, with the wordmark
 height h = 0.73 * font-size, and CRNR ("Corner") = 100 x the corner rounding: 100 = the full fillets
 (the default look), 0 = sharp corners. Masters sit on a full grid of WEIGHTS x OPSZ_MASTERS x CORNERS
-(48 masters), so the font interpolates trilinearly inside each cell. CNTR ("Contrast") = 100 x the
-horizontal-stroke contrast (60..100, e and t only) and EBAR ("E Bar") = the e bar moved up in drawing units
-(0..6, e only) are carried by sparse sources holding just those glyphs at every master location
-(`sparse_sources`). Drawing units (365 = ascender) are scaled by FONT_SCALE.
+(48 masters), so the font interpolates trilinearly inside each cell. EBAR ("E Bar") = the e bar moved up in
+drawing units (-10..16, default 4, e only) is carried by sparse sources holding just the e (`sparse_sources`). Drawing units (365 = ascender) are scaled by FONT_SCALE.
 
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
 the static default-weight instance OUT_DIR/betlabWordmarkDraft-S54.ttf and .woff2)
@@ -22,7 +20,7 @@ from fontTools.ttLib import TTFont, woff2
 from fontTools.varLib import instancer
 
 from . import reference
-from .export import LOGO_FS, LOGO_S
+from .export import LOGO_EBAR, LOGO_FS, LOGO_S
 from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notdef
 
 FONT_SCALE = 2  # drawing 365 -> 730 font units
@@ -52,30 +50,25 @@ DEFAULT = (64, reference.NORMAL_FS)  # (S, opsz): wght 640, opsz 56 (and CRNR 10
 CORNER_TAG, CORNER_NAME = "CRNR", "Corner"
 CORNERS = (0, 50, 100)
 CORNER_DEFAULT = 100
-# Horizontal-stroke contrast: CNTR user value = 100 x contrast (reference.params), 100 = today's strokes,
-# 60 = the lightest (e bar, e top/bottom and t crossbar at 0.6 of their thickness). Below about 0.57 the
-# corner radius would follow the thinner bar and change b, l and a too; at 0.6 it is still 0.2 S.
-CONTRAST_TAG, CONTRAST_NAME = "CNTR", "Contrast"
-CONTRAST_RANGE = (60, 100)
-CONTRAST_DEFAULT = 100
-# e bar height: EBAR user value = ebar, drawing units up. The axis must keep checks.verdict passing at every
-# weight and contrast: at S 80 and CNTR 100 the lower opening is already at its limit (0.45 S, room 0.38
-# down) and the upper counter has 7.09 of room up (checks.ebar_room), so the bar can only move up, by at
-# most 6 (about 1 unit of margin). At CNTR 60 or at lighter weights there is far more room.
+# e bar height: EBAR user value = ebar, drawing units up from the original bar (negative = down); default +4
+# (owner decision 2026-12-05). The range keeps checks.verdict passing up to S 70, the editor's heaviest weight
+# (checks.ebar_room: at S 70 there is 11.38 of room down and 17.65 up). Heavier, the font still draws it, but
+# at S 72 EBAR -10 closes the lower opening below 0.45 S, and from about S 71.5 EBAR 16 the upper counter.
 EBAR_TAG, EBAR_NAME = "EBAR", "E Bar"
-EBAR_RANGE = (0, 6)
-EBAR_DEFAULT = 0
-# Sparse sources (only the glyphs an axis changes) at every (wght, opsz, CRNR) master location, on the grid
-# CONTRAST_SOURCES x EBAR_SOURCES. The ends alone are not enough: where the e's slot bottom nears the counter
-# bottom, the lower terminal's end slides along the slot bottom as a square root, so with CNTR 60 and 100
-# only the e was 9.97 drawing units off the oracle at CNTR 80 (S 80, font-size 16) and 2.65 even in the
-# normal cut; with CNTR 80 added, 4.85 at CNTR 90. EBAR 0 and 6 alone left 2.53 at EBAR 3 (S 80, size 16).
-# Near CNTR 100 at the heavy weights and the small cut the lower terminal's tangency moves sharply (the
-# deep-slot regime): with 60, 80, 90 and 100 the e was 3.13 drawing units off at CNTR 97 (S 80, font-size 16,
-# EBAR 0); with 95 added 2.66 at CNTR 98, with 95 and 98 still 1.55 at CNTR 97. With 95, 97 and 99 the worst
-# error over CNTR 90..100 x EBAR 0/3/6 x S 64/80 x CRNR 0/50/100 at the opsz masters is 0.87.
-CONTRAST_SOURCES = (60, 80, 90, 95, 97, 99, 100)
-EBAR_SOURCES = (0, 3, 6)
+EBAR_RANGE = (-10, 16)
+EBAR_DEFAULT = 4
+# Sparse e-only sources on the grid E_WEIGHTS x OPSZ_MASTERS x CORNERS x EBAR_SOURCES (the full masters are the
+# EBAR_DEFAULT layer of it at WEIGHTS). varLib needs the grid complete: a source missing at one opsz or weight
+# makes the neighbours' regions spill over (6.6 drawing units off at S 32, font-size 16, with extra weights at
+# font-size 16 only). Measured against the oracle e (Hausdorff, simulated with varLib's own model) over S 32..70,
+# every opsz master, CRNR 0/50/100 and EBAR -10..16: with the WEIGHTS alone 2.1 off at font-size 22 (S 70) and
+# 5.4 at font-size 16; with the S 40/56/72 e sources the worst outside font-size 16 is 0.54. At font-size 16
+# (h 11.68 px), S 57..70 with EBAR <= 2, the slot bottom crosses the counter bottom (the "deep slot" switch of
+# contours._e), where the lower terminal moves as a square root and no affordable grid follows it: the worst
+# there is 3.2 drawing units (0.1 px at that size; S 63, EBAR -10, CRNR 0). Doubling the sources only brings
+# that to 2.8.
+E_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)
+EBAR_SOURCES = (-10, -6, -2, 4, 10, 16)
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -93,20 +86,20 @@ def _draw(pen, contours: list[Contour], dx: float) -> None:
 
 
 def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_DEFAULT,
-           contrast: float = CONTRAST_DEFAULT, ebar: float = EBAR_DEFAULT,
-           glyphs: tuple[str, ...] | None = None) -> ufoLib2.Font:
+           ebar: float = EBAR_DEFAULT, glyphs: tuple[str, ...] | None = None) -> ufoLib2.Font:
     """One master UFO. Sidebearings are G/2 on each side of the glyph's nominal box (the oracle word's
     spacing); `l` is lw wide on a nominal width S, so it reaches (lw - S)/2 into each sidebearing.
-    `corner` is the CRNR value (0..100), `contrast` the CNTR value (60..100), `ebar` the EBAR value; spacing
-    depends on none of them. `glyphs` (of "betla") makes a sparse source holding only those glyphs."""
+    `corner` is the CRNR value (0..100), `ebar` the EBAR value; spacing depends on neither (nor does the e's,
+    on the weight: its advance is 2 Rr + G). `glyphs` (of "betla") makes a sparse source holding only those
+    glyphs."""
     p = reference.full_params(S, opsz_h)
     G = p["G"]
     bearings = reference.sidebearings(S, opsz_h)
     font = ufoLib2.Font()
     info = font.info
     info.familyName = FAMILY
-    info.styleName = ("Regular" if (S, opsz, corner, contrast, ebar) == (*DEFAULT, CORNER_DEFAULT, *_NEW_DEFAULTS)
-                      else f"wght{10 * S:g} opsz{opsz:.2f} CRNR{corner:g} CNTR{contrast:g} EBAR{ebar:g}")
+    info.styleName = ("Regular" if (S, opsz, corner, ebar) == (*DEFAULT, CORNER_DEFAULT, EBAR_DEFAULT)
+                      else f"wght{10 * S:g} opsz{opsz:.2f} CRNR{corner:g} EBAR{ebar:g}")
     info.versionMajor, info.versionMinor = 0, 1
     info.unitsPerEm, info.ascender, info.descender, info.xHeight = UPM, ASCENDER, DESCENDER, X_HEIGHT
     info.openTypeOS2TypoLineGap = 0  # line box = the wordmark box (hhea ascent 730, descent 0, no gap)
@@ -123,7 +116,7 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
         if glyphs is not None and ch not in glyphs:
             continue
         g = font.newGlyph(ch)
-        _draw(g.getPen(), glyph_contours(ch, S, opsz_h, corner / 100, contrast / 100, ebar), lsb)
+        _draw(g.getPen(), glyph_contours(ch, S, opsz_h, corner / 100, ebar), lsb)
         g.width = advance * FONT_SCALE
     for name, code in UNICODES.items():
         if name in font:
@@ -131,22 +124,11 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     return font
 
 
-_NEW_DEFAULTS = (CONTRAST_DEFAULT, EBAR_DEFAULT)
-
-
-def sparse_sources() -> list[tuple[float, float, tuple[str, ...]]]:
-    """(CNTR, EBAR, glyphs) of the sparse sources added at every (wght, opsz, CRNR) master location. The e
-    is in every one: its bar ends, fillets and counter angles depend on CNTR and EBAR together. The t only
-    changes with CNTR, and linearly (its crossbar edges are straight lines a fixed fillet apart), so it
-    needs the CNTR ends at EBAR 0 only; b, l and a never change."""
-    out = []
-    for contrast in CONTRAST_SOURCES:
-        for ebar in EBAR_SOURCES:
-            if (contrast, ebar) == _NEW_DEFAULTS:
-                continue
-            t = ebar == EBAR_DEFAULT and contrast in CONTRAST_RANGE
-            out.append((contrast, ebar, ("e", "t") if t else ("e",)))
-    return out
+def sparse_sources() -> list[tuple[float, float]]:
+    """(S, EBAR) of the e-only sources added at every (opsz, CRNR) master location: the grid E_WEIGHTS x
+    EBAR_SOURCES without the full masters (WEIGHTS at EBAR_DEFAULT). Only the e changes with EBAR."""
+    return [(S, ebar) for S in E_WEIGHTS for ebar in EBAR_SOURCES
+            if not (S in WEIGHTS and ebar == EBAR_DEFAULT)]
 
 
 def write_masters(out_dir: Path) -> Path:
@@ -157,25 +139,22 @@ def write_masters(out_dir: Path) -> Path:
     for tag, name, lo, default, hi in (("wght", "Weight", 10 * WEIGHTS[0], 10 * DEFAULT[0], 10 * WEIGHTS[-1]),
                                        ("opsz", "Optical size", OPSZ_MASTERS[0][0], DEFAULT[1], OPSZ_MASTERS[-1][0]),
                                        (CORNER_TAG, CORNER_NAME, CORNERS[0], CORNER_DEFAULT, CORNERS[-1]),
-                                       (CONTRAST_TAG, CONTRAST_NAME, CONTRAST_RANGE[0], CONTRAST_DEFAULT, CONTRAST_RANGE[1]),
                                        (EBAR_TAG, EBAR_NAME, EBAR_RANGE[0], EBAR_DEFAULT, EBAR_RANGE[1])):
         axis = AxisDescriptor()
         axis.tag, axis.name, axis.minimum, axis.default, axis.maximum = tag, name, lo, default, hi
         doc.addAxis(axis)
-    for S in WEIGHTS:
-        for opsz, opsz_h in OPSZ_MASTERS:
-            for corner in CORNERS:
-                for contrast, ebar, glyphs in [(*_NEW_DEFAULTS, None), *sparse_sources()]:
-                    ufo = master(S, opsz, opsz_h, corner, contrast, ebar, glyphs)
-                    path = out_dir / (f"{FILE_STEM}-wght{10 * S:g}-opsz{opsz:.2f}-crnr{corner:g}"
-                                      f"-cntr{contrast:g}-ebar{ebar:g}.ufo")
-                    ufo.save(path, overwrite=True)
-                    source = SourceDescriptor()
-                    source.path, source.filename = str(path), path.name
-                    source.familyName, source.styleName = FAMILY, ufo.info.styleName
-                    source.location = {"Weight": 10 * S, "Optical size": opsz, CORNER_NAME: corner,
-                                       CONTRAST_NAME: contrast, EBAR_NAME: ebar}
-                    doc.addSource(source)
+    full = [(S, EBAR_DEFAULT, None) for S in WEIGHTS]
+    for opsz, opsz_h in OPSZ_MASTERS:
+        for corner in CORNERS:
+            for S, ebar, glyphs in full + [(S, ebar, ("e",)) for S, ebar in sparse_sources()]:
+                ufo = master(S, opsz, opsz_h, corner, ebar, glyphs)
+                path = out_dir / f"{FILE_STEM}-wght{10 * S:g}-opsz{opsz:.2f}-crnr{corner:g}-ebar{ebar:g}.ufo"
+                ufo.save(path, overwrite=True)
+                source = SourceDescriptor()
+                source.path, source.filename = str(path), path.name
+                source.familyName, source.styleName = FAMILY, ufo.info.styleName
+                source.location = {"Weight": 10 * S, "Optical size": opsz, CORNER_NAME: corner, EBAR_NAME: ebar}
+                doc.addSource(source)
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds
@@ -202,12 +181,11 @@ def build_variable(out_dir: Path) -> Path:
 
 def build_static(vf_ttf: Path) -> Path:
     """Static instance of the variable font at the placeholder default weight (export.LOGO_S), the
-    normal cut (opsz export.LOGO_FS) and the default corners (CRNR 100), written beside it as
-    STATIC_STEM.ttf and .woff2; return the TTF."""
+    normal cut (opsz export.LOGO_FS), the default corners (CRNR 100) and the logo's e bar (EBAR
+    export.LOGO_EBAR), written beside it as STATIC_STEM.ttf and .woff2; return the TTF."""
     vf_ttf = Path(vf_ttf)
     font = TTFont(vf_ttf)
-    pins = {"wght": 10 * LOGO_S, "opsz": LOGO_FS, CORNER_TAG: CORNER_DEFAULT,
-            CONTRAST_TAG: CONTRAST_DEFAULT, EBAR_TAG: EBAR_DEFAULT}
+    pins = {"wght": 10 * LOGO_S, "opsz": LOGO_FS, CORNER_TAG: CORNER_DEFAULT, EBAR_TAG: LOGO_EBAR}
     present = {a.axisTag for a in font["fvar"].axes}
     inst = instancer.instantiateVariableFont(font, {t: v for t, v in pins.items() if t in present},
                                              updateFontNames=False)

@@ -49,7 +49,7 @@ scripts/build_site.sh && uv run python -m http.server -d site -b 127.0.0.1 8000
 
 주소의 값: `w`(굵기 S), `ls`(자간), `cr`(모서리), `fg`·`bg`(16진수 색, `bg` 기본 `ffffff`), `cut`(`small`·`normal`, 없으면 자동), `png`(PNG 높이, 기본 512), `size`(미리보기 높이, 없으면 자동 맞춤). 범위를 벗어난 값은 가장 가까운 끝값으로, 읽을 수 없는 값은 기본값으로 바뀐다.
 
-GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`, 모핑용 글자별 경로 데이터 `dist/paths/betlab-paths.json`, 무게·모서리 상태별 경로)로 받을 수 있다. `main`에서 도는 실행은 자기가 빌드·시험한 `site/`만 GitHub Pages로 게시하고, 차례가 왔을 때 `main`에 더 새 커밋이 있으면 배포 잡에 들어가기 전에(기다리다 새 커밋이 오면 그 배포를 실패로 남기고) `main` 최신으로 워크플로를 다시 돌려 결국 시험을 통과한 최신이 게시되는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
+GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`, 모핑용 글자별 경로 데이터 `dist/paths/betlab-paths.json`, 무게·모서리·e 가로줄 상태별 경로)로 받을 수 있다. `main`에서 도는 실행은 자기가 빌드·시험한 `site/`만 GitHub Pages로 게시하고, 차례가 왔을 때 `main`에 더 새 커밋이 있으면 배포 잡에 들어가기 전에(기다리다 새 커밋이 오면 그 배포를 실패로 남기고) `main` 최신으로 워크플로를 다시 돌려 결국 시험을 통과한 최신이 게시되는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
 
 ## 게시되는 파일
 
@@ -58,7 +58,7 @@ GitHub Pages 뿌리 기준 경로다.
 | 경로 | 내용 |
 | --- | --- |
 | `index.html` | 워드마크 편집 페이지 |
-| `font/betlabWordmarkDraft-VF.woff2`, `font/betlabWordmarkDraft-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~56 — CSS font-size px, 56부터 보통 판, 모서리 `CRNR` 0~100 — 100은 지금의 둥근 모서리, 0은 날카롭게 자른 모서리, 가로획 대비 `CNTR` 60~100 — 100은 지금 두께, 낮출수록 e 가로줄·e 위아래·t 가로획이 세로획보다 얇다, e 가로줄 높이 `EBAR` 0~6 — 그림 단위로 e 가로줄을 위로 올린다, 기본 0) |
+| `font/betlabWordmarkDraft-VF.woff2`, `font/betlabWordmarkDraft-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~56 — CSS font-size px, 56부터 보통 판, 모서리 `CRNR` 0~100 — 100은 지금의 둥근 모서리, 0은 날카롭게 자른 모서리, e 가로줄 높이 `EBAR` −10~16 — 원래 높이에서 그림 단위로 e 가로줄을 올리고(+) 내린다(−), 기본 +4) |
 | `font/betlabWordmarkDraft-S54.woff2`, `font/betlabWordmarkDraft-S54.ttf` | 기본 굵기(S 54, 보통 판) 정적 서체 |
 | `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 밝은 바탕용 워드마크 |
 | `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 어두운 바탕용 워드마크 |
@@ -66,7 +66,9 @@ GitHub Pages 뿌리 기준 경로다.
 
 가변 서체의 기본값은 마스터에 맞춰 굵기 640(S 64)이고, 로고와 편집 페이지의 기본은 S 54다. 서체를 웹에 넣을 때는 `font-weight: 540`을 주거나 S54 정적 파일을 쓴다.
 
-크기 축은 워드마크 높이 24 px(font-size 32.88)까지 작은 판이고, 41 px(font-size 56)부터 보통 판이다. 그 사이에서는 e 틈이 작은 판 값에서 보통 판 값(0.28 S)으로 서서히 좁아져, 가장 가는 S 32에서도 e 틈이 1 px 아래로 내려가지 않는다. 로고 파일은 보통 판(opsz 56)이라 전과 같다.
+크기 축은 워드마크 높이 24 px(font-size 32.88)까지 작은 판이고, 41 px(font-size 56)부터 보통 판이다. 그 사이에서는 e 틈이 작은 판 값에서 보통 판 값(0.28 S)으로 서서히 좁아져, 가장 가는 S 32에서도 e 틈이 1 px 아래로 내려가지 않는다. 로고 파일은 보통 판(opsz 56)이다.
+
+e 가로줄은 원래 높이보다 그림 단위 4만큼 올린 것이 기본이다(서체 기본값 `EBAR` 4, 로고 파일·S54 정적 판·경로 데이터의 기본 상태). 축은 −10(아래)~16(위)이고, 편집 페이지의 굵기 상한 S 70까지는 e 위·아래 속공간이 모두 0.45·S 이상이다. 서체는 S 80까지 그리지만 S 72에서 −10이면 e 아래 속공간이, S 80에서 16이면 위 속공간도 그 기준 아래로 줄어든다.
 
 ## PoC 다시 만들기
 

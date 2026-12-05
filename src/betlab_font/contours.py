@@ -292,6 +292,8 @@ def _e(p: dict) -> list[Contour]:
                 o3 = _ellipse_point(C, rx, ry, t3, c)
 
     t_end = ellipse_deg_at(y_bot, right=False)  # bar underside meets the counter on the left (sharp)
+    if t_end > 0:  # a raised bar (light weight, ebar up) puts its underside above the centre: keep the angle
+        t_end -= 360  # continuous through the left extreme (-180), so the lower counter arc still runs clockwise
     start = _ellipse_point(C, rx, ry, t_end)
     o1, bar_end, on_circle1 = _circle_fillet(C, R, y_bot, c, above=True)
     o2, slot_end, on_circle2 = _circle_fillet(C, R, yb, c, above=False)
@@ -304,7 +306,7 @@ def _e(p: dict) -> list[Contour]:
     # The circle's inner on-curve points sit at its four extremes in every master. Points that slide along
     # the circle between masters would interpolate along a chord and cut into the ring (IoU 0.983 at S 48
     # between the S 32 and S 64 masters), and on-curve extremes keep the control box equal to the ink box.
-    # A thin or raised bar (low contrast, ebar up) can put the fillet's end above the right extreme (a1 > 0):
+    # A raised bar (ebar up, light weights) can put the fillet's end above the right extreme (a1 > 0):
     # the right extreme then lies in the slot, the ink's rightmost point is the fillet's end itself, and the
     # piece up to the extreme becomes a zero-length curve there, so the structure stays the same.
     outer = Pen(start).line_to(bar_end).arc_to(on_circle1, o1, pieces=1)
@@ -365,12 +367,11 @@ def notdef() -> list[Contour]:
 
 
 def glyph_contours(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0,
-                   contrast: float = 1.0, ebar: float = 0.0) -> list[Contour]:
+                   ebar: float = 0.0) -> list[Contour]:
     """Contours of one glyph at weight S, optical size opsz_h and corner rounding `round` (1 = the full
-    fillets, 0 = sharp corners), in drawing units (y up, box left x = 0). `contrast` (horizontal-stroke
-    thickness factor, e and t) and `ebar` (e bar moved up, drawing units) as in `reference.params`; the
-    point structure does not depend on them either."""
-    return _GLYPH[ch](full_params(S, opsz_h, round, contrast, ebar))
+    fillets, 0 = sharp corners), in drawing units (y up, box left x = 0). `ebar` (e bar moved up, drawing
+    units; negative = down) as in `reference.params`; the point structure does not depend on it either."""
+    return _GLYPH[ch](full_params(S, opsz_h, round, ebar))
 
 
 def signature(contours: list[Contour]) -> tuple:

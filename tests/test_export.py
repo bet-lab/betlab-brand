@@ -95,49 +95,49 @@ def test_corner_cuts_the_wordmark_sharp(built):
 
 
 def test_two_axis_font_still_exports(built, tmp_path):
-    """A font without the CRNR axis (the older wght/opsz build) draws at the default corner; other corners fail clearly."""
+    """A font without the CRNR and EBAR axes (an instance pinned at their defaults) draws at the default corner
+    and e bar; other values fail clearly."""
     import pytest
     from fontTools.ttLib import TTFont
     from fontTools.varLib import instancer
 
-    two = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CRNR": 100, "CNTR": 100, "EBAR": 0})
+    two = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CRNR": 100, "EBAR": export.LOGO_EBAR})
     assert {a.axisTag for a in two["fvar"].axes} == {"wght", "opsz"}
     path = tmp_path / "two-axis.ttf"
     two.save(path)
     assert export.wordmark_svg(56, 56, font=path) == _svg(built, 56, 56)
     with pytest.raises(ValueError, match="no corner axis"):
         export.wordmark_svg(56, 56, font=path, corner=0)
-    with pytest.raises(ValueError, match="no contrast axis"):
-        export.wordmark_svg(56, 56, font=path, contrast=60)
-    with pytest.raises(ValueError, match="no e bar axis"):
+    with pytest.raises(ValueError, match=r"no e bar axis \(EBAR\), so ebar=6"):
         export.wordmark_svg(56, 56, font=path, ebar=6)
 
 
 def test_three_axis_font_still_exports(built, tmp_path):
-    """A font with CRNR but without CNTR and EBAR (the build before them) draws at their defaults and refuses others."""
+    """A font with CRNR but without EBAR draws at the logo's e bar and refuses others."""
     import pytest
     from fontTools.ttLib import TTFont
     from fontTools.varLib import instancer
 
-    three = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"CNTR": 100, "EBAR": 0})
+    three = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"EBAR": export.LOGO_EBAR})
     path = tmp_path / "three-axis.ttf"
     three.save(path)
     assert export.wordmark_svg(56, 56, font=path, corner=0) == _svg(built, 56, 56, corner=0)
-    with pytest.raises(ValueError, match=r"no contrast axis \(CNTR\), so contrast=70"):
-        export.wordmark_svg(56, 56, font=path, contrast=70)
     with pytest.raises(ValueError, match="no e bar axis"):
-        export.wordmark_svg(56, 56, font=path, ebar=3)
+        export.wordmark_svg(56, 56, font=path, ebar=0)
 
 
-def test_contrast_and_ebar_change_the_wordmark(built):
-    """The defaults are the logo; CNTR 60 thins the e and t, EBAR moves the e bar; the spacing stays."""
+def test_ebar_changes_the_wordmark(built):
+    """The default e bar is the logo's (LOGO_EBAR 4); EBAR -10 and 16 move it down and up; the spacing stays.
+    The contrast parameter is gone with the CNTR axis."""
+    import pytest
+
     base = _svg(built, 56, 56)
-    assert base == _svg(built, 56, 56, contrast=100, ebar=0)
-    light, raised = _svg(built, 56, 56, contrast=60), _svg(built, 56, 56, ebar=6)
-    assert light != base and raised != base and light != raised
-    assert _view_box(light) == _view_box(raised) == _view_box(base)
-    ink = [int((np.asarray(_alpha(export.png(svg, 365))) > 127).sum()) for svg in (base, light)]
-    assert ink[1] < ink[0]  # thinner horizontals, less ink
+    assert export.LOGO_EBAR == 4 and base == _svg(built, 56, 56, ebar=4)
+    low, high = _svg(built, 56, 56, ebar=-10), _svg(built, 56, 56, ebar=16)
+    assert len({base, low, high, _svg(built, 56, 56, ebar=0)}) == 4
+    assert _view_box(low) == _view_box(high) == _view_box(base)
+    with pytest.raises(TypeError):
+        _svg(built, 56, 56, contrast=60)
 
 
 def _svg_ink(d: str):
@@ -160,10 +160,10 @@ def _lerp(a, b, t):
 
 
 def test_logo_files_stay_the_normal_cut(built):
-    """The logo files (S 54, opsz LOGO_FS = 56) are the normal-cut outline as before the transition: every glyph
-    of the light SVG within 0.5 font units (Hausdorff) of the opsz_h None contours, interpolated from the S 48 and
-    S 64 masters to S 54 the way the font does (the e is not linear in S: against glyph_contours(54) directly it
-    is 1.3 units off, the same before and after). Larger font-sizes clamp to the same file."""
+    """The logo files (S 54, opsz LOGO_FS = 56, EBAR LOGO_EBAR = 4) are the normal-cut outline: every glyph of the
+    light SVG within 0.5 font units (Hausdorff) of the opsz_h None contours at ebar 4, interpolated to S 54 the way
+    the font does, from the S 48 and S 64 masters, the e from its S 48 and S 56 sources (the e is not linear in S).
+    Larger font-sizes clamp to the same file."""
     from shapely import affinity
 
     from betlab_font import contours, reference
@@ -172,12 +172,15 @@ def test_logo_files_stay_the_normal_cut(built):
     svg = _svg(built, export.LOGO_S, export.LOGO_FS)
     assert svg == _svg(built, export.LOGO_S, 200)
     paths = [p.get("d") for p in ET.fromstring(svg).iter(f"{SVG}path")]
-    t = (export.LOGO_S - 48) / 16
+    E = export.LOGO_EBAR
     lo, hi = reference.sidebearings(48), reference.sidebearings(64)
     x = 0
     for ch, d in zip("betlab", paths):
-        lsb, advance = ((1 - t) * lo[ch][i] + t * hi[ch][i] for i in (0, 1))
-        truth = contours.to_polygon(_lerp(contours.glyph_contours(ch, 48, None), contours.glyph_contours(ch, 64, None), t))
+        top = 56 if ch == "e" else 64
+        t = (export.LOGO_S - 48) / (top - 48)
+        lsb, advance = ((1 - t) * lo[ch][i] + t * hi[ch][i] for i in (0, 1))  # spacing does not depend on S
+        truth = contours.to_polygon(_lerp(contours.glyph_contours(ch, 48, None, 1.0, E),
+                                          contours.glyph_contours(ch, top, None, 1.0, E), t))
         truth = affinity.affine_transform(truth, [2, 0, 0, -2, 2 * (x + lsb), 730])
         assert _svg_ink(d).boundary.hausdorff_distance(truth.boundary) <= 0.5, ch
         x += advance
