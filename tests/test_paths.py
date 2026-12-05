@@ -4,7 +4,7 @@ from helpers import area_iou
 
 from betlab_font import contours, export, raster, reference
 
-NORMAL = [s for s in export.PATH_STATES if s[1] == 33 and s[3] == 100]
+NORMAL = [s for s in export.PATH_STATES if s[1] == 56 and s[3] == 100]
 TOKEN = re.compile(r"([MLCZ])([^MLCZ]*)")
 
 
@@ -62,7 +62,7 @@ def test_d_matches_contours():
 
 
 def test_corner_midpoint_matches_round_half():
-    paths = export.glyph_paths([(56, 33, None, 0), (56, 33, None, 100)])
+    paths = export.glyph_paths([(56, 56, None, 0), (56, 56, None, 100)])
     for ch, (sharp, rnd) in paths.items():
         lsb = reference.sidebearings(56)[ch][0]
         mid = [[a[0], *[(x + y) / 2 for x, y in zip(a[1:], b[1:])]] for a, b in zip(sharp["commands"], rnd["commands"])]
@@ -78,9 +78,9 @@ def test_paths_json_state_contract(tmp_path):
     assert data["upm"] == 1000 and data["ascender"] == 730
     assert "spacing" in data and "interpolation" in data
     expected = (
-        {(S, 33, 100) for S in (32, 48, 56, 64, 72, 80)}
+        {(S, 56, 100) for S in (32, 48, 56, 64, 72, 80)}
         | {(S, 16, 100) for S in (32, 64, 80)}
-        | {(S, 33, c) for S in (32, 56, 80) for c in (0, 50)}
+        | {(S, 56, c) for S in (32, 56, 80) for c in (0, 50)}
     )
     assert len(expected) == 15
     for g in "betla":

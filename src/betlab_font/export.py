@@ -25,12 +25,13 @@ from .contours import glyph_contours
 
 DEFAULT_FONT = Path(__file__).resolve().parents[2] / "dist/font/betlabWordmarkDraft-VF.ttf"
 HEIGHT = 730  # wordmark box height in font units
-OPSZ_RANGE = (16, 33)
+OPSZ_RANGE = (16, reference.NORMAL_FS)  # font-size 56 and up: the normal cut
 
 # Placeholder colours and weight: open decisions of the user, kept in one place.
 FG_LIGHT_BG = "#17181b"  # ink on light backgrounds
 FG_DARK_BG = "#ffffff"  # ink on dark backgrounds
-LOGO_S, LOGO_FS = 54, 33  # default weight (stroke thickness S, owner decision 2026-12-04) and size of the logo files
+LOGO_S, LOGO_FS = 54, reference.NORMAL_FS  # default weight (stroke thickness S, owner decision 2026-12-04) and size
+# of the logo files: the normal cut (opsz 56)
 LOGO_PNG_HEIGHT = 256
 FAVICON_FG = FG_LIGHT_BG
 FAVICON_SIZES = (16, 32)
@@ -166,9 +167,9 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 # Every state carries its CRNR value (`corner`, round = CRNR / 100): the weight states are fully rounded
 # (CRNR 100), plus normal-cut corner states S 32/56/80 at CRNR 0 and 50. Command structure is identical in all.
 PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
-PATH_STATES = tuple((S, 33, None, 100) for S in (32, 48, 56, 64, 72, 80)) + \
+PATH_STATES = tuple((S, 56, None, 100) for S in (32, 48, 56, 64, 72, 80)) + \
     tuple((S, 16, 0.73 * 16, 100) for S in (32, 64, 80)) + \
-    tuple((S, 33, None, c) for c in (0, 50) for S in (32, 56, 80))  # (S, opsz, opsz_h, CRNR)
+    tuple((S, 56, None, c) for c in (0, 50) for S in (32, 56, 80))  # (S, opsz, opsz_h, CRNR)
 PATH_GLYPHS = "betla"
 
 
@@ -218,7 +219,7 @@ def write_paths_json(out_dir: Path) -> Path:
             advance="2 (w + G), w the nominal width in drawing units, G the gap in drawing units"),
         interpolation="Pick the axis to interpolate (S, opsz or corner), then use the two states that bracket "
                       "the target and share the other two axis values. The full e weight ladder "
-                      "(32, 48, 56, 64, 72, 80) exists only at opsz 33, corner 100.",
+                      "(32, 48, 56, 64, 72, 80) exists only at opsz 56 (the normal cut), corner 100.",
         glyphs=glyph_paths())
     path = out_dir / "betlab-paths.json"
     path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")

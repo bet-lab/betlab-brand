@@ -39,9 +39,12 @@ WEIGHTS = (32, 48, 64, 80)
 # (opsz user value, opsz_h for the oracle). Below h = 24 px the small cut widens the e slot and the
 # letter gaps as 1 / h. Masters at h 11.68 (font-size 16, the axis minimum), 16 and 24 follow that
 # curve: without the h 24 master the e slot at h 24 interpolates to 0.61 px (S 32); without the h 16
-# master the e drifts to IoU 0.984 at h 16 (S 48). From font-size 24 / 0.73 to 33 it is the normal cut.
-OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (33, None))
-DEFAULT = (64, 33)  # (S, opsz): wght 640, opsz 33 (and CRNR 100)
+# master the e drifts to IoU 0.984 at h 16 (S 48). From font-size 24 / 0.73 to 56 (h 24 to 40.88) the
+# oracle's e slot shrinks linearly in font-size to the normal cut (reference.NORMAL_FS), so plain
+# interpolation between the h 24 master and the normal master at 56 reproduces it (the e within 0.15
+# drawing units of the oracle there; nothing else changes between them).
+OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (reference.NORMAL_FS, None))
+DEFAULT = (64, reference.NORMAL_FS)  # (S, opsz): wght 640, opsz 56 (and CRNR 100)
 # Corner axis: CRNR user value = 100 x round (reference.params). The fillets shrink linearly with round,
 # so two masters would carry it, but the e's fillets onto its outer circle slide along the circle and the
 # deep-slot connection is nonlinear: with only CRNR 0 and 100 the font was up to 1.6 drawing units off the
