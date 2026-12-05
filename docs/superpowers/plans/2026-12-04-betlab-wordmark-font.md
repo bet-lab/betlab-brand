@@ -14,7 +14,7 @@
 
 - Task 1–7과 5b를 마치고 PR #1로 main에 머지했다(18:43). PR 검사는 초록이었고 산출물에 WOFF2·TTF·SVG·PNG가 들어 있었다. Pages를 켰다(워크플로 게시).
 - 계획과 달라진 점: 마스터 16개(wght 320·480·640·800 × opsz 16·16/0.73·24/0.73·33), harfbuzzjs 1.6.4를 `site/vendor/`에 둠(CDN 없음), 내보내기는 TTF를 읽음(harfbuzzjs가 WOFF2를 못 읽음), Pages 게시는 같은 실행에서 시험을 통과한 산출물만 올리고 늦은 차례면 main 최신으로 다시 돌린다(`scripts/pages_gate.sh`).
-- 소유자 결정: 기본 굵기 S 54(로고 파일·편집기 기본값·정적 판 `betlabWordmarkDraft-S54`).
+- 소유자 결정: 기본 굵기 S 54(로고 파일·편집기 기본값·정적 판 `betlabSans-S54`).
 - 이어 갈 곳 — 이슈 #2
   1. main 첫 실행의 Pages 게시가 성공했는지 확인한다(19:00 인터넷 차단 전에 끝나지 않았을 수 있다).
   2. 편집 페이지 소유자 요청: 굵기 상한 S 70, 자간 등 조절 옵션, 모서리를 날카롭게 자르는 옵션(서체에 모서리 축 또는 경로 데이터로 그리기).
@@ -22,7 +22,7 @@
      - 가로획 대비·e 가로줄 높이: 서체에 `CNTR`(60~100, 기본 100)과 `EBAR`(0~6, 기본 0) 축을 더했다. 마스터 48곳마다 e·t만 담은 희소 소스(CNTR 60·80·90·100 × EBAR 0·3·6)를 두어 소스는 576개다. 편집 페이지 조절은 아직 없다.
        2026-12-05 소유자 결정: 대비 축 `CNTR`을 뺐다. `EBAR`은 −10~16, 기본 4(로고 파일·S54 정적 판·경로 데이터 기본도 4)로 넓혔다. e만 담은 희소 소스를 굵기 S 32·40·48·56·64·72·80 × EBAR −10·−6·−2·4·10·16 격자로 두어 소스는 1008개에서 504개, 가변 WOFF2는 24,936 B에서 14,204 B로(아래 e 틈 변경 뒤 13,060 B) 줄었다. 오라클과의 차이는 S 32~70·opsz 마스터 전부·CRNR 0/50/100·EBAR −10~16에서 1 그림 단위 이하이고, font-size 16의 S 57~70·EBAR 2 이하(e 틈 바닥이 속공간 바닥을 지나는 구간)만 최대 3.2(그 크기에서 0.1 px)다. 편집 페이지에 「e 가로줄」 조절(−10~+16, 기본 +4, 주소 인자 `eb`)을 더했다. 같은 날 소유자 결정으로 e 틈을 0.28·S에서 0.36·S로 넓혔다(작은 판·전환 구간 규칙은 그대로). 로고 파일의 e가 바뀐다. 편집 페이지의 굵기는 S 44~70으로 좁혔다(서체 축은 320~800 그대로). 같은 날 리뷰 반영: h 16~24 px에서 e 틈의 1/h 가지와 분기점(S = 1318/h, S 70에서 h 18.83)을 따르도록 h 18·20·22에 e만 담은 opsz 위치(E 격자 전부)와 h 18·20·22·24의 분기점 소스를 더했다(소스 894개, 가변 WOFF2 19,312 B). S 32~70 · h 16~24에서 e 틈은 기준과 1.17 서체 단위, 윤곽은 0.97 그림 단위 이내다(전에는 5.7·4.0). S54 정적 판은 서체에 있는 축을 모두 고정한다.
   3. ~~S 54 아래에서 높이 24px 초과 ~40px 구간의 e 틈(1px 미만) — 크기 축 전환 폭을 넓힌다.~~ 2026-12-05: 크기 축을 16~56으로 넓히고 보통 판 마스터를 opsz 56에 두어, 높이 24~41px에서 e 틈이 서서히 보통 판으로 줄어든다(마스터 위치 48곳·소스 1008개 그대로, 기본 위치 wght 640 · opsz 56). 로고 파일은 전과 같다. 같은 날 리뷰 반영: 경로 데이터 JSON에 opsz 16/0.73·24/0.73 상태를 더하고, h 24 마스터의 e 틈 분기점에 e 희소 소스 셋을 더했다(이 가지에서는 e 틈 0.36·S 기준 분기점 S 54.92, 소스 507개). 로고 파일 여섯은 `tests/golden/logo-hashes.json`과 대조한다.
-  4. 남은 결정: 서체 이름(자리표시 `betlab Wordmark Draft`), 라이선스, 색, 한글 병기.
+  4. 남은 결정: 라이선스, 색, 한글 병기.
 
 ## Global Constraints
 
@@ -32,7 +32,7 @@
 - 작은 크기 판: 워드마크 높이 h px ≤ 24에서 e 틈과 G를 화면에서 1.3px 이상(그림 단위 e 틈 max(0.36·S, 1.3·365/h), G max(26, 1.3·365/h)). 전환 구간: h 24 ~ 40.88px(font-size 32.88 ~ 56)에서 e 틈이 font-size에 선형으로 보통 판의 0.36·S까지 줄고, G는 h 24 값(26) 그대로다. font-size 56 이상은 보통 판.
 - 검증 기준: S 32·40·48·56·64·72·80 × h 12·16·24·48px·큰 크기에서 큰 크기 속공간(e 위·아래, t 가로획 아래) ≥ 0.45·S, 작은 크기의 모든 흰 공간 ≥ 1px. S 88은 실패해야 한다(축 밖).
 - 서체 단위: FONT_SCALE = 2(그림 365 → 730), UPM 1000, ascender 730, xHeight 530, descender 0. 축: wght 사용자값 = S × 10 (320–800), opsz 16–56, 기본 위치 wght 640 · opsz 56(보통 판). opsz 사용자값 = font-size px, 워드마크 높이 h = 0.73 · font-size. 마스터 48곳: wght 320·480·640·800 × opsz 16·16/0.73(h 16)·24/0.73(h 24)·56(보통 판) × CRNR 0·50·100, 곳마다 e 희소 소스(굵기 S 32·40·48·56·64·72·80 × EBAR −10·−6·−2·4·10·16). 작은 판 안의 h 18·20·22(opsz h/0.73)에는 e만 담은 같은 격자(굵기 7 × EBAR 6 × CRNR 3)를 두고, h 18·20·22·24에는 작은 판 e 틈의 분기점(S = 1318/h: 73.23·65.90·59.91·54.92)에 e만 담은 희소 소스를 CRNR마다 하나씩(EBAR 4) 더 둔다(소스 894개).
-- 서체 이름은 미정 — 자리표시 `betlab Wordmark Draft`로 빌드하고 이름이 정해지면 바꾼다. "Comfortaa"·"Poiret" 이름을 쓰지 않는다. 다른 서체의 윤곽 데이터를 쓰지 않는다.
+- 서체 이름: **betlab Sans**(소유자 결정, 2026-12-05). 지금은 b e t l a 다섯 글자(와 공백·.notdef)만 들어 있고, a–z 전체로 넓힐 예정이다. "Comfortaa"·"Poiret" 이름을 쓰지 않는다. 다른 서체의 윤곽 데이터를 쓰지 않는다.
 - 옛 로고 그림 원본, 미리보기 주소(테일넷 호스트명)를 리포에 넣지 않는다.
 - 화면 글은 한국어, 밝은 바탕 기준. 둥근 상자에 한쪽 강조선을 달지 않는다. 화면을 바꾸는 작업은 머지 전에 전후 캡처(바뀐 곳 2px 점선, 양옆 배치)와 주소를 사용자에게 보인다.
 - CI는 GitHub 호스트 러너(공개 리포). main 직접 커밋 금지 — 브랜치와 PR, PR 전 독립 Codex 리뷰.
@@ -152,7 +152,7 @@ def test_e_slot_open(S, op):  # 틈이 열려 있어야 e가 o로 닫혀 보이�
 
 **Interfaces:**
 - Consumes: `glyph_contours`, `reference.params`, `contours.notdef`, `ADVANCE_SPACE`
-- Produces: `build.write_masters(out_dir: Path) -> Path`(designspace 경로), `build.build_variable(out_dir: Path) -> Path`(WOFF2 경로; TTF도 같은 폴더), 산출물 `dist/font/betlabWordmarkDraft-VF.ttf`·`.woff2`.
+- Produces: `build.write_masters(out_dir: Path) -> Path`(designspace 경로), `build.build_variable(out_dir: Path) -> Path`(WOFF2 경로; TTF도 같은 폴더), 산출물 `dist/font/betlabSans-VF.ttf`·`.woff2`.
 
 - [x] **Step 1: Write the failing tests**
 
@@ -177,7 +177,7 @@ def test_spacing(built):  # 기본 위치(wght 640, opsz 33)에서 hb로 betlab�
 
 (`outline_of(font, ch, unscale) -> Polygon`은 시험 도우미 `tests/helpers.py`에 둔다 — fontTools RecordingPen으로 펴서 shapely.)
 - [x] **Step 2: Run** `uv run pytest tests/test_build.py -v` — Expected: FAIL.
-- [x] **Step 3: Implement** — 마스터 여섯(wght 320·640·800 × opsz 16·33), opsz 16 마스터는 `opsz_h = 0.73 * 16`. 좌표 × FONT_SCALE, LSB·RSB = G/2(l은 G/2 − (lw − S)/2). designspace 축 매핑은 사용자값 그대로(wght = S·10). 이름 `betlab Wordmark Draft`. `build_variable`은 `fontmake -m … -o variable` 후 `fontTools.ttLib.woff2.compress`. `scripts/build_font.sh`는 `uv run python -m betlab_font.build dist/font`.
+- [x] **Step 3: Implement** — 마스터 여섯(wght 320·640·800 × opsz 16·33), opsz 16 마스터는 `opsz_h = 0.73 * 16`. 좌표 × FONT_SCALE, LSB·RSB = G/2(l은 G/2 − (lw − S)/2). designspace 축 매핑은 사용자값 그대로(wght = S·10). 이름 `betlab Sans`. `build_variable`은 `fontmake -m … -o variable` 후 `fontTools.ttLib.woff2.compress`. `scripts/build_font.sh`는 `uv run python -m betlab_font.build dist/font`.
 - [x] **Step 4: Run** — Expected: PASS(빌드 포함 수 분).
 - [x] **Step 5: Commit** `git commit -m "feat: 굵기·크기 축 가변 서체를 빌드한다"`
 
@@ -221,7 +221,7 @@ def test_spacing(built):  # 기본 위치(wght 640, opsz 33)에서 hb로 betlab�
 - Test: `tests/test_editor.py`, `tests/conftest.py`(`page_for(engine, query) -> Page` — `site/`를 빈 포트의 http.server로 띄워 연다)
 
 **Interfaces:**
-- Consumes: `dist/font/betlabWordmarkDraft-VF.woff2`(빌드 때 `site/font/`로 복사)
+- Consumes: `dist/font/betlabSans-VF.woff2`(빌드 때 `site/font/`로 복사)
 - Produces: 주소 인자 `?w=<S>&fg=<hex>&bg=<hex|none>&size=<px>`, 전역 `window.betlab = { getState(), exportSVG(): string, exportPNG(): Promise<Blob> }`.
 
 - [x] **Step 1: Write the failing tests**

@@ -9,8 +9,8 @@ More e-only sources sit at h 18, 20 and 22 inside the small cut (E_OPSZ) and on 
 (`kink_sources`). Drawing units (365 = ascender) are scaled
 by FONT_SCALE.
 
-Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
-the static default-weight instance OUT_DIR/betlabWordmarkDraft-S54.ttf and .woff2)
+Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabSans-VF.ttf and .woff2, and
+the static default-weight instance OUT_DIR/betlabSans-S54.ttf and .woff2)
 """
 import subprocess
 import sys
@@ -28,9 +28,9 @@ from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notd
 
 FONT_SCALE = 2  # drawing 365 -> 730 font units
 UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, 0
-FAMILY = "betlab Wordmark Draft"
-FILE_STEM = "betlabWordmarkDraft-VF"
-STATIC_STEM = f"betlabWordmarkDraft-S{LOGO_S}"  # placeholder default weight, normal cut
+FAMILY = "betlab Sans"
+FILE_STEM = "betlabSans-VF"
+STATIC_STEM = f"betlabSans-S{LOGO_S}"  # placeholder default weight, normal cut
 UNICODES = {"space": 0x20, "b": 0x62, "e": 0x65, "t": 0x74, "l": 0x6C, "a": 0x61}
 GLYPH_ORDER = [".notdef", "space", "b", "e", "t", "l", "a"]
 
@@ -136,6 +136,7 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     info.styleName = ("Regular" if (S, opsz, corner, ebar) == (*DEFAULT, CORNER_DEFAULT, EBAR_DEFAULT)
                       else f"wght{10 * S:g} opsz{opsz:.2f} CRNR{corner:g} EBAR{ebar:g}")
     info.versionMajor, info.versionMinor = 0, 1
+    info.openTypeOS2VendorID = VENDOR_ID
     info.unitsPerEm, info.ascender, info.descender, info.xHeight = UPM, ASCENDER, DESCENDER, X_HEIGHT
     info.openTypeOS2TypoLineGap = 0  # line box = the wordmark box (hhea ascent 730, descent 0, no gap)
     info.openTypeOS2WeightClass = round(10 * S)
@@ -207,7 +208,7 @@ def write_masters(out_dir: Path) -> Path:
 
 
 def build_variable(out_dir: Path) -> Path:
-    """Build out_dir/betlabWordmarkDraft-VF.ttf with fontmake and compress it to .woff2 beside it;
+    """Build out_dir/betlabSans-VF.ttf with fontmake and compress it to .woff2 beside it;
     return the WOFF2 path. The UFO masters live in a temporary directory; fontmake's log is kept out of
     the way unless the build fails."""
     out_dir = Path(out_dir).resolve()  # fontmake runs in the temporary directory
@@ -224,6 +225,8 @@ def build_variable(out_dir: Path) -> Path:
     build_static(ttf)
     return out
 
+
+VENDOR_ID = "BETL"  # placeholder 4-char vendor; also the vendor field of name ID 3
 
 STATIC_PINS = {"wght": 10 * LOGO_S, "opsz": LOGO_FS, CORNER_TAG: CORNER_DEFAULT, EBAR_TAG: LOGO_EBAR}
 
@@ -246,8 +249,10 @@ def build_static(vf_ttf: Path) -> Path:
     font = TTFont(vf_ttf)
     inst = instancer.instantiateVariableFont(font, static_location(font), updateFontNames=False)
     name = inst["name"]
-    for nid, value in ((1, FAMILY), (2, "Regular"), (4, f"{FAMILY} S{LOGO_S}"),
-                       (6, f"{FAMILY.replace(' ', '')}-S{LOGO_S}")):
+    ps_name = f"{FAMILY.replace(' ', '')}-S{LOGO_S}"
+    version = name.getDebugName(5).removeprefix("Version ").split(";")[0].strip()
+    for nid, value in ((1, FAMILY), (2, "Regular"), (3, f"{version};{VENDOR_ID};{ps_name}"),
+                       (4, f"{FAMILY} S{LOGO_S}"), (6, ps_name)):
         name.setName(value, nid, 3, 1, 0x409)
     for nid in (16, 17, 25):
         name.removeNames(nameID=nid)

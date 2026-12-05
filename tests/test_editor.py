@@ -326,7 +326,7 @@ def test_corner_changes_the_rendered_wordmark(page_for, engine):
         if family:
             p.evaluate("f => { document.querySelector('.preview').style.fontFamily = f }", family)
             p.evaluate("document.fonts.ready")
-        assert p.evaluate("document.fonts.check('200px \"betlab Wordmark\"')")
+        assert p.evaluate("document.fonts.check('200px \"betlab Sans\"')")
         return p.locator(".preview").screenshot()
 
     rounded, sharp = shot("?w=60&size=200&cr=100"), shot("?w=60&size=200&cr=0")

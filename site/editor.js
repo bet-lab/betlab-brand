@@ -36,7 +36,7 @@ const ICON_SIZES = [16, 32, 180, 512];
 const ICON_PAD = 0.08; // share of the icon canvas left empty on each side (export.FAVICON_PAD)
 const ICON_GAP = 0.5; // b-to-dot gap, in dot diameters (export.FAVICON_GAP)
 const SAMPLE_HEIGHTS = [24, 14];
-const FONT_TTF = "font/betlabWordmarkDraft-VF.ttf";
+const FONT_TTF = "font/betlabSans-VF.ttf";
 const TEXT = "betlab";
 const FG_PRESETS = [
   ["먹색", "17181b"], ["검정", "000000"], ["회색", "6b6d72"], ["흰색", "ffffff"], ["남색", "1f3d73"], ["청록", "0f6b66"],
@@ -570,7 +570,7 @@ async function start() {
   if (!res.ok) throw new Error(`${FONT_TTF}: ${res.status}`);
   font = new hb.Font(new hb.Face(new hb.Blob(await res.arrayBuffer())));
   await Promise.all([
-    document.fonts.load(`16px "betlab Wordmark"`),
+    document.fonts.load(`16px "betlab Sans"`),
     ...["sl-radio-group", "sl-radio-button", "sl-button", "sl-tooltip", "sl-alert"].map((t) => customElements.whenDefined(t)),
   ]);
   bind();
