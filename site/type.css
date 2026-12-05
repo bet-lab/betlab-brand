@@ -1,0 +1,112 @@
+/* The type specimen: the editor's tokens, bar and control panel (editor.css), with its own view. */
+.type-layout { grid-template-rows: auto; grid-template-areas: "view panel"; }
+.type-layout .view { padding-bottom: 48px; }
+
+.text-input {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--ink);
+  font: 15px/1.5 var(--ui-font);
+  resize: vertical;
+}
+.text-input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* betlab Sans as text: kerning and calt (betlab typed in text is the logo) stay on; opsz follows the font size. */
+.specimen, .waterfall .line, .set, .words p {
+  font-family: "betlab Sans";
+  font-kerning: normal;
+  font-feature-settings: "calt" 1, "kern" 1;
+  /* opsz is set explicitly (= the font size, clamped to the axis): not every engine sizes downloaded fonts itself */
+  font-variation-settings: "wght" var(--wght, 540), "opsz" var(--opsz, 56), "CRNR" var(--crnr, 100), "EBAR" var(--ebar, 4);
+}
+
+.specimen-stage {
+  margin-top: 16px;
+  padding: 40px 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+
+.specimen {
+  margin: 0;
+  line-height: 1.12;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.block { margin-top: 36px; }
+.block h2 { margin-bottom: 16px; }
+
+.waterfall {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waterfall li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.waterfall .px {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.waterfall .line {
+  overflow-x: auto;
+  white-space: nowrap;
+  line-height: 1.12;
+  scrollbar-width: thin;
+}
+.waterfall .line:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.set {
+  --opsz: 56;
+  margin: 0;
+  font-size: 56px;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.words p {
+  --opsz: 32;
+  margin: 14px 0 0;
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.files li + li { margin-top: 8px; }
+.files a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.files a:hover { text-decoration-color: var(--ink); }
+
+@media (max-width: 900px) {
+  .type-layout { grid-template-areas: "view" "panel"; }
+  .bar { flex-wrap: wrap; row-gap: 8px; }
+  h1, .bar-link { white-space: nowrap; }
+  .specimen-stage { padding: 24px 16px; }
+  .set { --opsz: 40; font-size: 40px; }
+  .words p { --opsz: 24; font-size: 24px; }
+}

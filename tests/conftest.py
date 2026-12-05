@@ -29,8 +29,10 @@ class _Handler(SimpleHTTPRequestHandler):
 
 @pytest.fixture
 def page_for(built, tmp_path):
-    """page_for(engine, query) -> Page: the editor from a copy of site/ with the session font, served on
-    127.0.0.1, opened in the Playwright engine and ready. The page carries .console_errors and
+    """page_for(engine, query, path="", ready="betlab") -> Page: a page of a copy of site/ with the session font
+    (the editor, or `path` such as "type.html" whose window.<ready>.ready it waits for; ready=None returns at once,
+    and `before(page)` runs before the page loads), served on 127.0.0.1, opened
+    in the Playwright engine and ready. The page carries .console_errors and
     .external_requests (requests to any origin but the local server)."""
     from playwright.sync_api import sync_playwright
 
@@ -45,7 +47,8 @@ def page_for(built, tmp_path):
     pw = sync_playwright().start()
     browsers = {}
 
-    def open_page(engine: str, query: str = ""):
+    def open_page(engine: str, query: str = "", path: str = "", ready: str | None = "betlab", drop: tuple[str, ...] = (),
+                  before=None):
         if engine not in browsers:
             browsers[engine] = getattr(pw, engine).launch()
         page = browsers[engine].new_page(viewport={"width": 1280, "height": 800})
@@ -58,9 +61,15 @@ def page_for(built, tmp_path):
             if url.scheme in ("http", "https", "ws", "wss") and f"{url.scheme}://{url.netloc}" != origin:
                 page.external_requests.append(request.url)
         page.on("request", on_request)
-        page.goto(f"{origin}/{query}")
-        page.wait_for_function("window.betlab && window.betlab.ready", timeout=10_000)
-        page.evaluate("betlab.ready")
+        for name in drop:  # files to serve as missing (404), e.g. "font/betlabSans-VF.ttf"
+            (root / name).unlink(missing_ok=True)
+        if before:  # e.g. page.route(...) to hold a request
+            before(page)
+        page.goto(f"{origin}/{path}{query}")
+        if ready is None:  # the caller waits for what it needs
+            return page
+        page.wait_for_function(f"window.{ready} && window.{ready}.ready", timeout=10_000)
+        page.evaluate(f"{ready}.ready")
         return page
 
     try:

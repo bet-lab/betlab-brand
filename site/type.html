@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>betlab Sans 견본</title>
+<meta name="description" content="betlab Sans를 글을 쳐서 굵기·모서리·e 가로줄·크기별로 보는 견본">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/shoelace/themes/light.css">
+<link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="type.css">
+<script type="module" src="type.js"></script>
+</head>
+<body>
+<header class="bar">
+  <h1>betlab Sans 견본</h1>
+  <div class="bar-actions">
+    <a class="bar-link" href="index.html">워드마크 편집기</a>
+    <sl-button size="small" id="copy-link">링크 복사</sl-button>
+    <sl-button size="small" id="reset">처음 값으로</sl-button>
+  </div>
+</header>
+
+<main class="layout type-layout">
+  <div class="view">
+    <label class="sub" for="text">견본 글</label>
+    <textarea id="text" class="text-input" rows="2" maxlength="500" spellcheck="false" autocomplete="off" readonly></textarea>
+
+    <section class="specimen-stage" aria-label="견본">
+      <p class="specimen" id="specimen"></p>
+    </section>
+    <p class="meta" id="meta"></p>
+
+    <section class="block" aria-labelledby="h-sizes">
+      <h2 id="h-sizes">크기마다</h2>
+      <ol class="waterfall" id="waterfall"></ol>
+    </section>
+
+    <section class="block" aria-labelledby="h-set">
+      <h2 id="h-set">들어 있는 글자</h2>
+      <p class="set" id="set"></p>
+      <div class="words" id="words"></div>
+    </section>
+  </div>
+
+  <div class="panel">
+    <section class="group" aria-labelledby="g-type">
+      <h2 id="g-type">글자</h2>
+      <sl-radio-group id="weight-preset" label="굵기 바로 고르기" size="small" class="seg">
+        <sl-radio-button value="44">가볍게 S 44</sl-radio-button>
+        <sl-radio-button value="54">기본 S 54</sl-radio-button>
+        <sl-radio-button value="64">옛 로고 S 64</sl-radio-button>
+      </sl-radio-group>
+      <div class="field">
+        <div class="field-head">
+          <label for="weight">굵기 S</label>
+          <input type="number" id="weight-num" min="32" max="80" step="1" class="num" aria-label="굵기 S 값">
+        </div>
+        <input type="range" id="weight" min="32" max="80" step="1">
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="cr">모서리</label>
+          <span class="hint-inline">0 각지게 · 100 둥글게</span>
+          <input type="number" id="cr-num" min="0" max="100" step="1" class="num" aria-label="모서리 값">
+        </div>
+        <input type="range" id="cr" min="0" max="100" step="1">
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="eb">e 가로줄</label>
+          <span class="hint-inline">아래 −10 · 위 +16</span>
+          <input type="number" id="eb-num" min="-10" max="16" step="1" class="num" aria-label="e 가로줄 값">
+        </div>
+        <input type="range" id="eb" min="-10" max="16" step="1">
+      </div>
+    </section>
+
+    <section class="group" aria-labelledby="g-size">
+      <h2 id="g-size">크기</h2>
+      <div class="field">
+        <div class="field-head">
+          <label for="px">글자 크기</label>
+          <span class="num-unit"><input type="number" id="px-num" min="12" max="240" step="1" class="num" aria-label="글자 크기 값"> px</span>
+        </div>
+        <input type="range" id="px" min="12" max="240" step="1">
+      </div>
+      <p class="note" id="cut-note">글자 크기 33 px 이하는 작은 판, 56 px 이상은 보통 판으로 그립니다. 크기 축(opsz)이 글자 크기를 따라갑니다.</p>
+    </section>
+
+    <section class="group" aria-labelledby="g-files">
+      <h2 id="g-files">서체 파일</h2>
+      <ul class="files">
+        <li><a href="font/betlabSans-VF.ttf" download>가변 서체 TTF</a></li>
+        <li><a href="font/betlabSans-VF.woff2" download>가변 서체 WOFF2</a></li>
+        <li><a href="font/betlabSans-S54.ttf" download>기본 굵기 S 54 TTF</a></li>
+        <li><a href="license/OFL.txt">SIL Open Font License 1.1</a></li>
+      </ul>
+    </section>
+  </div>
+</main>
+</body>
+</html>
