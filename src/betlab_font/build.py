@@ -34,7 +34,7 @@ COPYRIGHT = ('Copyright (c) 2026, betlab (Building Energy Technology Lab, Chonna
 LICENSE_DESCRIPTION = "This Font Software is licensed under the SIL Open Font License, Version 1.1."  # ID 13
 LICENSE_URL = "https://openfontlicense.org/open-font-license-official-text/"  # ID 14
 FILE_STEM = "betlabSans-VF"
-STATIC_STEM = f"betlabSans-S{LOGO_S}"  # placeholder default weight, normal cut
+STATIC_STEM = f"betlabSans-S{LOGO_S}"  # default weight (S 54, owner decision 2026-12-04), normal cut
 UNICODES = {"space": 0x20, "b": 0x62, "e": 0x65, "t": 0x74, "l": 0x6C, "a": 0x61}
 GLYPH_ORDER = [".notdef", "space", "b", "e", "t", "l", "a"]
 
@@ -247,7 +247,7 @@ def static_location(font: TTFont) -> dict[str, float]:
 
 
 def build_static(vf_ttf: Path) -> Path:
-    """Static instance of the variable font at the placeholder default weight (export.LOGO_S), the
+    """Static instance of the variable font at the default weight (export.LOGO_S), the
     normal cut (opsz export.LOGO_FS), the default corners (CRNR 100) and the logo's e bar (EBAR
     export.LOGO_EBAR), written beside it as STATIC_STEM.ttf and .woff2; return the TTF. Any other axis of the
     font is pinned at its default (`static_location`)."""

@@ -8,7 +8,7 @@
 - 디자인을 정하는 단계다. 정한 것과 남은 것은 [설계 문서](docs/superpowers/specs/2026-12-04-betlab-brand-design.md)에 있다.
 - 워드마크는 옛 로고의 글자를 규칙으로 다시 지은 시스템 서체로 만든다(굵기 축 S 32~80, 편집 페이지는 S 44~70, 작은 크기 판).
 - 정사각형 틀에서 그린 연구실 심볼은 보류했다.
-- 워드마크 서체(가변 판과 기본 굵기 정적 판), 로고 파일, 편집 페이지가 생겼다. 기본 굵기는 S 54로 정했다. 서체 이름은 betlab Sans로 정했다(2026-12-05, 지금은 b e t l a 다섯 글자만 들었고 a–z 전체로 넓힐 예정이다). 라이선스는 서체 OFL 1.1·로고 사용 지침·코드 MIT로 정했다(2026-12-05). 색, 함께 쓸 한글 서체는 아직 정하지 않았다.
+- 워드마크 서체(가변 판과 기본 굵기 정적 판), 로고 파일, 편집 페이지가 생겼다. 기본 굵기는 S 54로 정했다. 서체 이름은 betlab Sans로 정했다(2026-12-05, 지금은 b e t l a 다섯 글자만 들었고 a–z 전체로 넓힐 예정이다). 라이선스는 서체 OFL 1.1·로고 사용 지침·코드 MIT로 정했다(2026-12-05). 로고 색은 먹색(밝은 바탕)과 흰색(어두운 바탕) 두 가지로 정했다(2026-12-05, 대표색은 따로 두지 않는다). 한글 병기는 하지 않는다(2026-12-05).
 
 ## 폴더
 
@@ -60,9 +60,11 @@ GitHub Pages 뿌리 기준 경로다.
 | `index.html` | 워드마크 편집 페이지 |
 | `font/betlabSans-VF.woff2`, `font/betlabSans-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~56 — CSS font-size px, 56부터 보통 판, 모서리 `CRNR` 0~100 — 100은 지금의 둥근 모서리, 0은 날카롭게 자른 모서리, e 가로줄 높이 `EBAR` −10~16 — 원래 높이에서 그림 단위로 e 가로줄을 올리고(+) 내린다(−), 기본 +4) |
 | `font/betlabSans-S54.woff2`, `font/betlabSans-S54.ttf` | 기본 굵기(S 54, 보통 판) 정적 서체 |
-| `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 밝은 바탕용 워드마크 |
-| `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 어두운 바탕용 워드마크 |
+| `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 먹색(#17181b) 워드마크, 바탕 투명. 흰 바탕이나 밝은 화면에 놓는다 |
+| `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 흰색(#ffffff) 워드마크, 바탕 투명. 어두운 바탕에 놓는다 |
 | `logo/favicon-16.png`, `logo/favicon-32.png` | 파비콘 자리표시 |
+
+로고 색은 이 두 가지다. 대표색은 따로 두지 않으며, 편집 페이지에서 고르는 다른 글자색은 같은 워드마크의 변형이다. 로고 파일과 편집 페이지에서 내려받는 파일은 모두 바탕 없이 투명하다.
 
 가변 서체의 기본값은 마스터에 맞춰 굵기 640(S 64)이고, 로고와 편집 페이지의 기본은 S 54다. 서체를 웹에 넣을 때는 `font-weight: 540`을 주거나 S54 정적 파일을 쓴다.
 
