@@ -165,7 +165,7 @@ def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
     _, under = reference.e_levels(S, E)
     assert json_slot == pytest.approx(2 * (under - reference.full_params(S)["e_tb"]), abs=1.0)
     assert json_slot == pytest.approx(font_slot, abs=1.0)
-    assert _json_gaps(data, S, opsz) == pytest.approx(ink_gaps(ttf, "betla", 10 * S, opsz), abs=1.5)
+    assert _json_gaps(data, S, opsz) == pytest.approx(ink_gaps(ttf, "betla", 10 * S, opsz, logo=True), abs=1.5)
 
 
 @pytest.mark.parametrize("h", [11.68, 16, 24])

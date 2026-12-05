@@ -77,13 +77,14 @@ def instance(path: Path, wght: float, opsz: float, crnr: float = 100,
                                                             "EBAR": ebar})
 
 
-def _font_ink_gaps(font: TTFont, text: str) -> list[float]:
-    """Horizontal white between the ink boxes of neighbouring glyphs, font units. The font has no
-    kerning or GPOS, so laying glyphs out by their hmtx advances is exactly what a shaper does."""
+def _font_ink_gaps(font: TTFont, text: str, logo: bool = False) -> list[float]:
+    """Horizontal white between the ink boxes of neighbouring glyphs, font units, laid out by their hmtx advances
+    (no shaping: no calt, no kern). `logo` draws the wordmark letters' logo alternates (build.logo_name), as the logo
+    files do."""
     cmap, hmtx, glyphs = font.getBestCmap(), font["hmtx"], font.getGlyphSet()
     x, boxes = 0, []
     for ch in text:
-        name = cmap[ord(ch)]
+        name = build.logo_name(ch) if logo else cmap[ord(ch)]
         pen = BoundsPen(glyphs)  # tight ink bounds, not the control box
         glyphs[name].draw(pen)
         x_min, _, x_max, _ = pen.bounds
@@ -93,10 +94,55 @@ def _font_ink_gaps(font: TTFont, text: str) -> list[float]:
 
 
 def ink_gaps(path: Path, text: str, wght: float, opsz: float, crnr: float = 100,
-             ebar: float = build.EBAR_DEFAULT) -> list[float]:
+             ebar: float = build.EBAR_DEFAULT, logo: bool = False) -> list[float]:
     """Ink gaps (font units) between neighbouring glyphs of `text` set in the built font at (wght, opsz, CRNR,
-    EBAR)."""
-    return _font_ink_gaps(instance(path, wght, opsz, crnr, ebar), text)
+    EBAR); `logo` as in _font_ink_gaps."""
+    return _font_ink_gaps(instance(path, wght, opsz, crnr, ebar), text, logo)
+
+
+@lru_cache(maxsize=None)
+def _hb_face(path: str):
+    import uharfbuzz as hb
+    return hb.Face(hb.Blob.from_file_path(path))
+
+
+def _hb_font(path: Path, wght: float, opsz: float, crnr: float, ebar: float):
+    import uharfbuzz as hb
+    font = hb.Font(_hb_face(str(path)))
+    font.set_variations({"wght": wght, "opsz": opsz, "CRNR": crnr, "EBAR": ebar})
+    return font
+
+
+def shape(path: Path, text: str, wght: float, opsz: float, crnr: float = 100, ebar: float = build.EBAR_DEFAULT,
+          features: dict | None = None) -> list[tuple[str, int, int]]:
+    """`text` shaped by HarfBuzz in the variable font at (wght, opsz, CRNR, EBAR), default features (calt, kern):
+    (glyph name, x of its origin, advance) per glyph, font units."""
+    import uharfbuzz as hb
+    font = _hb_font(path, wght, opsz, crnr, ebar)
+    buf = hb.Buffer()
+    buf.add_str(text)
+    buf.guess_segment_properties()
+    hb.shape(font, buf, features or {})
+    x, out = 0, []
+    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+        out.append((font.glyph_to_string(info.codepoint), x + pos.x_offset, pos.x_advance))
+        x += pos.x_advance
+    return out
+
+
+def shaped_inks(path: Path, text: str, wght: float, opsz: float, crnr: float = 100,
+                ebar: float = build.EBAR_DEFAULT) -> list[tuple[str, Polygon]]:
+    """(glyph name, ink placed where HarfBuzz puts it) per glyph of the shaped `text`, font units; outlines drawn by
+    HarfBuzz at the location (no instancer rounding)."""
+    font = _hb_font(path, wght, opsz, crnr, ebar)
+    out = []
+    for name, x, _ in shape(path, text, wght, opsz, crnr, ebar):
+        pen = _FlattenPen(None)
+        font.draw_glyph_with_pen(font.get_glyph_from_name(name), pen)
+        fills = [Polygon(r).buffer(0) for r in pen.rings if _signed_area(r) < 0]
+        holes = [Polygon(r).buffer(0) for r in pen.rings if _signed_area(r) > 0]
+        out.append((name, affinity.translate(unary_union(fills).difference(unary_union(holes)), x, 0)))
+    return out
 
 
 def area_iou(a: Polygon, b: Polygon) -> float:

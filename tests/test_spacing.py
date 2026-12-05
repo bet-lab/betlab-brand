@@ -36,14 +36,15 @@ def test_every_pair_has_white_2h(S, op):
         _, wr_a, x0_a, x1_a = spacing.side_white(R.glyph(a, S, op, 1.0, spacing.EBAR))
         wl_b = spacing.side_white(R.glyph(b, S, op, 1.0, spacing.EBAR))[0]
         rsb_a = adv_a - lsb_a - (x1_a - x0_a)
-        assert rsb_a + wr_a + lsb_b + wl_b == pytest.approx(2 * h)
+        assert rsb_a + wr_a + lsb_b + wl_b == pytest.approx(2 * h, abs=2 * spacing.QUANTUM / 2)
 
 
 def test_text_metrics_place_the_band_ink():
     dx, lsb, adv = spacing.text_metrics("l", 54)
     wl, wr, x0, x1 = spacing.side_white(R.glyph("l", 54, None, 1.0, spacing.EBAR))
-    assert wl < 0.2 and dx == pytest.approx(lsb - x0) and lsb == pytest.approx(spacing.half_gap(54) - wl)
-    assert adv == pytest.approx(lsb + (x1 - x0) + spacing.half_gap(54) - wr)
+    assert wl < 0.2 and dx == pytest.approx(lsb - x0) and lsb == pytest.approx(spacing.half_gap(54) - wl, abs=0.25)
+    assert (2 * dx) == round(2 * dx)  # whole font units
+    assert adv == pytest.approx(spacing.half_gap(54) - wl + (x1 - x0) + spacing.half_gap(54) - wr)
 
 
 def test_min_gap_rule():
@@ -86,9 +87,9 @@ def test_kerning_brings_close_pairs_to_min_gap(S, op):
 
 def test_no_kerning_in_the_normal_cut_at_the_logo_weight():
     """Among b e t l a nothing comes closer than 0.6 G at S 54 in the normal cut; the small cut's 1.3 px rule moves
-    the round pairs (b-e 9.87 at h 11.68)."""
+    the round pairs (b-e 9.58 at h 11.68)."""
     assert spacing.kerning(54) == {}
-    assert spacing.kerning(54, 11.68)[("b", "e")] == pytest.approx(9.87, abs=0.05)
+    assert spacing.kerning(54, 11.68)[("b", "e")] == pytest.approx(9.58, abs=0.05)
 
 
 def test_logo_glyphs_keep_the_logo_spacing():

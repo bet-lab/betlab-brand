@@ -10,8 +10,10 @@ Drawing units (365 = ascender) are scaled by FONT_SCALE.
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabSans-VF.ttf and .woff2, and
 the static default-weight instance OUT_DIR/betlabSans-S54.ttf and .woff2)
 """
+import math
 import subprocess
 import sys
+from functools import lru_cache
 import tempfile
 from pathlib import Path
 
@@ -20,7 +22,7 @@ from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, Source
 from fontTools.ttLib import TTFont, woff2
 from fontTools.varLib import instancer
 
-from . import reference
+from . import reference, spacing
 from .export import LOGO_EBAR, LOGO_FS, LOGO_S
 from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notdef
 
@@ -33,8 +35,15 @@ LICENSE_DESCRIPTION = "This Font Software is licensed under the SIL Open Font Li
 LICENSE_URL = "https://openfontlicense.org/open-font-license-official-text/"  # ID 14
 FILE_STEM = "betlabSans-VF"
 STATIC_STEM = f"betlabSans-S{LOGO_S}"  # default weight (S 54, owner decision 2026-12-04), normal cut
-UNICODES = {"space": 0x20, "b": 0x62, "e": 0x65, "t": 0x74, "l": 0x6C, "a": 0x61}
-GLYPH_ORDER = [".notdef", "space", "b", "e", "t", "l", "a"]
+# Text letters carry the text spacing (spacing.py); the wordmark's letters also have logo-spaced alternates with
+# exactly the outlines and places of the five-letter font, and the calt feature sets "betlab" with them (the
+# position rule: betlab typed in text is the logo). The logo files and the editor draw the alternates.
+LETTERS = reference.LETTERS
+LOGO_TEXT = reference.LOGO_TEXT
+logo_name = reference.logo_name
+LOGO_GLYPHS = [logo_name(ch) for ch in sorted(reference.LOGO_LETTERS)]
+UNICODES = {"space": 0x20, **{ch: ord(ch) for ch in LETTERS}}
+GLYPH_ORDER = [".notdef", "space", *LETTERS, *LOGO_GLYPHS]
 
 # Masters. Stroke thickness S per weight master; wght user value = 10 S. S 48 is there because the
 # e between the S 32 and S 64 masters drifts from the oracle (IoU 0.989 at S 48, h 12 px, without it).
@@ -91,14 +100,13 @@ def _draw(pen, contours: list[Contour], dx: float) -> None:
 
 def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_DEFAULT,
            ebar: float = EBAR_DEFAULT, glyphs: tuple[str, ...] | None = None) -> ufoLib2.Font:
-    """One master UFO. Sidebearings are G/2 on each side of the glyph's nominal box (the oracle word's
-    spacing); `l` is lw wide on a nominal width S, so it reaches (lw - S)/2 into each sidebearing.
-    `corner` is the CRNR value (0..100), `ebar` the EBAR value; spacing depends on neither (nor does the e's,
-    on the weight: its advance is 2 Rr + G). `glyphs` (of "betla") makes a sparse source holding only those
-    glyphs."""
+    """One master UFO. Text letters are placed by spacing.text_metrics (side-white fit); the logo alternates keep the
+    wordmark's box spacing: G/2 on each side of the glyph's nominal box, `l` lw wide on a nominal width S so it
+    reaches (lw - S)/2 into each sidebearing. `corner` is the CRNR value (0..100), `ebar` the EBAR value; spacing
+    depends on neither. A full master carries the calt and kern features (`features`). `glyphs` makes a sparse
+    source holding only those glyphs, without features."""
     p = reference.full_params(S, opsz_h)
     G = p["G"]
-    bearings = reference.sidebearings(S, opsz_h)
     font = ufoLib2.Font()
     info = font.info
     info.familyName = FAMILY
@@ -119,16 +127,48 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
         g.width = (NOTDEF_WIDTH + G) * FONT_SCALE
         g = font.newGlyph("space")
         g.width = ADVANCE_SPACE * FONT_SCALE
-    for ch, (lsb, advance) in bearings.items():
-        if glyphs is not None and ch not in glyphs:
+    for name in GLYPH_ORDER[2:]:
+        if glyphs is not None and name not in glyphs:
             continue
-        g = font.newGlyph(ch)
-        _draw(g.getPen(), glyph_contours(ch, S, opsz_h, corner / 100, ebar), lsb)
+        dx, _, advance = spacing.metrics(name, S, opsz_h)
+        g = font.newGlyph(name)
+        _draw(g.getPen(), glyph_contours(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h, corner / 100, ebar), dx)
         g.width = advance * FONT_SCALE
     for name, code in UNICODES.items():
         if name in font:
             font[name].unicodes = [code]
+    if glyphs is None:
+        font.features.text = features(S, opsz_h)
     return font
+
+
+@lru_cache(maxsize=None)
+def kern_pairs() -> tuple[tuple[str, str], ...]:
+    """Every pair kerned at some full master (weight x opsz; kerning does not follow CRNR or EBAR). All masters list
+    the same pairs, with 0 where a master needs none, so varLib can merge them."""
+    found = set()
+    for S in WEIGHTS:
+        for _, opsz_h in OPSZ_MASTERS:
+            found |= set(spacing.kerning(S, opsz_h))
+    return tuple(sorted(found))
+
+
+def kern_value(a: str, b: str, S: float, opsz_h: float | None) -> int:
+    """Kern of the pair at the master, font units, rounded up so the inks stay at least min_gap apart."""
+    return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h).get((a, b), 0.0) - 1e-9)
+
+
+def features(S: float, opsz_h: float | None) -> str:
+    """Feature file of the full master at weight S and optical size opsz_h: calt sets the sequence LOGO_TEXT with
+    the logo alternates; kern moves the pairs of kern_pairs() apart by kern_value."""
+    sub = " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT)
+    lines = ["languagesystem DFLT dflt;", "languagesystem latn dflt;", "",
+             "lookup LOGO {", *(f"    sub {ch} by {logo_name(ch)};" for ch in sorted(reference.LOGO_LETTERS)),
+             "} LOGO;", "", "feature calt {", f"    sub {sub};", "} calt;"]
+    if kern_pairs():
+        lines += ["", "feature kern {",
+                  *(f"    pos {a} {b} {kern_value(a, b, S, opsz_h)};" for a, b in kern_pairs()), "} kern;"]
+    return "\n".join(lines) + "\n"
 
 
 def sparse_sources() -> list[tuple[float, float]]:
@@ -163,7 +203,7 @@ def write_masters(out_dir: Path) -> Path:
     full = [(S, EBAR_DEFAULT, None) for S in WEIGHTS]
     for opsz, opsz_h in OPSZ_MASTERS:
         for corner in CORNERS:
-            for S, ebar, glyphs in full + [(S, ebar, ("e",)) for S, ebar in sparse_sources()]:
+            for S, ebar, glyphs in full + [(S, ebar, ("e", logo_name("e"))) for S, ebar in sparse_sources()]:
                 add(S, opsz, opsz_h, corner, ebar, glyphs)
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)

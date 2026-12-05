@@ -1,8 +1,9 @@
 """Logo files from the variable wordmark font: SVG (outlines, y flipped upright) and PNG (Chromium).
 
 The wordmark box is exactly y 0..730 in font units (ascender 730, descender 0); the viewBox width is
-the word's total advance, sidebearings included. The font has no kerning, so laying glyphs out by hmtx
-advances is what a shaper would do.
+the word's total advance, sidebearings included. The word is drawn with the font's logo alternates (b.logo, ...),
+laid out by their hmtx advances: what a shaper does with "betlab" (the font's calt picks the alternates and no kern
+pair touches them).
 
 Usage: python -m betlab_font.export OUT_DIR   (needs dist/font/ from betlab_font.build)
        python -m betlab_font.export --paths OUT_DIR   (betlab-paths.json; no font needed)
@@ -89,10 +90,11 @@ def wordmark_svg(S: float, fs: float, fg: str = FG_LIGHT_BG, bg: str | None = No
     moved up from its original height, drawing units, -10..16, LOGO_EBAR (4) in the logo files. A font without
     one of these axes draws only its default value."""
     ttf = _instance(Path(font or DEFAULT_FONT), 10 * S, _opsz(fs), corner, ebar)
-    cmap, hmtx = ttf.getBestCmap(), ttf["hmtx"]
+    hmtx, order = ttf["hmtx"], set(ttf.getGlyphOrder())
+    cmap = ttf.getBestCmap()
     x, paths = 0, []
     for ch in "betlab":
-        name = cmap[ord(ch)]
+        name = reference.logo_name(ch) if reference.logo_name(ch) in order else cmap[ord(ch)]  # an older font has none
         paths.append(f'<path fill="{fg}" d="{_glyph_path(ttf, name, x)}"/>')
         x += hmtx[name][0] + tracking
     return _svg(x - tracking, HEIGHT, "".join(paths), bg)
@@ -123,10 +125,13 @@ def favicon_svg(size: int, fg: str = FAVICON_FG, S: float = LOGO_S, font: Path |
     path = Path(font or DEFAULT_FONT)
     dot = 2 * S  # stroke thickness in font units
 
+    b = reference.logo_name("b")  # the wordmark's b; a font from before the logo alternates has only "b"
+
     def layout(opsz: float):
         ttf = _instance(path, 10 * S, opsz)
+        name = b if b in ttf.getGlyphOrder() else "b"
         pen = BoundsPen(ttf.getGlyphSet())
-        ttf.getGlyphSet()["b"].draw(pen)
+        ttf.getGlyphSet()[name].draw(pen)
         x0, _, x1, _ = pen.bounds
         content = (x1 - x0) + FAVICON_GAP * dot + dot
         return ttf, x0, content, max(content, HEIGHT) / (1 - 2 * FAVICON_PAD)
@@ -135,7 +140,7 @@ def favicon_svg(size: int, fg: str = FAVICON_FG, S: float = LOGO_S, font: Path |
     ttf, x0, content, side = layout(_opsz(size * HEIGHT / side / (HEIGHT / 1000)))
     left = (side - content) / 2
     top = (side - HEIGHT) / 2
-    body = (f'<path fill="{fg}" d="{_glyph_path(ttf, "b", left - x0, top)}"/>'
+    body = (f'<path fill="{fg}" d="{_glyph_path(ttf, b if b in ttf.getGlyphOrder() else "b", left - x0, top)}"/>'
             f'<circle fill="{fg}" cx="{left + content - dot / 2:g}" cy="{top + HEIGHT - dot / 2:g}" r="{dot / 2:g}"/>')
     return _svg(side, side, body, None)
 

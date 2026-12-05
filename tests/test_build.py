@@ -17,7 +17,8 @@ def test_axes_and_glyphs(built):
     f = TTFont(built.with_suffix(".ttf"))
     assert {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in f["fvar"].axes} == {"wght": (320, 640, 800), "opsz": (16, 56, 56), "CRNR": (0, 100, 100),
                                                                                        "EBAR": (-10, 4, 16)}
-    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", "b", "e", "t", "l", "a"]
+    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", "a", "b", "e", "l", "t",
+                                                      "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
 
 
 def test_names_and_cmap(built):
@@ -38,7 +39,8 @@ def test_instances_match_reference(built, S, fs):  # Review Focus 1
     inst = instancer.instantiateVariableFont(TTFont(built.with_suffix(".ttf")), {"wght": S * 10, "opsz": fs})
     op = 0.73 * fs  # the oracle picks the cut (small, transition, normal) from the height
     for ch in "betla":
-        assert raster.iou(outline_of(inst, ch, unscale=2.0), reference.glyph(ch, S, op, ebar=E)) >= 0.99
+        for name in (ch, build.logo_name(ch)):  # the text letter and its logo alternate: one outline, two places
+            assert raster.iou(outline_of(inst, name, unscale=2.0), reference.glyph(ch, S, op, ebar=E)) >= 0.99, name
 
 
 @pytest.mark.parametrize("crnr", [0, 50])
@@ -63,11 +65,12 @@ def test_corner_axis_default_is_the_rounded_master(built):
 
 def test_corner_does_not_change_spacing(built):
     ttf = built.with_suffix(".ttf")
-    assert ink_gaps(ttf, "betlab", 640, 56, 0) == pytest.approx(ink_gaps(ttf, "betlab", 640, 56), abs=1)
+    for logo in (True, False):
+        assert ink_gaps(ttf, "betlab", 640, 56, 0, logo=logo) == pytest.approx(ink_gaps(ttf, "betlab", 640, 56, logo=logo), abs=1)
 
 
-def test_spacing(built):  # 기본 위치(wght 640, opsz 56)에서 betlab을 짠 잉크 상자 사이
-    assert ink_gaps(built.with_suffix(".ttf"), "betlab", wght=640, opsz=56) == pytest.approx([2 * g for g in reference_gaps(64)], abs=1)
+def test_spacing(built):  # 기본 위치(wght 640, opsz 56)에서 betlab 로고 글자를 짠 잉크 상자 사이
+    assert ink_gaps(built.with_suffix(".ttf"), "betlab", wght=640, opsz=56, logo=True) == pytest.approx([2 * g for g in reference_gaps(64)], abs=1)
 
 
 GRID_S = (32, 40, 48, 56, 64, 72, 80)
@@ -86,7 +89,7 @@ def test_small_sizes_keep_white_open(built, S, h):
     inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h))
     px = h / 730  # px per font unit at wordmark height h
     assert e_slot(inst) * px >= 1.0
-    assert min(ink_gaps(built.with_suffix(".ttf"), "betlab", S * 10, _opsz(h))) * px >= 1.0
+    assert min(ink_gaps(built.with_suffix(".ttf"), "betlab", S * 10, _opsz(h), logo=True)) * px >= 1.0
 
 
 @pytest.mark.parametrize("h", [12, 16, 24, 30, 36, 48])
@@ -217,7 +220,8 @@ def test_ebar_changes_only_e(built):
         for ch in "btla":
             assert area_iou(outline_of(moved, ch), outline_of(base, ch)) >= 0.9999, ch
         assert area_iou(outline_of(moved, "e"), outline_of(base, "e")) < 0.99
-        assert ink_gaps(ttf, "betlab", 640, 56, 100, ebar) == pytest.approx(ink_gaps(ttf, "betlab", 640, 56), abs=1)
+        for logo in (True, False):
+            assert ink_gaps(ttf, "betlab", 640, 56, 100, ebar, logo) == pytest.approx(ink_gaps(ttf, "betlab", 640, 56, logo=logo), abs=1)
 
 
 @pytest.mark.parametrize("ebar", list(build.EBAR_RANGE))
@@ -269,12 +273,16 @@ def _add_axis(src, dst, tag="CNTR"):
     font["fvar"].axes.append(axis)
     for named in font["fvar"].instances:
         named.coordinates[tag] = 50
-    regions = font["HVAR"].table.VarStore.VarRegionList
-    regions.RegionAxisCount += 1
-    for region in regions.Region:
-        zero = otTables.VarRegionAxis()
-        zero.StartCoord = zero.PeakCoord = zero.EndCoord = 0
-        region.VarRegionAxis.append(zero)
+    stores = [font["HVAR"].table.VarStore]
+    if "GDEF" in font and getattr(font["GDEF"].table, "VarStore", None):  # the kern feature's variations
+        stores.append(font["GDEF"].table.VarStore)
+    for store in stores:
+        regions = store.VarRegionList
+        regions.RegionAxisCount += 1
+        for region in regions.Region:
+            zero = otTables.VarRegionAxis()
+            zero.StartCoord = zero.PeakCoord = zero.EndCoord = 0
+            region.VarRegionAxis.append(zero)
     font.save(str(dst))
     return dst
 

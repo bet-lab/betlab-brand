@@ -188,7 +188,7 @@ async function exportPNG(height = state.png, s = { ...state }) {
  *  px at `size`, like the logo favicons; a forced cut applies at every size. */
 function iconSVG(size, s = { ...state }) {
   const dot = 2 * s.S; // stroke thickness in font units
-  const gid = font.glyph("b".codePointAt(0));
+  const gid = font.glyphFromName("b.logo") ?? font.glyph("b".codePointAt(0)); // the wordmark's b (logo alternate)
   const measure = (opsz) => {
     setInstance(s.S, opsz, s.cr, s.eb);
     const { xBearing, width } = font.glyphExtents(gid);

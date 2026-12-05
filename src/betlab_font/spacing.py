@@ -61,13 +61,19 @@ def half_gap(S: float, opsz_h: float | None = None) -> float:
     return sum(gaps) / len(gaps) / 2 + (G - 26) / 2
 
 
+QUANTUM = 0.5  # one font unit (FONT_SCALE 2), drawing units
+
+
 def text_metrics(ch: str, S: float, opsz_h: float | None = None) -> tuple[float, float, float]:
     """(dx, LSB, advance) of text letter `ch`: draw the oracle outline shifted right by dx; LSB is measured to the
-    band ink."""
+    band ink. dx is a whole number of font units (QUANTUM), so the font's rounding to whole units treats the outline
+    as it treats the logo glyphs (a fractional shift made the l at S 40 up to 0.33 wider); the advance keeps the rule
+    and the sidebearings take the shift (at most a quarter unit)."""
     h = half_gap(S, opsz_h)
     wl, wr, x0, x1 = _white(ch, S, opsz_h)
     lsb, rsb = h - wl, h - wr
-    return lsb - x0, lsb, lsb + (x1 - x0) + rsb
+    dx = QUANTUM * round((lsb - x0) / QUANTUM)
+    return dx, dx + x0, lsb + (x1 - x0) + rsb
 
 
 def metrics(name: str, S: float, opsz_h: float | None = None) -> tuple[float, float, float]:
