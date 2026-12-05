@@ -114,6 +114,15 @@ def _a(x0, p):
 
 
 _GLYPH = dict(b=_b, e=_e, t=_t, l=_l, a=_a)
+LETTERS = "".join(sorted(_GLYPH))  # the letters with oracle outlines, in alphabetical order
+LOGO_TEXT = "betlab"  # the wordmark: typed in text, the font's calt sets it with the logo alternates
+LOGO_LETTERS = "betla"  # the wordmark's letters: each has a logo-spaced alternate besides its text-spaced glyph
+LOGO_SUFFIX = ".logo"
+
+
+def logo_name(ch: str) -> str:
+    """Glyph name of the logo-spaced alternate of wordmark letter `ch` (the font's calt puts it in "betlab")."""
+    return ch + LOGO_SUFFIX
 
 
 def _finish(g, p):

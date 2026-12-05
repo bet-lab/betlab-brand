@@ -1,0 +1,100 @@
+"""Text spacing (side-white fit, depth 20) and minimum-distance kerning, on the oracle outlines."""
+import pytest
+
+from betlab_font import reference as R
+from betlab_font import spacing
+
+
+def test_side_white_of_a_bar_and_a_disc():
+    from shapely.geometry import Point, box
+    wl, wr, x0, x1 = spacing.side_white(box(10, 0, 40, 265))
+    assert (wl, wr, x0, x1) == pytest.approx((0, 0, 10, 40))
+    wl, wr, x0, x1 = spacing.side_white(Point(132.5, 132.5).buffer(132.5, 256))
+    assert wl == pytest.approx(wr, abs=1e-6) and 0 < wl < spacing.DEPTH and (x0, x1) == pytest.approx((0, 265), abs=0.01)
+    # rows without ink count as the full depth
+    wl, _, _, _ = spacing.side_white(box(0, 0, 30, 132))  # 133 of the 265 rows (y = 132.5 .. 264.5) are empty
+    assert wl == pytest.approx(spacing.DEPTH * 133 / 265)
+
+
+def test_half_gap_from_the_logo_pairs():
+    """h = half the mean white of betlab's five pairs under the logo spacing, measured with today's logo e (EBAR 4):
+    20.82 at S 54 (the specimens' 21.11 was measured with the old e at EBAR 0). The small cut adds (G - 26) / 2."""
+    assert spacing.half_gap(54) == pytest.approx(20.82, abs=0.01)
+    G = R.full_params(54, 11.68)["G"]
+    assert spacing.half_gap(54, 11.68) == pytest.approx(spacing.half_gap(54) + (G - 26) / 2)
+    assert spacing.half_gap(54, 30) == pytest.approx(spacing.half_gap(54))  # G is 26 again from h 18.25
+
+
+@pytest.mark.parametrize("S,op", [(32, None), (54, None), (80, None), (54, 11.68), (70, 16)])
+def test_every_pair_has_white_2h(S, op):
+    """SB = h - w(20) on each side, so every pair's white (the gap between their band inks plus both side whites)
+    is 2h."""
+    h = spacing.half_gap(S, op)
+    for a, b in [("b", "e"), ("l", "l"), ("a", "t"), ("e", "e"), ("t", "a")]:
+        _, lsb_a, adv_a = spacing.text_metrics(a, S, op)
+        _, lsb_b, _ = spacing.text_metrics(b, S, op)
+        _, wr_a, x0_a, x1_a = spacing.side_white(R.glyph(a, S, op, 1.0, spacing.EBAR))
+        wl_b = spacing.side_white(R.glyph(b, S, op, 1.0, spacing.EBAR))[0]
+        rsb_a = adv_a - lsb_a - (x1_a - x0_a)
+        assert rsb_a + wr_a + lsb_b + wl_b == pytest.approx(2 * h)
+
+
+def test_text_metrics_place_the_band_ink():
+    dx, lsb, adv = spacing.text_metrics("l", 54)
+    wl, wr, x0, x1 = spacing.side_white(R.glyph("l", 54, None, 1.0, spacing.EBAR))
+    assert wl < 0.2 and dx == pytest.approx(lsb - x0) and lsb == pytest.approx(spacing.half_gap(54) - wl)
+    assert adv == pytest.approx(lsb + (x1 - x0) + spacing.half_gap(54) - wr)
+
+
+def test_min_gap_rule():
+    """0.6 G (15.6) in the normal cut; 1.3 px in the small cut; linear in h through the transition."""
+    assert spacing.min_gap(None) == pytest.approx(15.6)
+    assert spacing.min_gap(R.NORMAL_H) == pytest.approx(15.6) and spacing.min_gap(48) == pytest.approx(15.6)
+    assert spacing.min_gap(16) == pytest.approx(1.3 * 365 / 16)
+    assert spacing.min_gap(11.68) == pytest.approx(1.3 * 365 / 11.68)
+    assert spacing.min_gap(24) == pytest.approx(1.3 * 365 / 24)
+    mid = (24 + R.NORMAL_H) / 2
+    assert spacing.min_gap(mid) == pytest.approx((1.3 * 365 / 24 + 15.6) / 2)
+    for h in (8, 11.68, 16, 20, 24, 30, 40):
+        assert spacing.min_gap(h) * h / 365 >= 1.0
+
+
+NAMES = spacing.glyph_names()
+
+
+def test_glyph_names():
+    assert NAMES == ["a", "b", "e", "l", "t", "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
+
+
+def test_pairs_meet_logo_glyphs_only_outside_the_word():
+    got = spacing.pairs()
+    assert ("b", "b.logo") in got and ("b.logo", "e") in got and ("e", "e") in got
+    assert ("b", "e.logo") not in got and ("e.logo", "a") not in got and ("b.logo", "e.logo") not in got
+    assert len(got) == 5 * 5 + 5 + 5
+
+
+@pytest.mark.parametrize("S,op", [(32, None), (54, None), (80, None), (54, 11.68), (54, 24), (80, 16), (40, 30)])
+def test_kerning_brings_close_pairs_to_min_gap(S, op):
+    kern = spacing.kerning(S, op)
+    dmin = spacing.min_gap(op)
+    assert set(kern) <= set(spacing.pairs())
+    for (a, b), k in kern.items():
+        assert k > 0 and spacing.ink_distance(a, b, S, op, k) == pytest.approx(dmin, abs=0.01)
+    for a, b in spacing.pairs():
+        assert spacing.ink_distance(a, b, S, op, kern.get((a, b), 0.0)) >= dmin - 0.01, (a, b)
+
+
+def test_no_kerning_in_the_normal_cut_at_the_logo_weight():
+    """Among b e t l a nothing comes closer than 0.6 G at S 54 in the normal cut; the small cut's 1.3 px rule moves
+    the round pairs (b-e 9.87 at h 11.68)."""
+    assert spacing.kerning(54) == {}
+    assert spacing.kerning(54, 11.68)[("b", "e")] == pytest.approx(9.87, abs=0.05)
+
+
+def test_logo_glyphs_keep_the_logo_spacing():
+    """A .logo glyph sits where reference.sidebearings puts it."""
+    for S, op in [(54, None), (32, 11.68)]:
+        logo = R.sidebearings(S, op)
+        for ch in "betla":
+            dx, lsb, adv = spacing.metrics(R.logo_name(ch), S, op)
+            assert (dx, lsb, adv) == pytest.approx((logo[ch][0], logo[ch][0], logo[ch][1]))
