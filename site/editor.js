@@ -396,8 +396,8 @@ function render() {
   el.weightPreset.value = [44, 54, 64].includes(state.S) ? String(state.S) : "";
   el.cut.value = state.cut;
   el.cutNote.textContent = {
-    auto: "미리보기 높이가 24 px 이하이면 작은 판, 41 px 이상이면 보통 판, 그 사이는 e 틈을 서서히 줄입니다. 내려받는 파일은 보통 판입니다.",
-    small: "작은 판은 e 틈과 글자 사이가 넓어 작게 쓸 때 잘 읽힙니다. 미리보기와 내려받기 모두 작은 판입니다.",
+    auto: "미리보기 높이가 24 px 이하이면 작은 판, 41 px 이상이면 보통 판입니다. 작은 판은 18 px 아래에서 글자 사이를 넓힙니다. 내려받는 파일은 보통 판입니다.",
+    small: "작은 판은 글자 사이가 넓어 작게 쓸 때 잘 읽힙니다. 미리보기와 내려받기 모두 작은 판입니다.",
     normal: "보통 판은 로고 파일의 기준 판입니다. 미리보기와 내려받기 모두 보통 판입니다.",
   }[state.cut];
   el.pngPreset.value = ["256", "512", "1024", "2048"].includes(String(state.png)) ? String(state.png) : "";
