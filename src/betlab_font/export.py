@@ -23,7 +23,7 @@ from fontTools.varLib import instancer
 from . import reference
 from .contours import glyph_contours
 
-DEFAULT_FONT = Path(__file__).resolve().parents[2] / "dist/font/betlabWordmarkDraft-VF.ttf"
+DEFAULT_FONT = Path(__file__).resolve().parents[2] / "dist/font/betlabSans-VF.ttf"
 HEIGHT = 730  # wordmark box height in font units
 OPSZ_RANGE = (16, reference.NORMAL_FS)  # font-size 56 and up: the normal cut
 

@@ -9,8 +9,8 @@ More e-only sources sit at h 18, 20 and 22 inside the small cut (E_OPSZ) and on 
 (`kink_sources`). Drawing units (365 = ascender) are scaled
 by FONT_SCALE.
 
-Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
-the static default-weight instance OUT_DIR/betlabWordmarkDraft-S54.ttf and .woff2)
+Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabSans-VF.ttf and .woff2, and
+the static default-weight instance OUT_DIR/betlabSans-S54.ttf and .woff2)
 """
 import subprocess
 import sys
@@ -28,9 +28,9 @@ from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notd
 
 FONT_SCALE = 2  # drawing 365 -> 730 font units
 UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, 0
-FAMILY = "betlab Wordmark Draft"
-FILE_STEM = "betlabWordmarkDraft-VF"
-STATIC_STEM = f"betlabWordmarkDraft-S{LOGO_S}"  # placeholder default weight, normal cut
+FAMILY = "betlab Sans"
+FILE_STEM = "betlabSans-VF"
+STATIC_STEM = f"betlabSans-S{LOGO_S}"  # placeholder default weight, normal cut
 UNICODES = {"space": 0x20, "b": 0x62, "e": 0x65, "t": 0x74, "l": 0x6C, "a": 0x61}
 GLYPH_ORDER = [".notdef", "space", "b", "e", "t", "l", "a"]
 
@@ -207,7 +207,7 @@ def write_masters(out_dir: Path) -> Path:
 
 
 def build_variable(out_dir: Path) -> Path:
-    """Build out_dir/betlabWordmarkDraft-VF.ttf with fontmake and compress it to .woff2 beside it;
+    """Build out_dir/betlabSans-VF.ttf with fontmake and compress it to .woff2 beside it;
     return the WOFF2 path. The UFO masters live in a temporary directory; fontmake's log is kept out of
     the way unless the build fails."""
     out_dir = Path(out_dir).resolve()  # fontmake runs in the temporary directory

@@ -22,7 +22,7 @@ def test_axes_and_glyphs(built):
 
 def test_names_and_cmap(built):
     f = TTFont(built.with_suffix(".ttf"))
-    assert f["name"].getDebugName(1) == "betlab Wordmark Draft"
+    assert f["name"].getDebugName(1) == "betlab Sans"
     assert f.getBestCmap() == {0x20: "space", 0x61: "a", 0x62: "b", 0x65: "e", 0x6C: "l", 0x74: "t"}
     assert f["head"].unitsPerEm == 1000 and f["OS/2"].sxHeight == 530
     assert (f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap) == (730, 0, 0)
@@ -127,11 +127,11 @@ def test_transition_e_slot_measured_in_the_font(built, S):
 
 
 def test_static_default_weight(built):  # spec "만들 것" 1: 기본 굵기 정적 판
-    static = built.with_name(f"betlabWordmarkDraft-S{export.LOGO_S}.ttf")
+    static = built.with_name(f"betlabSans-S{export.LOGO_S}.ttf")
     assert static.exists() and static.with_suffix(".woff2").exists()
     f = TTFont(static)
     assert "fvar" not in f and f.getGlyphOrder() == build.GLYPH_ORDER  # CRNR 100 and EBAR 4 pinned as well
-    assert f["name"].getDebugName(1) == "betlab Wordmark Draft"
+    assert f["name"].getDebugName(1) == "betlab Sans"
     vf = instance(built.with_suffix(".ttf"), 10 * export.LOGO_S, export.LOGO_FS)
     # saving rounds coordinates to whole font units; the in-memory instance keeps fractions
     assert area_iou(outline_of(f, "b"), outline_of(vf, "b")) >= 0.999
