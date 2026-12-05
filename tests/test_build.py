@@ -363,11 +363,19 @@ def test_full_master_at_an_intermediate_weight():
     between the bracketing masters' kerns, as the variable font interpolates them."""
     ufo = build.master(54, reference.NORMAL_FS, None)
     assert set(build.GLYPH_ORDER) <= set(ufo.keys()) and "feature kern" in ufo.features.text
+    from fontTools.misc.roundTools import otRound
     for (a, b), op, r in ((("f", "z"), 16, 0.0), (("e", "x"), None, 0.0), (("v", "v"), 16, 1.0)):
         lo, hi = build.kern_value(a, b, 48, op, r), build.kern_value(a, b, 64, op, r)
-        for S in (50, 54, 60):
+        for S in (50, 54, 56, 60):
             t = (S - 48) / 16
-            assert build.kern_value(a, b, S, op, r) == round((1 - t) * lo + t * hi), (a, b, S)
+            assert build.kern_value(a, b, S, op, r) == otRound((1 - t) * lo + t * hi), (a, b, S)  # half up, as the font
+    assert build.kern_value("f", "z", 56, 16, 0.0) == otRound((build.kern_value("f", "z", 48, 16, 0.0)
+                                                               + build.kern_value("f", "z", 64, 16, 0.0)) / 2)
     # past the axis the rule itself, as the metrics: S 85's kern is the rule's, not S 80's
     import math
     assert build.kern_value("f", "x", 85, 16, 0.0) == math.ceil(2 * spacing.kerning(85, 16, round=0.0).get(("f", "x"), 0) - 1e-9)
+    past = spacing.kerning(85, 16, round=1.0)
+    only = [pair for pair in past if pair not in build.kern_pairs()]  # pairs only the rule at S 85 kerns (w-f)
+    fea = build.features(85, 16, 1.0)
+    for a, b in only:
+        assert f"pos {a} {b} {math.ceil(2 * past[(a, b)] - 1e-9)};" in fea

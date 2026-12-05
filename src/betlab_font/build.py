@@ -12,7 +12,6 @@ the static default-weight instance OUT_DIR/betlabSans-S54.ttf and .woff2)
 """
 import math
 import subprocess
-from builtins import round as builtins_round
 import sys
 from functools import lru_cache
 import tempfile
@@ -20,6 +19,7 @@ from pathlib import Path
 
 import ufoLib2
 from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, SourceDescriptor
+from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont, woff2
 from fontTools.varLib import instancer
 
@@ -240,16 +240,17 @@ def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.
     """Kern of the pair at weight S, font units, rounded up so the inks stay at least min_gap apart. At a weight master
     the kern table's value; between them (a full master made at another weight, e.g. for a static instance) the line
     between the two masters' values, rounded, as the variable font gives it; past the axis the rule's own."""
+    if not WEIGHTS[0] <= S <= WEIGHTS[-1]:  # past the axis: the rule itself, like the metrics (_source_metrics)
+        return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
     k = _kern_table(opsz_h, round)[(a, b)]
     if S in k:
         return math.ceil(FONT_SCALE * k[S] - 1e-9)
-    if not WEIGHTS[0] < S < WEIGHTS[-1]:  # past the axis: the rule itself, like the metrics (_source_metrics)
-        return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
     lo = max(w for w in WEIGHTS if w < S)
     hi = min(w for w in WEIGHTS if w > S)
     t = (S - lo) / (hi - lo)
-    # the font interpolates the masters' whole-unit kerns and rounds
-    return builtins_round((1 - t) * kern_value(a, b, lo, opsz_h, round) + t * kern_value(a, b, hi, opsz_h, round))
+    # the font interpolates the masters' whole-unit kerns and rounds half up (otRound, as fontTools and HarfBuzz do;
+    # Python's round would take 8.5 to 8)
+    return otRound((1 - t) * kern_value(a, b, lo, opsz_h, round) + t * kern_value(a, b, hi, opsz_h, round))
 
 
 def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
@@ -261,9 +262,12 @@ def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
     lines = ["languagesystem DFLT dflt;", "languagesystem latn dflt;", "",
              "lookup LOGO {", *(f"    sub {ch} by {logo_name(ch)};" for ch in sorted(reference.LOGO_LETTERS)),
              "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;"]
-    if kern_pairs():
+    pairs = kern_pairs()
+    if not WEIGHTS[0] <= S <= WEIGHTS[-1]:  # a master past the axis also lists the pairs only its own rule kerns
+        pairs = tuple(sorted({*pairs, *spacing.kerning(S, opsz_h, round=round)}))
+    if pairs:
         lines += ["", "feature kern {",
-                  *(f"    pos {a} {b} {kern_value(a, b, S, opsz_h, round)};" for a, b in kern_pairs()), "} kern;"]
+                  *(f"    pos {a} {b} {kern_value(a, b, S, opsz_h, round)};" for a, b in pairs), "} kern;"]
     return "\n".join(lines) + "\n"
 
 
