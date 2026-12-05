@@ -102,14 +102,16 @@ def test_every_pair_keeps_min_gap(built, S, h):  # Review Focus 3
 
 
 @pytest.mark.parametrize("crnr", [0, 50])
-@pytest.mark.parametrize("h", [11.68, 16, 24])
-@pytest.mark.parametrize("S", [40, 54, 58, 72])
+@pytest.mark.parametrize("h", [11.68, 16, 24, None])
+@pytest.mark.parametrize("S", [40, 54, 58, 60.4, 72])
 def test_every_pair_keeps_min_gap_at_sharper_corners(built, S, h, crnr):
-    """The spacing and kerning are measured on each CRNR master's outline, and the kern table checks the middle of
-    every weight interval (build.KERN_CHECK): every pair keeps min_gap within 2 font units at CRNR 0 and 50 too
-    (measured 1.58: sharp f-z at S 58, h 24, 0.05 px; 1.27 at CRNR 50: w-x at S 54, h 16)."""
-    target = build.FONT_SCALE * spacing.min_gap(h) - 2.0
-    short = {pair: round(d, 2) for pair, d in _pair_distances(_ttf(built), 10 * S, h / 0.73, crnr).items() if d < target}
+    """The spacing and kerning are measured on each CRNR master's outline, and the kern table checks the weight
+    intervals in between (build.KERN_CHECK): every pair keeps min_gap within 1.5 font units at CRNR 0 and 50 as at
+    100 (measured 1.31: sharp v-v at S 58, h 16; 1.27 at CRNR 50: w-x at S 54, h 16). Before the quarter checks
+    sharp f-z was 2.51 short at S 60.4 in the normal cut, where it needs no kern up to S 57 and 3.4 by S 60."""
+    target = build.FONT_SCALE * spacing.min_gap(h) - 1.5
+    fs = reference.NORMAL_FS if h is None else h / 0.73
+    short = {pair: round(d, 2) for pair, d in _pair_distances(_ttf(built), 10 * S, fs, crnr).items() if d < target}
     assert not short, short
 
 

@@ -159,7 +159,7 @@ def _source_metrics(name: str, S: float, opsz_h: float | None, round: float) -> 
     """(dx, advance) of a glyph in a source at weight S. At a weight master, the spacing rule's. A glyph-only source
     between the weight masters (the c at C_WEIGHTS) corrects the outline only: it keeps the spacing the font
     interpolates from the bracketing weight masters, which the kern feature (made at the weight masters) assumes."""
-    if S in WEIGHTS:
+    if S in WEIGHTS or not WEIGHTS[0] < S < WEIGHTS[-1]:
         dx, _, adv = spacing.metrics(name, S, opsz_h, round)
         return dx, adv
     lo = max(w for w in WEIGHTS if w < S)
@@ -183,10 +183,10 @@ def kern_pairs() -> tuple[tuple[str, str], ...]:
 
 # Between two weight masters the font interpolates a pair's kern linearly, while the kern the rule needs can rise
 # steeply and level off (sharp f-z: 0 at S 48, 10.4 at S 54, 13.4 at S 64 at h 16), so the straight line between the
-# masters falls short. The kern table checks the middle of every weight interval and raises both masters' kerns by
-# whatever the line lacks there (the font's own placement: the oracle outline at that weight, the spacing the font
-# interpolates).
-KERN_CHECK = tuple((lo + hi) / 2 for lo, hi in zip(WEIGHTS, WEIGHTS[1:]))  # S 40, 56, 72
+# masters falls short. The kern table checks the middle of every weight interval (and its quarters for a pair kerned at
+# either end), and raises both masters' kerns by whatever the line lacks there (the font's own placement: the oracle
+# outline at that weight, the spacing the font interpolates).
+KERN_CHECK = tuple(lo + t * (hi - lo) for lo, hi in zip(WEIGHTS, WEIGHTS[1:]) for t in (0.25, 0.5, 0.75))
 
 
 def _placed_between(name: str, S: float, opsz_h: float | None, round: float):
@@ -222,17 +222,31 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
     master, raised where the line between two masters falls short at KERN_CHECK."""
     table = {pair: {S: spacing.kerning(S, opsz_h, round=round).get(pair, 0.0) for S in WEIGHTS} for pair in kern_pairs()}
     for (a, b), k in table.items():
-        for lo, hi, mid in zip(WEIGHTS, WEIGHTS[1:], KERN_CHECK):
-            lack = _shortfall(a, b, mid, opsz_h, round, (k[lo] + k[hi]) / 2)
-            if lack:
-                k[lo] += lack
-                k[hi] += lack
+        for lo, hi in zip(WEIGHTS, WEIGHTS[1:]):
+            # a pair kerned at either end can rise anywhere inside (sharp f-z at the normal cut: 0 up to S 57, 3.4 by
+            # S 60): look at the quarters too; otherwise the middle
+            for t in (0.25, 0.5, 0.75) if k[lo] or k[hi] else (0.5,):
+                lack = _shortfall(a, b, lo + t * (hi - lo), opsz_h, round, (1 - t) * k[lo] + t * k[hi])
+                if lack:
+                    k[lo] += lack
+                    k[hi] += lack
     return table
 
 
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
-    """Kern of the pair at the master, font units, rounded up so the inks stay at least min_gap apart."""
-    return math.ceil(FONT_SCALE * _kern_table(opsz_h, round)[(a, b)][S] - 1e-9)
+    """Kern of the pair at weight S, font units, rounded up so the inks stay at least min_gap apart. At a weight master
+    the kern table's value; between them (a full master made at another weight, e.g. for a static instance) the line
+    between the two masters, as the variable font interpolates it."""
+    k = _kern_table(opsz_h, round)[(a, b)]
+    if S in k:
+        v = k[S]
+    else:
+        S = min(max(S, WEIGHTS[0]), WEIGHTS[-1])
+        lo = max(w for w in WEIGHTS if w <= S)
+        hi = min(w for w in WEIGHTS if w >= S)
+        t = 0.0 if hi == lo else (S - lo) / (hi - lo)
+        v = (1 - t) * k[lo] + t * k[hi]
+    return math.ceil(FONT_SCALE * v - 1e-9)
 
 
 def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:

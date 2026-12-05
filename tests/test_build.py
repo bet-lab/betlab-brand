@@ -157,9 +157,9 @@ def test_corner_instances_follow_reference_outline(built, S, fs, crnr):
         assert d <= 1.0, (ch, d)
 
 
-@pytest.mark.parametrize("crnr", [0, 25, 75])
+@pytest.mark.parametrize("crnr", [0, 25, 50, 75])
 @pytest.mark.parametrize("fs", [16, 56])
-@pytest.mark.parametrize("S", [40, 56, 70, 76])
+@pytest.mark.parametrize("S", [32, 40, 56, 70, 76])
 def test_letters_follow_reference_between_masters(built, S, fs, crnr):
     """Between the weight and corner masters every letter stays within 1 drawing unit of the oracle (Hausdorff; the
     glyf table's rounding included, measured up to 0.55: m at S 40) and area IoU >= 0.985 (thin strokes at S 32 lose
@@ -356,3 +356,12 @@ def test_license_names(built):  # OFL 1.1 with Reserved Font Name "betlab" (2026
 def test_embedding_is_unrestricted(built):  # OS/2.fsType 0 (installable); OFL does not allow restricting embedding
     for path in _font_files(built):
         assert TTFont(path)["OS/2"].fsType == 0, path.name
+
+
+def test_full_master_at_an_intermediate_weight():
+    """A full master can still be made at any weight (not only the font's weight masters): its kerns are the line
+    between the bracketing masters' kerns, as the variable font interpolates them."""
+    ufo = build.master(54, reference.NORMAL_FS, None)
+    assert set(build.GLYPH_ORDER) <= set(ufo.keys()) and "feature kern" in ufo.features.text
+    lo, hi = build.kern_value("f", "z", 48, 16, 0.0), build.kern_value("f", "z", 64, 16, 0.0)
+    assert min(lo, hi) <= build.kern_value("f", "z", 54, 16, 0.0) <= max(lo, hi) + 1
