@@ -149,6 +149,10 @@ def test_controls_work_while_the_ttf_is_still_loading(page_for, engine):
     p.fill("#px-num", "150")
     p.dispatch_event("#px-num", "change")
     assert p.evaluate("getComputedStyle(document.getElementById('specimen')).fontSize") == "150px"
+    p.evaluate("document.getElementById('reset').click()")  # an early reset leaves the default text undecided
+    assert _state(p)["text"] is None and _state(p)["px"] == 64
+    p.fill("#px-num", "150")
+    p.dispatch_event("#px-num", "change")
     for route in held:
         route.continue_()
     p.wait_for_function("window.betlabType && window.betlabType.ready", timeout=10_000)
