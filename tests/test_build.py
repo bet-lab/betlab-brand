@@ -358,37 +358,20 @@ def test_embedding_is_unrestricted(built):  # OS/2.fsType 0 (installable); OFL d
         assert TTFont(path)["OS/2"].fsType == 0, path.name
 
 
-@pytest.mark.parametrize("pair,S,h,crnr", [(("f", "z"), 56, 16, 0),
-                                           (("f", "s"), 50, 11.68, 0), (("e", "x"), 60, None, 0),
-                                           (("v", "v"), 54, 11.68, 100), (("a", "a"), 50, 11.68, 0),
-                                           (("w", "x"), 54, 16, 50), (("f", "z"), 49.6, 11.68, 50),
-                                           (("f", "z"), 56, 20, 0), (("v", "x"), 60.4, 16, 25)])
-def test_intermediate_kern_is_the_fonts(built, pair, S, h, crnr):
-    """Away from the full masters kern_value gives what the variable font applies (HarfBuzz): its model over the
-    masters' whole-unit kerns, with F2DOT14 coordinates; f-z at S 56 is 24 (masters 11 and 38), not 25, and at S 49.6,
-    h 11.68, CRNR 50 it is 8 (with unquantized coordinates 9). Also at a size and a CRNR between the masters."""
-    fs = reference.NORMAL_FS if h is None else h / 0.73
-    ttf = built.with_suffix(".ttf")
-    kerned = shape(ttf, "".join(pair), 10 * S, fs, crnr)[0][2]
-    plain = shape(ttf, "".join(pair), 10 * S, fs, crnr, features={"kern": False})[0][2]
-    assert kerned - plain == build.kern_value(*pair, S, h, crnr / 100)
-
-
 def test_full_master_at_an_intermediate_weight():
-    """A full master can still be made at any weight (not only the font's weight masters): its kerns are the line
-    between the bracketing masters' kerns, as the variable font interpolates them."""
+    """A full master can still be made at any location: it is the rule's design there, its advances and its kerns the
+    rule's own (the variable font interpolates between its masters instead; the min_gap tests bound that)."""
+    import math
     ufo = build.master(54, reference.NORMAL_FS, None)
     assert set(build.GLYPH_ORDER) <= set(ufo.keys()) and "feature kern" in ufo.features.text
-    lo, hi = build.kern_value("f", "z", 48, 16, 0.0), build.kern_value("f", "z", 64, 16, 0.0)
-    assert min(lo, hi) <= build.kern_value("f", "z", 56, 16, 0.0) <= max(lo, hi)
-    # past the axis the rule itself, as the metrics: S 85's kern is the rule's, not S 80's
-    import math
-    assert build.kern_value("f", "x", 85, 16, 0.0) == math.ceil(2 * spacing.kerning(85, 16, round=0.0).get(("f", "x"), 0) - 1e-9)
-    past = spacing.kerning(85, 16, round=1.0)
-    only = [pair for pair in past if pair not in build.kern_pairs()]  # pairs only the rule at S 85 kerns (w-f)
-    fea = build.features(85, 16, 1.0)
-    for a, b in only:
-        assert f"pos {a} {b} {math.ceil(2 * past[(a, b)] - 1e-9)};" in fea
+    assert ufo["x"].width == pytest.approx(2 * spacing.text_metrics("x", 54)[2])
+    for (a, b), S, op, r in ((("f", "z"), 54, 16, 0.0), (("f", "x"), 85, 16, 0.0), (("w", "f"), 85, 16, 1.0)):
+        rule = math.ceil(2 * spacing.kerning(S, op, round=r).get((a, b), 0.0) - 1e-9)
+        assert build.kern_value(a, b, S, op, r) == rule
+        if rule:
+            assert f"pos {a} {b} {rule};" in build.features(S, op, r)
+    # at a full master location: the kern table (the rule raised for the interpolation between masters)
+    assert build.kern_value("f", "z", 48, 16, 0.0) == math.ceil(2 * build._kern_table(16, 0.0)[("f", "z")][48] - 1e-9)
 
 
 def test_full_master_at_another_size_and_corner():

@@ -19,7 +19,6 @@ from pathlib import Path
 
 import ufoLib2
 from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, SourceDescriptor
-from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont, woff2
 from fontTools.varLib import instancer
 
@@ -144,7 +143,12 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     for name in GLYPH_ORDER[2:]:
         if glyphs is not None and name not in glyphs:
             continue
-        dx, advance = _source_metrics(name, S, opsz_h, corner / 100)
+        # a full master is the rule's design at its location; a glyph-only source between the weight masters keeps
+        # the spacing the font interpolates there (_source_metrics)
+        if glyphs is None:
+            dx, _, advance = spacing.metrics(name, S, opsz_h, corner / 100)
+        else:
+            dx, advance = _source_metrics(name, S, opsz_h, corner / 100)
         g = font.newGlyph(name)
         _draw(g.getPen(), glyph_contours(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h, corner / 100, ebar), dx)
         g.width = advance * FONT_SCALE
@@ -168,6 +172,12 @@ def _source_metrics(name: str, S: float, opsz_h: float | None, round: float) -> 
     t = (S - lo) / (hi - lo)
     (dx0, _, a0), (dx1, _, a1) = (spacing.metrics(name, w, opsz_h, round) for w in (lo, hi))
     return (1 - t) * dx0 + t * dx1, (1 - t) * a0 + t * a1
+
+
+def _is_full_master(S: float, opsz_h: float | None, round: float) -> bool:
+    """Whether (S, opsz_h, CRNR = 100 round) is one of the font's full master locations."""
+    return (S in WEIGHTS and any(h == opsz_h for _, h in OPSZ_MASTERS)
+            and any(abs(100 * round - c) < 1e-9 for c in CORNERS))
 
 
 @lru_cache(maxsize=None)
@@ -236,58 +246,15 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
     return table
 
 
-def _is_full_master(S: float, opsz_h: float | None, round: float) -> bool:
-    return (S in WEIGHTS and any(h == opsz_h for _, h in OPSZ_MASTERS)
-            and any(abs(100 * round - c) < 1e-9 for c in CORNERS))
-
-
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
-    """Kern of the pair, font units, rounded up so the inks stay at least min_gap apart. At a full master location the
-    kern table's value; elsewhere on the axes (a full master made at another location, e.g. for a static instance)
-    what the variable font applies there; past the weight axis the rule's own."""
-    if not WEIGHTS[0] <= S <= WEIGHTS[-1]:  # past the axis: the rule itself, like the metrics (_source_metrics)
-        return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
+    """Kern of the pair, font units, rounded up so the inks stay at least min_gap apart. At the font's full master
+    locations the kern table's value (the rule, raised so the font's interpolation between the masters keeps
+    min_gap); a full master made anywhere else (e.g. for a static instance) is the rule's own design for that
+    location: the rule's kern, as its metrics are the rule's (`master`). It is not the variable font's interpolated
+    kern there, which can differ by the interpolation error the min_gap tests bound."""
     if _is_full_master(S, opsz_h, round):
         return math.ceil(FONT_SCALE * _kern_table(opsz_h, round)[(a, b)][S] - 1e-9)
-    return _font_kern(a, b, S, opsz_h, round)
-
-
-def _f2dot14(v: float) -> float:
-    return otRound(v * 16384) / 16384
-
-
-def _norm_location(S: float, opsz: float, corner: float) -> dict[str, float]:
-    """A location normalized as varLib normalizes the designspace's axes."""
-    def norm(v, lo, default, hi):
-        return (v - default) / (hi - default) if v > default else (v - default) / (default - lo) if v < default else 0.0
-    return {"wght": norm(10 * S, 10 * WEIGHTS[0], 10 * DEFAULT[0], 10 * WEIGHTS[-1]),
-            "opsz": norm(opsz, OPSZ_MASTERS[0][0], DEFAULT[1], OPSZ_MASTERS[-1][0]),
-            "CRNR": norm(corner, CORNERS[0], CORNER_DEFAULT, CORNERS[-1])}
-
-
-@lru_cache(maxsize=None)
-def _kern_model():
-    """varLib's model of the GPOS kerns over the full masters (only they carry features): the model, the masters'
-    (S, opsz_h, CRNR), and its supports as the font stores them (F2DOT14)."""
-    from fontTools.varLib.models import VariationModel
-    locations = [(S, opsz_h, corner) for opsz, opsz_h in OPSZ_MASTERS for corner in CORNERS for S in WEIGHTS]
-    opsz_of = {h: o for o, h in OPSZ_MASTERS}
-    model = VariationModel([_norm_location(S, opsz_of[h], c) for S, h, c in locations])
-    supports = [{axis: tuple(_f2dot14(v) for v in tent) for axis, tent in support.items()} for support in model.supports]
-    return model, locations, supports
-
-
-def _font_kern(a: str, b: str, S: float, opsz_h: float | None, round: float) -> int:
-    """What the variable font applies to the pair at (S, opsz_h, CRNR = 100 round): its kern model over the full
-    masters' whole-unit kerns (deltas rounded as varLib rounds them), the region and instance coordinates in F2DOT14
-    as the font and HarfBuzz hold them, the sum rounded half up."""
-    from fontTools.varLib.models import supportScalar
-    model, locations, supports = _kern_model()
-    values = [kern_value(a, b, w, op_h, c / 100) for w, op_h, c in locations]
-    deltas = model.getDeltas(values, round=otRound)
-    opsz = DEFAULT[1] if opsz_h is None else min(max(opsz_h / 0.73, OPSZ_MASTERS[0][0]), OPSZ_MASTERS[-1][0])
-    loc = {axis: _f2dot14(v) for axis, v in _norm_location(S, opsz, 100 * round).items()}
-    return otRound(sum(d * supportScalar(loc, sup) for d, sup in zip(deltas, supports)))
+    return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
 
 
 def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
@@ -300,7 +267,7 @@ def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
              "lookup LOGO {", *(f"    sub {ch} by {logo_name(ch)};" for ch in sorted(reference.LOGO_LETTERS)),
              "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;"]
     pairs = kern_pairs()
-    if not WEIGHTS[0] <= S <= WEIGHTS[-1]:  # a master past the axis also lists the pairs only its own rule kerns
+    if not _is_full_master(S, opsz_h, round):  # a master elsewhere also lists the pairs only its own rule kerns
         pairs = tuple(sorted({*pairs, *spacing.kerning(S, opsz_h, round=round)}))
     if pairs:
         lines += ["", "feature kern {",
