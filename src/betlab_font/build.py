@@ -236,26 +236,28 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
     return table
 
 
+def _is_full_master(S: float, opsz_h: float | None, round: float) -> bool:
+    return (S in WEIGHTS and any(h == opsz_h for _, h in OPSZ_MASTERS)
+            and any(abs(100 * round - c) < 1e-9 for c in CORNERS))
+
+
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
-    """Kern of the pair at weight S, font units, rounded up so the inks stay at least min_gap apart. At a weight master
-    the kern table's value; between them (a full master made at another weight, e.g. for a static instance) what the
-    variable font gives there; past the axis the rule's own."""
+    """Kern of the pair, font units, rounded up so the inks stay at least min_gap apart. At a full master location the
+    kern table's value; elsewhere on the axes (a full master made at another location, e.g. for a static instance)
+    what the variable font applies there; past the weight axis the rule's own."""
     if not WEIGHTS[0] <= S <= WEIGHTS[-1]:  # past the axis: the rule itself, like the metrics (_source_metrics)
         return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
-    k = _kern_table(opsz_h, round)[(a, b)]
-    if S in k:
-        return math.ceil(FONT_SCALE * k[S] - 1e-9)
-    # the variable font's own value: its kern model over the full masters (whole-unit kerns, deltas rounded as varLib
-    # rounds them), at this weight and the master's opsz and CRNR, rounded half up as fontTools and HarfBuzz do
-    model, locations = _kern_model()
-    values = [kern_value(a, b, w, op_h, c / 100) for w, op_h, c in locations]
-    deltas = model.getDeltas(values, round=otRound)
-    opsz = next(o for o, h in OPSZ_MASTERS if h == opsz_h)
-    return otRound(model.interpolateFromDeltas(_norm_location(S, opsz, 100 * round), deltas))
+    if _is_full_master(S, opsz_h, round):
+        return math.ceil(FONT_SCALE * _kern_table(opsz_h, round)[(a, b)][S] - 1e-9)
+    return _font_kern(a, b, S, opsz_h, round)
+
+
+def _f2dot14(v: float) -> float:
+    return otRound(v * 16384) / 16384
 
 
 def _norm_location(S: float, opsz: float, corner: float) -> dict[str, float]:
-    """A full master's location, normalized as varLib normalizes the designspace's axes."""
+    """A location normalized as varLib normalizes the designspace's axes."""
     def norm(v, lo, default, hi):
         return (v - default) / (hi - default) if v > default else (v - default) / (default - lo) if v < default else 0.0
     return {"wght": norm(10 * S, 10 * WEIGHTS[0], 10 * DEFAULT[0], 10 * WEIGHTS[-1]),
@@ -265,11 +267,27 @@ def _norm_location(S: float, opsz: float, corner: float) -> dict[str, float]:
 
 @lru_cache(maxsize=None)
 def _kern_model():
-    """varLib's model of the GPOS kerns: the full masters (only they carry features), and their (S, opsz_h, CRNR)."""
+    """varLib's model of the GPOS kerns over the full masters (only they carry features): the model, the masters'
+    (S, opsz_h, CRNR), and its supports as the font stores them (F2DOT14)."""
     from fontTools.varLib.models import VariationModel
     locations = [(S, opsz_h, corner) for opsz, opsz_h in OPSZ_MASTERS for corner in CORNERS for S in WEIGHTS]
     opsz_of = {h: o for o, h in OPSZ_MASTERS}
-    return VariationModel([_norm_location(S, opsz_of[h], c) for S, h, c in locations]), locations
+    model = VariationModel([_norm_location(S, opsz_of[h], c) for S, h, c in locations])
+    supports = [{axis: tuple(_f2dot14(v) for v in tent) for axis, tent in support.items()} for support in model.supports]
+    return model, locations, supports
+
+
+def _font_kern(a: str, b: str, S: float, opsz_h: float | None, round: float) -> int:
+    """What the variable font applies to the pair at (S, opsz_h, CRNR = 100 round): its kern model over the full
+    masters' whole-unit kerns (deltas rounded as varLib rounds them), the region and instance coordinates in F2DOT14
+    as the font and HarfBuzz hold them, the sum rounded half up."""
+    from fontTools.varLib.models import supportScalar
+    model, locations, supports = _kern_model()
+    values = [kern_value(a, b, w, op_h, c / 100) for w, op_h, c in locations]
+    deltas = model.getDeltas(values, round=otRound)
+    opsz = DEFAULT[1] if opsz_h is None else min(max(opsz_h / 0.73, OPSZ_MASTERS[0][0]), OPSZ_MASTERS[-1][0])
+    loc = {axis: _f2dot14(v) for axis, v in _norm_location(S, opsz, 100 * round).items()}
+    return otRound(sum(d * supportScalar(loc, sup) for d, sup in zip(deltas, supports)))
 
 
 def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:

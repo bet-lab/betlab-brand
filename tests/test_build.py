@@ -358,17 +358,20 @@ def test_embedding_is_unrestricted(built):  # OS/2.fsType 0 (installable); OFL d
         assert TTFont(path)["OS/2"].fsType == 0, path.name
 
 
-@pytest.mark.parametrize("pair,S,h,crnr", [(("f", "z"), 56, 16, 0), (("f", "s"), 50, 16, 0), (("e", "x"), 60, None, 0),
-                                           (("v", "v"), 54, 16, 100), (("a", "a"), 50, 16, 0), (("w", "x"), 54, 16, 50)])
+@pytest.mark.parametrize("pair,S,h,crnr", [(("f", "z"), 56, 16, 0),
+                                           (("f", "s"), 50, 11.68, 0), (("e", "x"), 60, None, 0),
+                                           (("v", "v"), 54, 11.68, 100), (("a", "a"), 50, 11.68, 0),
+                                           (("w", "x"), 54, 16, 50), (("f", "z"), 49.6, 11.68, 50),
+                                           (("f", "z"), 56, 20, 0), (("v", "x"), 60.4, 16, 25)])
 def test_intermediate_kern_is_the_fonts(built, pair, S, h, crnr):
-    """Between the weight masters kern_value gives what the variable font applies there (HarfBuzz, at the master's
-    opsz and CRNR): f-z at S 56 is 24 (its masters 11 and 38, the model's rounded deltas), not 25."""
+    """Away from the full masters kern_value gives what the variable font applies (HarfBuzz): its model over the
+    masters' whole-unit kerns, with F2DOT14 coordinates; f-z at S 56 is 24 (masters 11 and 38), not 25, and at S 49.6,
+    h 11.68, CRNR 50 it is 8 (with unquantized coordinates 9). Also at a size and a CRNR between the masters."""
     fs = reference.NORMAL_FS if h is None else h / 0.73
-    op = next(o for o, hh in build.OPSZ_MASTERS if (hh is None and h is None) or (hh is not None and h is not None and abs(hh - h) < 1e-9))
     ttf = built.with_suffix(".ttf")
     kerned = shape(ttf, "".join(pair), 10 * S, fs, crnr)[0][2]
     plain = shape(ttf, "".join(pair), 10 * S, fs, crnr, features={"kern": False})[0][2]
-    assert kerned - plain == build.kern_value(*pair, S, dict(build.OPSZ_MASTERS)[op], crnr / 100)
+    assert kerned - plain == build.kern_value(*pair, S, h, crnr / 100)
 
 
 def test_full_master_at_an_intermediate_weight():
@@ -386,3 +389,9 @@ def test_full_master_at_an_intermediate_weight():
     fea = build.features(85, 16, 1.0)
     for a, b in only:
         assert f"pos {a} {b} {math.ceil(2 * past[(a, b)] - 1e-9)};" in fea
+
+
+def test_full_master_at_another_size_and_corner():
+    """A full master can be made between the opsz and CRNR masters too (its kerns as the font gives them there)."""
+    ufo = build.master(56, 20 / 0.73, 20, corner=0)
+    assert "feature kern" in ufo.features.text
