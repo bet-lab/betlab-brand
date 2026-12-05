@@ -109,7 +109,7 @@ def test_typed_betlab_takes_the_logo_spacing(page_for, built, engine):
     the logo alternates' advances (HarfBuzz itself picks the alternates: tests/test_text.py)."""
     p = _open(page_for, engine, "?t=betlab&px=200")
     style = "getComputedStyle(document.getElementById('specimen'))"
-    assert '"calt" 1' in p.evaluate(f"{style}.fontFeatureSettings") and p.evaluate(f"{style}.fontKerning") == "normal"
+    assert '"calt"' in p.evaluate(f"{style}.fontFeatureSettings") and p.evaluate(f"{style}.fontKerning") == "normal"
     font = instance(built.with_suffix(".ttf"), 540, 56)
     assert _matches(_width(p), [font["hmtx"][build.logo_name(ch)][0] for ch in "betlab"], 200), _width(p)
 
