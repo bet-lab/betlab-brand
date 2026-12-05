@@ -35,8 +35,8 @@ def test_corners_match_reference_closely(ch, S, op, r):
 @pytest.mark.parametrize("S,op", IOU_LOC)
 def test_outline_follows_reference(ch, S, op, r):
     """Every point of either outline within 0.5 drawing units (1 font unit) of the other. The area test
-    misses a single wrong fillet: the deep-slot e at (80, 0.73 * 16) drawn with a sharp step corner
-    instead of its fillet is off by only 0.05 % of the ink, but by 3.1 units here (ours: <= 0.15)."""
+    misses a single wrong fillet: a b drawn with one sharp corner at S 80 is off by a fraction of a percent of the
+    ink, but by several units here."""
     ours = contours.to_polygon(contours.glyph_contours(ch, S, op, r)).boundary
     assert ours.hausdorff_distance(reference.glyph(ch, S, op, r).boundary) <= 0.5
 
@@ -71,18 +71,6 @@ def test_sharp_corners_have_no_fillet(S, op):
                 cur = pts[-1]
 
 
-def test_deep_slot_step_is_a_straight_segment_when_sharp():
-    """At (80, 0.73 * 16) and round 0 the curve after the slot bottom is the sharp step: it runs straight up
-    x = 137 from the slot bottom to the counter's bottom, its handles on that segment."""
-    outer = contours.glyph_contours("e", 80, 0.73 * 16, 0.0)[0]
-    i = next(i for i, (kind, pts) in enumerate(outer) if kind == "line" and pts[0][0] == 137)
-    kind, (c1, c2, end) = outer[i + 1]
-    p = reference.full_params(80, 0.73 * 16)
-    assert kind == "curve" and end == pytest.approx((137, p["e_tb"]))
-    lo, hi = outer[i][1][0][1], end[1]
-    assert all(q[0] == pytest.approx(137) and lo - 1e-9 <= q[1] <= hi + 1e-9 for q in (c1, c2))
-
-
 @pytest.mark.parametrize("ch,expected", [("b", [1, -1]), ("e", [1, -1]), ("t", [1]), ("l", [1]), ("a", [1, -1])])
 @pytest.mark.parametrize("S,op", LOC)
 def test_outer_ccw_holes_cw(ch, expected, S, op):
@@ -108,18 +96,29 @@ def test_corner_fillet_is_tangent_quarter_circle():
 @pytest.mark.parametrize("S,op", [(64, None), (64, 16), (80, None)])
 def test_e_slot_open(S, op):  # 틈이 열려 있어야 e가 o로 닫혀 보이지 않는다
     g = contours.to_polygon(contours.glyph_contours("e", S, op))
-    p = reference.params(S, op)  # bar는 그림 좌표(아래로 +)의 원 중심 기준 오프셋
-    y_mid = 137 - p["bar"][1] - p["slot"] / 2   # y 위로: 가로줄 아랫변 바로 아래 틈의 가운데
+    p = reference.full_params(S, op)
+    top, under = reference.e_levels(S)
+    y_mid = (under + p["e_tb"]) / 2  # 팔 윗변과 가로줄 아랫변 사이 틈의 가운데
     assert not g.contains(Point(137 + 0.9 * 137, y_mid))
+    assert g.contains(Point(137 + 0.9 * 137, p["e_tb"] / 2))  # 팔은 오른쪽 끝 가까이까지 잉크
 
 
-def test_deep_slot_master_is_tested():
-    """At (80, 0.73 * 16) the slot bottom lies below the e counter's bottom, so the oracle has a short
-    vertical step at x = 137 and a fillet through its corner. The master list must keep exercising it."""
-    p = reference.params(80, 0.73 * 16)
-    slot_bottom = 137 - p["bar"][1] - p["slot"]
-    counter_bottom = p["e_tb"]  # 137 - ry with ry = 137 - e_tb
-    assert slot_bottom < counter_bottom and (80, 0.73 * 16) in LOC
+@pytest.mark.parametrize("S", [32, 54, 80])
+@pytest.mark.parametrize("r", ROUNDS)
+def test_e_arm_end_is_vertical(S, r):
+    """The arm ends at x = 2 Rr (274) with a vertical cut: with sharp corners the right edge runs the arm's whole
+    thickness, with fillets the straight part between them."""
+    poly = contours.to_polygon(contours.glyph_contours("e", S, None, r, 4.0))
+    p = reference.full_params(S, None, r)
+    edge = [y for x, y in poly.exterior.coords if x > 274 - 1e-6 and y < p["e_tb"] + 1]  # not the circle's extreme
+    assert max(x for x, _ in poly.exterior.coords) == pytest.approx(274)
+    assert min(edge) == pytest.approx(p["corner"], abs=1e-6) and max(edge) == pytest.approx(p["e_tb"] - p["corner"], abs=1e-6)
+
+
+def test_e_is_the_same_at_every_size():
+    for S in build.WEIGHTS:
+        shapes = [contours.glyph_contours("e", S, op, 1.0, 4.0) for _, op in build.OPSZ_MASTERS]
+        assert all(s == shapes[-1] for s in shapes)
 
 
 def test_notdef_is_a_hollow_box_on_the_baseline():
@@ -185,21 +184,6 @@ def test_iou_of_two_empty_shapes():
 EBARS = [build.EBAR_RANGE[0], build.EBAR_RANGE[1], build.EBAR_DEFAULT, 0, *build.EBAR_SOURCES, 7]
 # The e sources sit at every E_WEIGHTS x OPSZ_MASTERS location, not only at the full masters.
 E_LOC = [(S, op) for S in build.E_WEIGHTS for _, op in build.OPSZ_MASTERS]
-
-
-def _deep(S, op, e):
-    """The e's slot bottom lies below its counter bottom (contours._e's deep case)."""
-    p = reference.full_params(S, op, 1.0, e)
-    return p["Rr"] - p["bar"][1] - p["slot"] < p["e_tb"]
-
-
-def test_deep_slot_case_is_covered_at_every_opsz_master():
-    """With the 0.36 S slot the deep case reaches the normal cut (S 80, EBAR -10) as well as the small cuts, so
-    the structure and outline tests below run through it at every opsz master."""
-    for _, op in build.OPSZ_MASTERS:
-        deep = {(S, e) for S, o in E_LOC if o == op for e in EBARS if _deep(S, o, e)}
-        assert (80, -10) in deep, op
-        assert any(not _deep(S, o, e) for S, o in E_LOC if o == op for e in EBARS)
 
 
 @pytest.mark.parametrize("ch", GLYPHS)
