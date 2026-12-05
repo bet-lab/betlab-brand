@@ -216,6 +216,15 @@ def c_levels(S: float) -> tuple[float, float]:
     return lo, 2 * _P0["Rr"] - lo
 
 
+def c_kink() -> float:
+    """The weight where the c's lower cut (the old e terminal height) reaches the counter's bottom (S 78.44): heavier,
+    c_levels holds it there."""
+    def rule(S):
+        q = params(S, None, ebar=4.0)
+        return _P0["Rr"] - q["bar"][1] - q["slot"]
+    return _solve(lambda S: rule(S) - S, 64.0, 80.0)
+
+
 def _lc(p):
     S, Rr = p["S"], p["Rr"]
     lo, hi = c_levels(S)

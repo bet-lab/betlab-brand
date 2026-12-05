@@ -27,7 +27,10 @@ from .export import LOGO_EBAR, LOGO_FS, LOGO_S
 from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notdef
 
 FONT_SCALE = 2  # drawing 365 -> 730 font units
-UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, 0
+# Vertical metrics: the ascender (730) is the wordmark box's top; the descender is the lowercase's (-D = -132.5 drawing
+# units). hhea, OS/2 typo (USE_TYPO_METRICS) and OS/2 win agree, so the default line box is 995 units everywhere and
+# Windows does not clip the descenders. The editor keeps its 0..730 wordmark box with CSS (site/editor.css).
+UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, -round(2 * reference.D)
 FAMILY = "betlab Sans"
 COPYRIGHT = ('Copyright (c) 2026, betlab (Building Energy Technology Lab, Chonnam National University), '
              'with Reserved Font Name "betlab".')  # name ID 0; the same line heads OFL.txt
@@ -82,6 +85,12 @@ EBAR_DEFAULT = 4
 # and 22 and sources on the slot's branch curve: 894 sources then, 240 now.)
 E_WEIGHTS = WEIGHTS
 EBAR_SOURCES = (-10, -2, 4, 10, 16)
+# The c's cut meets the counter at a corner that slides along it, steeply near the weight where the cut reaches the
+# counter's bottom (reference.c_kink, S 78.44; c_levels holds the cut there beyond). Measured like the e (Hausdorff,
+# varLib's model, S 32..80, CRNR 0/50/100): with the weight masters alone the c was 5.2 drawing units off (S 72,
+# CRNR 0); c-only sources at S 72 and at the kink bring that to 2.3 (S 76, CRNR 0: where the corner moves as a square
+# root; 0.04 px at font-size 56). Every other new letter is within 0.47 with the weight masters alone.
+C_WEIGHTS = (72, reference.c_kink())
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -100,10 +109,10 @@ def _draw(pen, contours: list[Contour], dx: float) -> None:
 
 def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_DEFAULT,
            ebar: float = EBAR_DEFAULT, glyphs: tuple[str, ...] | None = None) -> ufoLib2.Font:
-    """One master UFO. Text letters are placed by spacing.text_metrics (side-white fit); the logo alternates keep the
-    wordmark's box spacing: G/2 on each side of the glyph's nominal box, `l` lw wide on a nominal width S so it
-    reaches (lw - S)/2 into each sidebearing. `corner` is the CRNR value (0..100), `ebar` the EBAR value; spacing
-    depends on neither. A full master carries the calt and kern features (`features`). `glyphs` makes a sparse
+    """One master UFO. Text letters are placed by spacing.text_metrics (side-white fit, measured on the outline at
+    this CRNR); the logo alternates keep the wordmark's box spacing: G/2 on each side of the glyph's nominal box, `l`
+    lw wide on a nominal width S so it reaches (lw - S)/2 into each sidebearing. `corner` is the CRNR value (0..100),
+    `ebar` the EBAR value; the logo spacing depends on neither, the text spacing only on CRNR. A full master carries the calt and kern features (`features`). `glyphs` makes a sparse
     source holding only those glyphs, without features."""
     p = reference.full_params(S, opsz_h)
     G = p["G"]
@@ -117,7 +126,11 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     info.openTypeOS2VendorID = VENDOR_ID
     info.openTypeOS2Type = []  # fsType 0 (installable embedding): OFL forbids restricting embedding
     info.unitsPerEm, info.ascender, info.descender, info.xHeight = UPM, ASCENDER, DESCENDER, X_HEIGHT
-    info.openTypeOS2TypoLineGap = 0  # line box = the wordmark box (hhea ascent 730, descent 0, no gap)
+    info.openTypeOS2TypoLineGap = info.openTypeHheaLineGap = 0
+    info.openTypeOS2TypoAscender, info.openTypeOS2TypoDescender = ASCENDER, DESCENDER
+    info.openTypeHheaAscender, info.openTypeHheaDescender = ASCENDER, DESCENDER
+    info.openTypeOS2WinAscent, info.openTypeOS2WinDescent = ASCENDER, -DESCENDER
+    info.openTypeOS2Selection = [7]  # USE_TYPO_METRICS
     info.openTypeOS2WeightClass = round(10 * S)
     font.glyphOrder = [n for n in GLYPH_ORDER if glyphs is None or n in glyphs]
 
@@ -130,7 +143,7 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     for name in GLYPH_ORDER[2:]:
         if glyphs is not None and name not in glyphs:
             continue
-        dx, _, advance = spacing.metrics(name, S, opsz_h)
+        dx, advance = _source_metrics(name, S, opsz_h, corner / 100)
         g = font.newGlyph(name)
         _draw(g.getPen(), glyph_contours(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h, corner / 100, ebar), dx)
         g.width = advance * FONT_SCALE
@@ -138,27 +151,42 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
         if name in font:
             font[name].unicodes = [code]
     if glyphs is None:
-        font.features.text = features(S, opsz_h)
+        font.features.text = features(S, opsz_h, corner / 100)
     return font
+
+
+def _source_metrics(name: str, S: float, opsz_h: float | None, round: float) -> tuple[float, float]:
+    """(dx, advance) of a glyph in a source at weight S. At a weight master, the spacing rule's. A glyph-only source
+    between the weight masters (the c at C_WEIGHTS) corrects the outline only: it keeps the spacing the font
+    interpolates from the bracketing weight masters, which the kern feature (made at the weight masters) assumes."""
+    if S in WEIGHTS:
+        dx, _, adv = spacing.metrics(name, S, opsz_h, round)
+        return dx, adv
+    lo = max(w for w in WEIGHTS if w < S)
+    hi = min(w for w in WEIGHTS if w > S)
+    t = (S - lo) / (hi - lo)
+    (dx0, _, a0), (dx1, _, a1) = (spacing.metrics(name, w, opsz_h, round) for w in (lo, hi))
+    return (1 - t) * dx0 + t * dx1, (1 - t) * a0 + t * a1
 
 
 @lru_cache(maxsize=None)
 def kern_pairs() -> tuple[tuple[str, str], ...]:
-    """Every pair kerned at some full master (weight x opsz; kerning does not follow CRNR or EBAR). All masters list
+    """Every pair kerned at some full master (weight x opsz x CRNR; kerning does not follow EBAR). All masters list
     the same pairs, with 0 where a master needs none, so varLib can merge them."""
     found = set()
     for S in WEIGHTS:
         for _, opsz_h in OPSZ_MASTERS:
-            found |= set(spacing.kerning(S, opsz_h))
+            for corner in CORNERS:
+                found |= set(spacing.kerning(S, opsz_h, round=corner / 100))
     return tuple(sorted(found))
 
 
-def kern_value(a: str, b: str, S: float, opsz_h: float | None) -> int:
+def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
     """Kern of the pair at the master, font units, rounded up so the inks stay at least min_gap apart."""
-    return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h).get((a, b), 0.0) - 1e-9)
+    return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
 
 
-def features(S: float, opsz_h: float | None) -> str:
+def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
     """Feature file of the full master at weight S and optical size opsz_h: calt sets the sequence LOGO_TEXT with
     the logo alternates; kern moves the pairs of kern_pairs() apart by kern_value."""
     sub = " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT)
@@ -169,7 +197,7 @@ def features(S: float, opsz_h: float | None) -> str:
              "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;"]
     if kern_pairs():
         lines += ["", "feature kern {",
-                  *(f"    pos {a} {b} {kern_value(a, b, S, opsz_h)};" for a, b in kern_pairs()), "} kern;"]
+                  *(f"    pos {a} {b} {kern_value(a, b, S, opsz_h, round)};" for a, b in kern_pairs()), "} kern;"]
     return "\n".join(lines) + "\n"
 
 
@@ -207,6 +235,8 @@ def write_masters(out_dir: Path) -> Path:
         for corner in CORNERS:
             for S, ebar, glyphs in full + [(S, ebar, ("e", logo_name("e"))) for S, ebar in sparse_sources()]:
                 add(S, opsz, opsz_h, corner, ebar, glyphs)
+            for S in C_WEIGHTS:
+                add(S, opsz, opsz_h, corner, EBAR_DEFAULT, ("c",))
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds

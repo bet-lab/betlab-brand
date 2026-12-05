@@ -7,8 +7,8 @@ from fontTools.designspaceLib import DesignSpaceDocument
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-from betlab_font import build, export, raster, reference
-from helpers import area_iou, e_slot, ink_gaps, instance, outline_of, reference_gaps
+from betlab_font import build, export, raster, reference, spacing
+from helpers import area_iou, e_slot, ink_gaps, instance, outline_of, reference_gaps, reference_ink
 
 E = build.EBAR_DEFAULT  # the font's default e bar (export.LOGO_EBAR): the oracle at ebar 4
 
@@ -17,16 +17,20 @@ def test_axes_and_glyphs(built):
     f = TTFont(built.with_suffix(".ttf"))
     assert {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in f["fvar"].axes} == {"wght": (320, 640, 800), "opsz": (16, 56, 56), "CRNR": (0, 100, 100),
                                                                                        "EBAR": (-10, 4, 16)}
-    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", "a", "b", "e", "l", "t",
+    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", *"abcdefghijklmnopqrstuvwxyz",
                                                       "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
 
 
 def test_names_and_cmap(built):
     f = TTFont(built.with_suffix(".ttf"))
     assert f["name"].getDebugName(1) == "betlab Sans"
-    assert f.getBestCmap() == {0x20: "space", 0x61: "a", 0x62: "b", 0x65: "e", 0x6C: "l", 0x74: "t"}
+    assert f.getBestCmap() == {0x20: "space", **{ord(ch): ch for ch in "abcdefghijklmnopqrstuvwxyz"}}
     assert f["head"].unitsPerEm == 1000 and f["OS/2"].sxHeight == 530
-    assert (f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap) == (730, 0, 0)
+    assert (f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap) == (730, -265, 0)
+    os2 = f["OS/2"]
+    assert (os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap) == (730, -265, 0)
+    assert (os2.usWinAscent, os2.usWinDescent) == (730, 265) and os2.fsSelection & (1 << 7)  # USE_TYPO_METRICS
+    assert f["head"].yMin == -265  # the descenders reach the line box's bottom
 
 
 def test_woff2_is_the_same_font(built):
@@ -63,10 +67,14 @@ def test_corner_axis_default_is_the_rounded_master(built):
     assert area_iou(l, l.envelope) >= 0.999 and area_iou(outline_of(TTFont(ttf), "l", unscale=2.0), l.envelope) < 0.999
 
 
-def test_corner_does_not_change_spacing(built):
+def test_corner_does_not_change_the_logo_spacing(built):
+    """The logo alternates keep the wordmark's spacing at every CRNR; the text letters follow their outline at each
+    CRNR (spacing.text_metrics measures the sharp corners too)."""
     ttf = built.with_suffix(".ttf")
-    for logo in (True, False):
-        assert ink_gaps(ttf, "betlab", 640, 56, 0, logo=logo) == pytest.approx(ink_gaps(ttf, "betlab", 640, 56, logo=logo), abs=1)
+    assert ink_gaps(ttf, "betlab", 640, 56, 0, logo=True) == pytest.approx(ink_gaps(ttf, "betlab", 640, 56, logo=True), abs=1)
+    inst = instance(ttf, 640, 56, 0)
+    for ch in "betlakvwx":
+        assert inst["hmtx"][ch][0] == pytest.approx(2 * spacing.text_metrics(ch, 64, None, 0.0)[2], abs=1), ch
 
 
 def test_spacing(built):  # 기본 위치(wght 640, opsz 56)에서 betlab 로고 글자를 짠 잉크 상자 사이
@@ -97,8 +105,8 @@ def test_small_sizes_keep_white_open(built, S, h):
 def test_grid_matches_reference(built, S, h):
     inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h))
     op = h  # 48 px is past font-size 56: the normal cut
-    for ch in "betla":
-        assert area_iou(outline_of(inst, ch, unscale=2.0), reference.glyph(ch, S, op, ebar=E)) >= 0.99, ch
+    for ch in reference.LETTERS:
+        assert area_iou(outline_of(inst, ch, unscale=2.0), reference_ink(ch, S, op, ebar=E)) >= 0.99, ch
 
 
 TRANSITION = [(S, fs) for S in (32, 40, 48, 64) for fs in (36, 41.1, 44, 49.3, 52)]
@@ -143,8 +151,8 @@ def test_corner_instances_follow_reference_outline(built, S, fs, crnr):
     e was 1.6 units off at CRNR 50 (S 80, font-size 16)."""
     inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
     op = 0.73 * fs
-    for ch in "betla":
-        ref = reference.glyph(ch, S, op, crnr / 100, E)
+    for ch in reference.LETTERS:
+        ref = reference_ink(ch, S, op, crnr / 100, E)
         d = outline_of(inst, ch, unscale=2.0).boundary.hausdorff_distance(ref.boundary)
         assert d <= 1.0, (ch, d)
 
@@ -249,15 +257,17 @@ def test_static_skips_axes_the_font_lacks(built, tmp_path):
 
 
 def test_sources(built):
-    """240 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES (the weight masters
-    at EBAR -10, -2, 10 and 16), at every (opsz, CRNR) master location."""
+    """264 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES (the weight masters
+    at EBAR -10, -2, 10 and 16) and the c alone at C_WEIGHTS (S 72 and the cut's kink), at every (opsz, CRNR) master
+    location."""
+    assert build.C_WEIGHTS[0] == 72 and build.C_WEIGHTS[1] == pytest.approx(78.44, abs=0.01)
     assert build.E_WEIGHTS == build.WEIGHTS and build.EBAR_SOURCES == (-10, -2, 4, 10, 16)
     assert len(build.sparse_sources()) == 4 * 5 - 4
     assert len(build.OPSZ_MASTERS) * len(build.CORNERS) * (len(build.WEIGHTS) + len(build.sparse_sources())) == 240
     assert build.EBAR_DEFAULT in build.EBAR_SOURCES and set(build.EBAR_RANGE) <= set(build.EBAR_SOURCES)
     with tempfile.TemporaryDirectory() as tmp:
         doc = DesignSpaceDocument.fromfile(build.write_masters(Path(tmp)))
-        assert len(doc.sources) == 240
+        assert len(doc.sources) == 240 + len(build.OPSZ_MASTERS) * len(build.CORNERS) * len(build.C_WEIGHTS)
 
 
 def _add_axis(src, dst, tag="CNTR"):

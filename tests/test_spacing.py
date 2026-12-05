@@ -64,14 +64,14 @@ NAMES = spacing.glyph_names()
 
 
 def test_glyph_names():
-    assert NAMES == ["a", "b", "e", "l", "t", "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
+    assert NAMES == [*"abcdefghijklmnopqrstuvwxyz", "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
 
 
 def test_pairs_meet_logo_glyphs_only_outside_the_word():
     got = spacing.pairs()
     assert ("b", "b.logo") in got and ("b.logo", "e") in got and ("e", "e") in got
     assert ("b", "e.logo") not in got and ("e.logo", "a") not in got and ("b.logo", "e.logo") not in got
-    assert len(got) == 5 * 5 + 5 + 5
+    assert len(got) == 26 * 26 + 26 + 26
 
 
 @pytest.mark.parametrize("S,op", [(32, None), (54, None), (80, None), (54, 11.68), (54, 24), (80, 16), (40, 30)])
@@ -85,10 +85,14 @@ def test_kerning_brings_close_pairs_to_min_gap(S, op):
         assert spacing.ink_distance(a, b, S, op, kern.get((a, b), 0.0)) >= dmin - 0.01, (a, b)
 
 
-def test_no_kerning_in_the_normal_cut_at_the_logo_weight():
-    """Among b e t l a nothing comes closer than 0.6 G at S 54 in the normal cut; the small cut's 1.3 px rule moves
-    the round pairs (b-e 9.58 at h 11.68)."""
-    assert spacing.kerning(54) == {}
+def test_kerning_at_the_logo_weight():
+    """At S 54 in the normal cut the rule moves 41 pairs apart (the specimens had 39 with their slightly looser h):
+    j after a descender, and diagonals and open sides whose top corners nearly meet. Nothing among b e t l a; in the
+    small cut the 1.3 px rule also moves the round pairs (b-e 9.58 at h 11.68)."""
+    kern = spacing.kerning(54)
+    assert len(kern) == 41
+    assert {("g", "j"), ("q", "j"), ("y", "j"), ("j", "j"), ("v", "v"), ("x", "x"), ("k", "v"), ("r", "v")} <= set(kern)
+    assert not any(a in "betla" and b in "betla" for a, b in kern)
     assert spacing.kerning(54, 11.68)[("b", "e")] == pytest.approx(9.58, abs=0.05)
 
 
