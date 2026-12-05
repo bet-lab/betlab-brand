@@ -10,6 +10,7 @@ import "./vendor/shoelace/components/radio-button/radio-button.js";
 import "./vendor/shoelace/components/button/button.js";
 import "./vendor/shoelace/components/tooltip/tooltip.js";
 import "./vendor/shoelace/components/alert/alert.js";
+import { selectFocusedOnKey } from "./radio-keys.js";
 
 const UPM = 1000;
 const BOX = 730; // wordmark box height in font units
@@ -519,6 +520,7 @@ function bind() {
     // The fix button hides itself, so keep focus on the control that now shows the new colour.
     (el.fgSwatches.querySelector('.swatch[aria-checked="true"]') ?? el.fgSwatches.querySelector(".swatch") ?? el.fgHex).focus();
   });
+  for (const group of [el.weightPreset, el.cut, el.pngPreset]) selectFocusedOnKey(group);
   el.weightPreset.addEventListener("sl-change", () => { state.S = Number(el.weightPreset.value); commit(); });
   el.cut.addEventListener("sl-change", () => { state.cut = el.cut.value; commit(); });
   el.pngPreset.addEventListener("sl-change", () => { state.png = Number(el.pngPreset.value); commit(); });
