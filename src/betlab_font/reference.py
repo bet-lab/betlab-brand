@@ -15,6 +15,14 @@ _P0 = dict(S=64, R=132.5, Rr=137, H=H, G=26, bar=(-25, 31), slot=18, tbar=(150, 
 _K = dict(bar=56 / 64, slot=18 / 64, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
 
 
+# Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the
+# e slot and the letter gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut; in between
+# the e slot shrinks linearly in h (= in font-size) from its SMALL_H value to the normal 0.28 S.
+SMALL_H = 24
+NORMAL_FS = 56
+NORMAL_H = 0.73 * NORMAL_FS  # 40.88
+
+
 def _hthick(S: float) -> float:
     """Reference thickness of horizontal strokes (e bar, e top/bottom, t crossbar).
     Above S = 64 they grow with the square root, slower than the verticals."""
@@ -27,7 +35,10 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0,
 
     PoC image coordinates, y down: `bar` = (top, bottom) offsets from the e circle centre
     (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
-    `opsz_h` (rendered height in px) enables the small-size cut: slot and G >= 1.3 px on screen.
+    `opsz_h` (rendered height in px) picks the optical size: up to SMALL_H (24) the small cut, slot and G
+    >= 1.3 px on screen; between SMALL_H and NORMAL_H (40.88, font-size 56) the transition, the slot linear in
+    h from its SMALL_H value down to the normal 0.28 S (never below) and G as at SMALL_H; None or
+    >= NORMAL_H the normal cut.
     `round` scales the corner radius: 1 = the full fillets (the font's CRNR 100), 0 = sharp corners.
     `contrast` multiplies the three horizontal-stroke thicknesses (e bar, e top/bottom, t crossbar):
     1 = today (the font's CNTR 100), 0.6 = the lightest (CNTR 60). `ebar` moves the e bar centre up by
@@ -37,8 +48,11 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0,
     k = _K; Hh = _hthick(S)
     bar_t = k["bar"] * Hh * contrast; off = k["bar_off"] * Hh - ebar
     slot = k["slot"] * S; G = 26
-    if opsz_h:
-        slot = max(slot, 1.3 * H / opsz_h); G = max(G, 1.3 * H / opsz_h)
+    if opsz_h and opsz_h < NORMAL_H:
+        h = min(opsz_h, SMALL_H)
+        small_slot = max(slot, 1.3 * H / h); G = max(G, 1.3 * H / h)
+        t = max(opsz_h - SMALL_H, 0) / (NORMAL_H - SMALL_H)
+        slot = max(slot, (1 - t) * small_slot + t * slot)
     c = round * min(k["corner"] * S, 0.45 * bar_t, 0.45 * slot + 6)
     return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh * contrast,
                 lw=k["lw"] * S, corner=c, tbar=(150, 150 + 65 / 64 * Hh * contrast), G=G)
