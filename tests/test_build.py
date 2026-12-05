@@ -366,3 +366,14 @@ def test_static_pins_axes_the_build_does_not_know(built, tmp_path):
     assert "fvar" in partial  # what the old pins gave
     static = TTFont(build.build_static(five))
     assert "fvar" not in static and static.getGlyphOrder() == build.GLYPH_ORDER
+
+
+def test_unique_ids_differ_and_end_with_postscript_name(built, tmp_path):
+    static = build.build_static(built.with_suffix(".ttf"))
+    ids = []
+    for path in (built.with_suffix(".ttf"), static):
+        n = TTFont(path)["name"]
+        uid, ps = n.getDebugName(3), n.getDebugName(6)
+        assert uid.endswith(ps) and ";BETL;" in uid
+        ids.append(uid)
+    assert ids[0] != ids[1]

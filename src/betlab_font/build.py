@@ -136,6 +136,7 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     info.styleName = ("Regular" if (S, opsz, corner, ebar) == (*DEFAULT, CORNER_DEFAULT, EBAR_DEFAULT)
                       else f"wght{10 * S:g} opsz{opsz:.2f} CRNR{corner:g} EBAR{ebar:g}")
     info.versionMajor, info.versionMinor = 0, 1
+    info.openTypeOS2VendorID = VENDOR_ID
     info.unitsPerEm, info.ascender, info.descender, info.xHeight = UPM, ASCENDER, DESCENDER, X_HEIGHT
     info.openTypeOS2TypoLineGap = 0  # line box = the wordmark box (hhea ascent 730, descent 0, no gap)
     info.openTypeOS2WeightClass = round(10 * S)
@@ -225,6 +226,8 @@ def build_variable(out_dir: Path) -> Path:
     return out
 
 
+VENDOR_ID = "BETL"  # placeholder 4-char vendor; also the vendor field of name ID 3
+
 STATIC_PINS = {"wght": 10 * LOGO_S, "opsz": LOGO_FS, CORNER_TAG: CORNER_DEFAULT, EBAR_TAG: LOGO_EBAR}
 
 
@@ -246,8 +249,10 @@ def build_static(vf_ttf: Path) -> Path:
     font = TTFont(vf_ttf)
     inst = instancer.instantiateVariableFont(font, static_location(font), updateFontNames=False)
     name = inst["name"]
-    for nid, value in ((1, FAMILY), (2, "Regular"), (4, f"{FAMILY} S{LOGO_S}"),
-                       (6, f"{FAMILY.replace(' ', '')}-S{LOGO_S}")):
+    ps_name = f"{FAMILY.replace(' ', '')}-S{LOGO_S}"
+    version = name.getDebugName(5).removeprefix("Version ").split(";")[0].strip()
+    for nid, value in ((1, FAMILY), (2, "Regular"), (3, f"{version};{VENDOR_ID};{ps_name}"),
+                       (4, f"{FAMILY} S{LOGO_S}"), (6, ps_name)):
         name.setName(value, nid, 3, 1, 0x409)
     for nid in (16, 17, 25):
         name.removeNames(nameID=nid)
