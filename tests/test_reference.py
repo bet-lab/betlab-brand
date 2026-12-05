@@ -129,3 +129,20 @@ def test_ebar_moves_the_bar_up_or_down():
         q = R.params(64, ebar=e)
         assert q["bar"] == pytest.approx((p["bar"][0] - e, p["bar"][1] - e))  # image y is down
         assert {k: v for k, v in q.items() if k != "bar"} == {k: v for k, v in p.items() if k != "bar"}
+
+
+def test_dot_gap_keeps_1_3_px_at_the_small_masters():
+    """The i/j dot's gap is H - X - S, widened in the small cut so S 80 keeps 1.3 px at the font's small masters
+    (h 11.68, 16; at h 24 its natural 20 is enough), by an amount linear in S from 0 at S 32."""
+    for h in (0.73 * 16, 16):
+        assert R.dot_gap(80, h) * h / 365 == pytest.approx(1.3)
+        assert R.dot_gap(32, h) == pytest.approx(R.H - R.X - 32)
+    assert R.dot_gap(80, 24) == R.dot_gap(80, None) == pytest.approx(20)
+    assert R.dot_gap(80, 20) == pytest.approx(20 + 0.5 * (1.3 * 365 / 16 - 20))  # linear in h between the masters
+
+
+def test_c_opening_never_steps_into_the_counter():
+    for S in (32, 54, 70, 78, 80):
+        lo, hi = R.c_levels(S)
+        assert lo >= S and hi == pytest.approx(2 * 137 - lo)
+    assert R.c_levels(80)[0] == 80  # clamped: the old e terminal height (77.55) lies below the counter

@@ -1,7 +1,8 @@
 """Text spacing of betlab Sans: side-white fit and minimum-distance kerning (owner decisions 2026-12-05, rounds 5 and 13).
 
-Drawing units like `reference` (y up, baseline 0, x-height 265). Measured on the oracle outlines at full corners (CRNR
-100) and the font's default e bar (EBAR 4); spacing follows neither axis.
+Drawing units like `reference` (y up, baseline 0, x-height 265). Measured on the oracle outlines at the given corner
+rounding (`round` = CRNR / 100: the sharp corners of k, v, w, x and c reach well past the rounded ones) and the font's
+default e bar (EBAR 4); spacing does not follow EBAR.
 
 - Side white w(d) of a glyph: in each of the 265 rows of the x-height band (y = i + 0.5), the distance from the
   band's outermost ink on that side to the row's ink, cut at d; the mean over the rows (a row without ink counts d).
@@ -11,6 +12,7 @@ Drawing units like `reference` (y up, baseline 0, x-height 265). Measured on the
 - Kerning: a pair whose inks come closer than `min_gap` is moved apart until they are exactly that far.
 - The logo-spaced alternates (`reference.logo_name`) keep the wordmark's box spacing (`reference.sidebearings`).
 """
+import builtins
 from functools import lru_cache
 
 import numpy as np
@@ -38,23 +40,23 @@ def side_white(poly, depth: float = DEPTH) -> tuple[float, float, float, float]:
 
 
 @lru_cache(maxsize=None)
-def _outline(ch: str, S: float, opsz_h: float | None):
-    return reference.glyph(ch, S, opsz_h, 1.0, EBAR)
+def _outline(ch: str, S: float, opsz_h: float | None, round: float = 1.0):
+    return reference.glyph(ch, S, opsz_h, round, EBAR)
 
 
 @lru_cache(maxsize=None)
-def _white(ch: str, S: float, opsz_h: float | None) -> tuple[float, float, float, float]:
-    return side_white(_outline(ch, S, opsz_h))
+def _white(ch: str, S: float, opsz_h: float | None, round: float = 1.0) -> tuple[float, float, float, float]:
+    return side_white(_outline(ch, S, opsz_h, round))
 
 
 @lru_cache(maxsize=None)
-def half_gap(S: float, opsz_h: float | None = None) -> float:
+def half_gap(S: float, opsz_h: float | None = None, round: float = 1.0) -> float:
     """h: half the mean white of betlab's five pairs under the logo spacing (normal cut), + (G - 26) / 2."""
     logo = reference.sidebearings(S, None)
     sides = {}
     for ch in reference.LOGO_LETTERS:
         lsb, adv = logo[ch]
-        wl, wr, x0, x1 = _white(ch, S, None)
+        wl, wr, x0, x1 = _white(ch, S, None, round)
         sides[ch] = (lsb + x0, adv - lsb - x1, wl, wr)  # band-ink sidebearings (the oracle ink starts at x = 0)
     gaps = [sides[a][1] + sides[a][3] + sides[b][0] + sides[b][2] for a, b in zip("betla", "etlab")]
     G = reference.full_params(S, opsz_h)["G"]
@@ -64,25 +66,25 @@ def half_gap(S: float, opsz_h: float | None = None) -> float:
 QUANTUM = 0.5  # one font unit (FONT_SCALE 2), drawing units
 
 
-def text_metrics(ch: str, S: float, opsz_h: float | None = None) -> tuple[float, float, float]:
+def text_metrics(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> tuple[float, float, float]:
     """(dx, LSB, advance) of text letter `ch`: draw the oracle outline shifted right by dx; LSB is measured to the
     band ink. dx is a whole number of font units (QUANTUM), so the font's rounding to whole units treats the outline
     as it treats the logo glyphs (a fractional shift made the l at S 40 up to 0.33 wider); the advance keeps the rule
     and the sidebearings take the shift (at most a quarter unit)."""
-    h = half_gap(S, opsz_h)
-    wl, wr, x0, x1 = _white(ch, S, opsz_h)
+    h = half_gap(S, opsz_h, round)
+    wl, wr, x0, x1 = _white(ch, S, opsz_h, round)
     lsb, rsb = h - wl, h - wr
-    dx = QUANTUM * round((lsb - x0) / QUANTUM)
+    dx = QUANTUM * builtins.round((lsb - x0) / QUANTUM)  # `round` here is the corner rounding
     return dx, dx + x0, lsb + (x1 - x0) + rsb
 
 
-def metrics(name: str, S: float, opsz_h: float | None = None) -> tuple[float, float, float]:
+def metrics(name: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> tuple[float, float, float]:
     """`text_metrics` for a text letter, the wordmark's box spacing for a logo alternate (its oracle ink starts at
     x = 0, so dx = LSB)."""
     if name.endswith(reference.LOGO_SUFFIX):
         lsb, adv = reference.sidebearings(S, opsz_h)[name.removesuffix(reference.LOGO_SUFFIX)]
         return lsb, lsb, adv
-    return text_metrics(name, S, opsz_h)
+    return text_metrics(name, S, opsz_h, round)
 
 
 def min_gap(opsz_h: float | None = None) -> float:
@@ -120,34 +122,37 @@ def pairs(names: list[str] | tuple[str, ...] | None = None) -> list[tuple[str, s
 
 
 @lru_cache(maxsize=None)
-def _placed(name: str, S: float, opsz_h: float | None):
-    dx, _, adv = metrics(name, S, opsz_h)
-    return affinity.translate(_outline(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h), dx, 0), adv
+def _placed(name: str, S: float, opsz_h: float | None, round: float = 1.0):
+    dx, _, adv = metrics(name, S, opsz_h, round)
+    # simplified within 0.01 drawing units: the oracle's arcs carry thousands of points, which only slow the distances
+    poly = _outline(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h, round).simplify(0.01)
+    return affinity.translate(poly, dx, 0), adv
 
 
-def ink_distance(a: str, b: str, S: float, opsz_h: float | None = None, kern: float = 0.0) -> float:
+def ink_distance(a: str, b: str, S: float, opsz_h: float | None = None, kern: float = 0.0, round: float = 1.0) -> float:
     """Shortest distance between the inks of `a` and `b` set side by side (b's pen at a's advance + kern)."""
-    pa, adv = _placed(a, S, opsz_h)
-    pb, _ = _placed(b, S, opsz_h)
+    pa, adv = _placed(a, S, opsz_h, round)
+    pb, _ = _placed(b, S, opsz_h, round)
     return pa.distance(affinity.translate(pb, adv + kern, 0))
 
 
 @lru_cache(maxsize=None)
-def kerning(S: float, opsz_h: float | None = None, names: tuple[str, ...] | None = None) -> dict[tuple[str, str], float]:
+def kerning(S: float, opsz_h: float | None = None, names: tuple[str, ...] | None = None,
+            round: float = 1.0) -> dict[tuple[str, str], float]:
     """{(left, right): kern} for every pair of `pairs(names)` whose inks come closer than min_gap; kern (drawing units,
     > 0) moves the right glyph away until they are min_gap apart."""
     target = min_gap(opsz_h)
     G = reference.full_params(S, opsz_h)["G"]
     out = {}
     for a, b in pairs(names):
-        pa, adv = _placed(a, S, opsz_h)
-        pb, _ = _placed(b, S, opsz_h)
-        if pb.bounds[0] + adv - pa.bounds[2] >= target or ink_distance(a, b, S, opsz_h) >= target:
+        pa, adv = _placed(a, S, opsz_h, round)
+        pb, _ = _placed(b, S, opsz_h, round)
+        if pb.bounds[0] + adv - pa.bounds[2] >= target or ink_distance(a, b, S, opsz_h, 0.0, round) >= target:
             continue
         lo, hi = 0.0, 4 * G
-        for _ in range(40):
+        for _ in range(16):  # to 4 G / 2^16 (< 0.003): the font rounds kerns up to whole units (0.5 drawing units)
             mid = (lo + hi) / 2
-            if ink_distance(a, b, S, opsz_h, mid) >= target:
+            if ink_distance(a, b, S, opsz_h, mid, round) >= target:
                 hi = mid
             else:
                 lo = mid

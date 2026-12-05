@@ -78,7 +78,7 @@ def test_reset_returns_to_defaults(page_for):
     p = _open(page_for, "chromium", "?t=bet&w=70&cr=0&eb=10&px=200")
     p.click("#reset")
     s = _state(p)
-    assert (s["S"], s["cr"], s["eb"], s["px"]) == (54, 100, 4, 64) and s["text"] == "betlab table label"
+    assert (s["S"], s["cr"], s["eb"], s["px"]) == (54, 100, 4, 64) and s["text"] == "building energy technology lab"
     p.wait_for_function("location.search === '?w=54&cr=100&eb=4&px=64'", timeout=3000)
 
 
@@ -169,7 +169,8 @@ def test_controls_work_while_the_ttf_is_still_loading(page_for, engine):
     p.wait_for_function("window.betlabType && window.betlabType.ready", timeout=10_000)
     p.evaluate("betlabType.ready")
     s = _state(p)
-    assert s["px"] == 150 and s["text"] == "betlab table label" and s["covered"] == "abelt"
+    assert s["px"] == 150 and s["text"] == "building energy technology lab"
+    assert s["covered"] == "abcdefghijklmnopqrstuvwxyz"
     assert not p.evaluate("document.getElementById('text').readOnly")
 
 
@@ -187,13 +188,16 @@ def test_opsz_follows_the_font_size(page_for, engine):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_small_size_text_is_kerned(page_for, built, engine):
-    """At 16 px (the small cut, where b-e is kerned apart) the browser's width of "be" is HarfBuzz's with kerning."""
-    p = _open(page_for, engine, "?t=be&px=16")
+def test_text_is_kerned(page_for, built, engine):
+    """The browser applies the font's kerning: at 200 px "vv" (kerned 8 drawing units apart at S 54) is as wide as
+    HarfBuzz sets it with kerning, within 1 px of whatever rounding the engine does (headless Chromium on Linux
+    rounds small text to whole pixels in its own way: "be" at 16 px came out 21 px against 19.79), and clearly
+    wider than without kerning. The kerning values themselves, the small cut's too, are HarfBuzz's tests."""
+    p = _open(page_for, engine, "?t=vv&px=200")
     ttf = built.with_suffix(".ttf")
-    kerned = [a for _, _, a in shape(ttf, "be", 540, 16)]
-    plain = [a for _, _, a in shape(ttf, "be", 540, 16, features={"kern": False})]
-    assert _matches(_width(p), kerned, 16), (_width(p), kerned) and sum(kerned) - sum(plain) > 10
+    kerned = sum(a for _, _, a in shape(ttf, "vv", 540, 56)) * 200 / 1000
+    plain = sum(a for _, _, a in shape(ttf, "vv", 540, 56, features={"kern": False})) * 200 / 1000
+    assert kerned - plain > 2.5 and abs(_width(p) - kerned) <= 1.0, (_width(p), kerned, plain)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
