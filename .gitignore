@@ -10,5 +10,6 @@ poc/*.svg
 dist/
 site/font/
 site/logo/
+site/license/
 .venv/
 .pytest_cache/

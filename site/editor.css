@@ -381,3 +381,6 @@ button:focus-visible, input:focus-visible, .stage:focus-visible {
   h1 { font-size: 14px; }
   .bar-actions sl-button::part(base) { padding: 0 2px; }
 }
+
+.note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.note a:hover { color: var(--ink); }
