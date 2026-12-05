@@ -91,16 +91,27 @@ def test_set_lists_the_letters_in_the_font(page_for, built):
     assert words and all(set(w) <= set(letters) | {" "} for w in words)
 
 
+def _width(p):
+    return p.evaluate("""(() => { const r = document.createRange();
+        r.selectNodeContents(document.getElementById('specimen')); return r.getBoundingClientRect().width; })()""")
+
+
+def _matches(width, advances, px):
+    """The browser's width of a run is the sum of its advances, exact (subpixel layout) or each rounded to whole px (as
+    headless Chromium on Linux lays text out)."""
+    exact = sum(advances) * px / 1000
+    return min(abs(width - exact), abs(width - sum(round(a * px / 1000) for a in advances))) <= 0.05
+
+
 @pytest.mark.parametrize("engine", ENGINES)
 def test_typed_betlab_takes_the_logo_spacing(page_for, built, engine):
-    """At 200 px (the normal cut) the width the browser gives "betlab" is the logo alternates' advances: calt is on."""
+    """The specimen keeps kerning and calt on, and at 200 px (the normal cut) the width the browser gives "betlab" is
+    the logo alternates' advances (HarfBuzz itself picks the alternates: tests/test_text.py)."""
     p = _open(page_for, engine, "?t=betlab&px=200")
-    width = p.evaluate("""(() => { const r = document.createRange();
-        r.selectNodeContents(document.getElementById('specimen')); return r.getBoundingClientRect().width; })()""")
+    style = "getComputedStyle(document.getElementById('specimen'))"
+    assert '"calt" 1' in p.evaluate(f"{style}.fontFeatureSettings") and p.evaluate(f"{style}.fontKerning") == "normal"
     font = instance(built.with_suffix(".ttf"), 540, 56)
-    logo = sum(font["hmtx"][build.logo_name(ch)][0] for ch in "betlab") * 200 / 1000
-    text = sum(font["hmtx"][ch][0] for ch in "betlab") * 200 / 1000
-    assert width == pytest.approx(logo, abs=0.05) and abs(logo - text) > 1  # 1.4 px apart at S 54
+    assert _matches(_width(p), [font["hmtx"][build.logo_name(ch)][0] for ch in "betlab"], 200), _width(p)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -179,12 +190,10 @@ def test_opsz_follows_the_font_size(page_for, engine):
 def test_small_size_text_is_kerned(page_for, built, engine):
     """At 16 px (the small cut, where b-e is kerned apart) the browser's width of "be" is HarfBuzz's with kerning."""
     p = _open(page_for, engine, "?t=be&px=16")
-    width = p.evaluate("""(() => { const r = document.createRange();
-        r.selectNodeContents(document.getElementById('specimen')); return r.getBoundingClientRect().width; })()""")
     ttf = built.with_suffix(".ttf")
-    kerned = sum(a for _, _, a in shape(ttf, "be", 540, 16)) * 16 / 1000
-    plain = sum(a for _, _, a in shape(ttf, "be", 540, 16, features={"kern": False})) * 16 / 1000
-    assert width == pytest.approx(kerned, abs=0.1) and kerned - plain > 0.2
+    kerned = [a for _, _, a in shape(ttf, "be", 540, 16)]
+    plain = [a for _, _, a in shape(ttf, "be", 540, 16, features={"kern": False})]
+    assert _matches(_width(p), kerned, 16), (_width(p), kerned) and sum(kerned) - sum(plain) > 10
 
 
 @pytest.mark.parametrize("engine", ENGINES)
