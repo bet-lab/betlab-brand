@@ -60,9 +60,11 @@ GitHub Pages 뿌리 기준 경로다.
 | `index.html` | 워드마크 편집 페이지 |
 | `font/betlabSans-VF.woff2`, `font/betlabSans-VF.ttf` | 가변 서체(굵기 `wght` 320~800, 크기 `opsz` 16~56 — CSS font-size px, 56부터 보통 판, 모서리 `CRNR` 0~100 — 100은 지금의 둥근 모서리, 0은 날카롭게 자른 모서리, e 가로줄 높이 `EBAR` −10~16 — 원래 높이에서 그림 단위로 e 가로줄을 올리고(+) 내린다(−), 기본 +4) |
 | `font/betlabSans-S54.woff2`, `font/betlabSans-S54.ttf` | 기본 굵기(S 54, 보통 판) 정적 서체 |
-| `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 밝은 바탕용 워드마크 |
-| `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 어두운 바탕용 워드마크 |
+| `logo/betlab-wordmark-light.svg`, `logo/betlab-wordmark-light.png` | 먹색(#17181b) 워드마크, 바탕 투명. 흰 바탕이나 밝은 화면에 놓는다 |
+| `logo/betlab-wordmark-dark.svg`, `logo/betlab-wordmark-dark.png` | 흰색(#ffffff) 워드마크, 바탕 투명. 어두운 바탕에 놓는다 |
 | `logo/favicon-16.png`, `logo/favicon-32.png` | 파비콘 자리표시 |
+
+로고 색은 이 두 가지다. 대표색은 따로 두지 않으며, 편집 페이지에서 고르는 다른 글자색은 같은 워드마크의 변형이다. 로고 파일과 편집 페이지에서 내려받는 파일은 모두 바탕 없이 투명하다.
 
 가변 서체의 기본값은 마스터에 맞춰 굵기 640(S 64)이고, 로고와 편집 페이지의 기본은 S 54다. 서체를 웹에 넣을 때는 `font-weight: 540`을 주거나 S54 정적 파일을 쓴다.
 
