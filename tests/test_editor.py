@@ -1,4 +1,7 @@
+import base64
 import re
+import struct
+import zipfile
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -58,24 +61,40 @@ def test_small_preview_uses_small_master(page_for):  # Review Focus 2
     p = page_for("webkit", "?size=10"); assert "opsz\" 16" in p.evaluate("getComputedStyle(document.querySelector('.preview')).fontVariationSettings")
 
 
-def test_export_svg_background(page_for):  # Review Focus 4
-    p = page_for("chromium", "?bg=none"); assert "<rect" not in p.evaluate("betlab.exportSVG()")
-    p = page_for("chromium", "?bg=101114"); assert 'fill="#101114"' in p.evaluate("betlab.exportSVG()")
+def test_downloads_never_carry_the_background(page_for):  # Review Focus 4
+    """The background colour is a preview setting: the SVG has no rect and the PNG stays transparent."""
+    for query in ("?bg=none", "?bg=101114", "?bg=ffffff", ""):
+        svg = page_for("chromium", query).evaluate("betlab.exportSVG()")
+        assert "<rect" not in svg and "101114" not in svg and "ffffff" not in svg
+
+
+def test_preview_ground_is_white_by_default(page_for):
+    p = page_for("chromium", "")
+    white = "rgb(255, 255, 255)"
+    assert p.evaluate("getComputedStyle(document.getElementById('stage')).backgroundColor") == white
+    assert p.evaluate("getComputedStyle(document.body).backgroundColor") == white
+    assert p.evaluate("getComputedStyle(document.getElementById('stage')).backgroundImage") == "none"
+    assert page_for("chromium", "?bg=none").evaluate("betlab.getState().bg") == "ffffff"
 
 
 def test_state_from_query_and_fallbacks(page_for):
     p = page_for("chromium", "?w=48&fg=ffffff&bg=101114&size=40")
-    assert p.evaluate("betlab.getState()") == {"S": 48, "ls": 0, "cr": 100, "fg": "ffffff", "bg": "101114", "size": 40, "fit": False}
+    assert p.evaluate("betlab.getState()") == {"S": 48, "ls": 0, "cr": 100, "fg": "ffffff", "bg": "101114", "cut": "auto",
+                                               "png": 512, "size": 40, "fit": False}
     assert page_for("chromium", "?ls=12px").evaluate("betlab.getState().ls") == 0
     assert page_for("chromium", "?w=60abc").evaluate("betlab.getState().S") == 54
     p = page_for("chromium", "?w=abc&fg=red&bg=xyz")
     state = p.evaluate("betlab.getState()")
-    assert (state["S"], state["fg"], state["bg"]) == (54, "17181b", "none")  # S_DEFAULT
+    assert (state["S"], state["fg"], state["bg"]) == (54, "17181b", "ffffff")  # S_DEFAULT, white preview
+    state = page_for("chromium", "?cut=tiny&png=99999").evaluate("betlab.getState()")
+    assert (state["cut"], state["png"]) == ("auto", 4096)
+    assert page_for("chromium", "?fg=FFF").evaluate("betlab.getState().fg") == "ffffff"
 
 
 @pytest.mark.parametrize("ls,cr", [(0, 100), (40, 100), (-20, 100), (0, 0), (40, 0)])
 def test_exported_svg_matches_the_python_convention(page_for, built, ls, cr):
-    svg = page_for("chromium", f"?w=56&fg=17181b&ls={ls}&cr={cr}").evaluate("betlab.exportSVG()")
+    # bg is in the query to show it is ignored: the editor export matches wordmark_svg without bg
+    svg = page_for("chromium", f"?w=56&fg=17181b&bg=101114&ls={ls}&cr={cr}").evaluate("betlab.exportSVG()")
     root = ET.fromstring(svg)
     x, y, w, h = [float(v) for v in root.get("viewBox").split()]
     assert (x, y, h) == (0, 0, 730)
@@ -132,10 +151,12 @@ def _ink(d: str):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_export_png_is_a_png_blob(page_for, engine):
-    p = page_for(engine, "?bg=none")
+def test_export_png_is_a_transparent_png_blob(page_for, engine):
+    p = page_for(engine, "?bg=101114")
     kind, size = p.evaluate("betlab.exportPNG().then(b => [b.type, b.size])")
     assert kind == "image/png" and size > 0
+    height, corner_alpha, max_alpha = p.evaluate(_PNG_PROBE, "betlab.exportPNG()")
+    assert height == 512 and corner_alpha == 0 and max_alpha == 255
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -276,3 +297,287 @@ def test_height_slider_stays_usable_at_320(page_for, engine):
     p = page_for(engine, "")
     p.set_viewport_size({"width": 320, "height": 800})
     assert p.evaluate("document.getElementById('size').getBoundingClientRect().width") >= 120
+
+
+# (expression giving a PNG blob) -> [height, alpha of the top-left pixel, largest alpha]
+_PNG_PROBE = """async (expr) => {
+    const blob = await eval(expr);
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const data = g.getImageData(0, 0, c.width, c.height).data;
+    let max = 0;
+    for (let i = 3; i < data.length; i += 4) max = Math.max(max, data[i]);
+    return [c.height, data[3], max];
+}"""
+
+
+def _opsz(p, selector=".preview"):
+    settings = p.evaluate("s => getComputedStyle(document.querySelector(s)).fontVariationSettings", selector)
+    return float(re.search(r'"opsz" ([\d.]+)', settings).group(1))
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_size_cut_forces_the_preview_and_samples(page_for, engine):
+    assert _opsz(page_for(engine, "?size=200")) == 33
+    assert _opsz(page_for(engine, "?size=200&cut=small")) == 16
+    assert _opsz(page_for(engine, "?size=10&cut=normal")) == 33
+    assert _opsz(page_for(engine, "?size=10")) == 16
+    p = page_for(engine, "?size=200")
+    assert _opsz(p, ".sample-word[data-h='14']") < 33
+    p.click("#cut sl-radio-button[value='normal']")
+    assert p.evaluate("betlab.getState().cut") == "normal"
+    assert _opsz(p, ".sample-word[data-h='14']") == 33
+    p.wait_for_function("new URLSearchParams(location.search).get('cut') === 'normal'", timeout=3000)
+    p.click("#cut sl-radio-button[value='auto']")
+    p.wait_for_function("!new URLSearchParams(location.search).has('cut')", timeout=3000)
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("cut,fs", [("small", 16), ("normal", 33), ("auto", 33)])
+def test_export_follows_the_size_cut(page_for, built, cut, fs):
+    svg = page_for("chromium", f"?w=56&cut={cut}").evaluate("betlab.exportSVG()")
+    reference = export.wordmark_svg(56, fs, font=built.with_suffix(".ttf"))
+    assert ET.fromstring(svg).get("viewBox") == ET.fromstring(reference).get("viewBox")
+    paths = [p.get("d") for p in ET.fromstring(svg).findall(f"{SVG}path")]
+    ref_paths = [p.get("d") for p in ET.fromstring(reference).findall(f"{SVG}path")]
+    for ours, theirs in zip(paths, ref_paths):
+        assert _ink(ours).symmetric_difference(_ink(theirs)).area <= 1e-3 * _ink(theirs).area
+
+
+def test_weight_presets_and_swatches(page_for):
+    p = page_for("chromium", "?w=50")
+    assert p.evaluate("document.getElementById('weight-preset').value") == ""
+    p.click("#weight-preset sl-radio-button[value='64']")
+    assert p.evaluate("betlab.getState().S") == 64
+    assert p.evaluate("document.getElementById('weight-num').value") == "64"
+    p.click("#bg-swatches .swatch[data-hex='141c2e']")
+    p.click("#fg-swatches .swatch[data-hex='ffffff']")
+    state = p.evaluate("betlab.getState()")
+    assert (state["bg"], state["fg"]) == ("141c2e", "ffffff")
+    assert p.evaluate("getComputedStyle(document.getElementById('stage')).backgroundColor") == "rgb(20, 28, 46)"
+    assert p.evaluate("document.querySelector('#fg-swatches [aria-checked=true]').dataset.hex") == "ffffff"
+    p.wait_for_function("new URLSearchParams(location.search).get('bg') === '141c2e'", timeout=3000)
+    p.focus("#fg-swatches .swatch[data-hex='ffffff']")
+    p.keyboard.press("ArrowRight")  # arrow keys move the choice like a radio group
+    assert p.evaluate("betlab.getState().fg") == "1f3d73"
+    p.fill("#bg-hex", "#ABC")
+    p.press("#bg-hex", "Enter")
+    assert p.evaluate("betlab.getState().bg") == "aabbcc"
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_same_text_and_ground_colour_warns_and_fixes(page_for, engine):
+    p = page_for(engine, "?fg=ffffff")
+    status = p.locator("#contrast-status")
+    assert status.get_attribute("role") == "status" and status.get_attribute("aria-live") == "polite"
+    assert "거의 같아" in status.inner_text()
+    assert p.locator("#contrast-fix").is_visible()
+    stroke = p.evaluate("getComputedStyle(document.querySelector('.preview')).webkitTextStrokeWidth")
+    assert stroke == "1px"  # the word stays visible on the white ground
+    p.click("#contrast-fix")
+    assert p.evaluate("betlab.getState().fg") == "17181b"
+    assert status.inner_text() == "" and p.locator("#contrast-fix").is_hidden()
+    # Focus moves to the selected text-colour swatch, not into the void.
+    assert p.evaluate("document.activeElement.classList.contains('swatch') && document.activeElement.dataset.hex") == "17181b"
+    assert p.evaluate("document.activeElement.closest('#fg-swatches') !== null")
+    assert page_for(engine, "").locator("#contrast-status").inner_text() == ""
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_png_height_choice(page_for, engine):
+    p = page_for(engine, "?png=1024")
+    assert p.evaluate(_PNG_PROBE, "betlab.exportPNG()")[0] == 1024
+    p.click("#png-preset sl-radio-button[value='256']")
+    assert p.evaluate("betlab.getState().png") == 256
+    p.wait_for_function("new URLSearchParams(location.search).get('png') === '256'", timeout=3000)
+    p.fill("#png-num", "300")
+    p.dispatch_event("#png-num", "change")
+    assert p.evaluate("betlab.getState().png") == 300
+    assert p.evaluate("document.getElementById('png-preset').value") == ""
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_icon_set(page_for, engine):
+    p = page_for(engine, "?bg=101114")
+    for size in (16, 32, 180, 512):
+        height, corner, ink = p.evaluate(_PNG_PROBE, f"betlab.iconPNG({size})")
+        assert (height, corner, ink) == (size, 0, 255)
+    names = p.evaluate("""async () => {
+        const bytes = new Uint8Array(await (await betlab.exportIcons()).arrayBuffer());
+        const v = new DataView(bytes.buffer), end = bytes.length - 22;
+        if (v.getUint32(end, true) !== 0x06054b50) return null;
+        const names = [];
+        let p = v.getUint32(end + 16, true);
+        for (let i = 0; i < v.getUint16(end + 10, true); i++) {
+            const n = v.getUint16(p + 28, true), extra = v.getUint16(p + 30, true), note = v.getUint16(p + 32, true);
+            names.push(new TextDecoder().decode(bytes.slice(p + 46, p + 46 + n)));
+            p += 46 + n + extra + note;
+        }
+        return names;
+    }""")
+    assert names == ["icon-16.png", "icon-32.png", "apple-touch-icon.png", "icon-512.png", "icon.svg"]
+    assert p.console_errors == []
+
+
+def test_icon_matches_the_python_favicon(page_for, built):
+    svg = page_for("chromium", "").evaluate("betlab.iconSVG(32)")
+    reference = export.favicon_svg(32, font=built.with_suffix(".ttf"))
+    side = float(ET.fromstring(svg).get("viewBox").split()[2])
+    assert side == pytest.approx(float(ET.fromstring(reference).get("viewBox").split()[2]), abs=1)
+    ours, theirs = ET.fromstring(svg).find(f"{SVG}circle"), ET.fromstring(reference).find(f"{SVG}circle")
+    for k in ("cx", "cy", "r"):
+        assert float(ours.get(k)) == pytest.approx(float(theirs.get(k)), abs=1)
+    b, ref_b = ET.fromstring(svg).find(f"{SVG}path").get("d"), ET.fromstring(reference).find(f"{SVG}path").get("d")
+    assert _ink(b).symmetric_difference(_ink(ref_b)).area <= 2e-3 * _ink(ref_b).area
+
+
+def test_copy_svg_and_link(page_for):
+    p = page_for("chromium", "?w=60&cut=small")
+    p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    p.click("#copy-svg")
+    p.wait_for_function("navigator.clipboard.readText().then(t => t.startsWith('<svg'))", timeout=3000)
+    assert p.evaluate("navigator.clipboard.readText()") == p.evaluate("betlab.exportSVG()")
+    p.click("#copy-link")
+    p.wait_for_function("navigator.clipboard.readText().then(t => t.startsWith('http'))", timeout=3000)
+    link = p.evaluate("navigator.clipboard.readText()")
+    assert "w=60" in link and "cut=small" in link
+    assert p.locator("sl-alert").count() >= 1  # a short notice confirms the copy
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_reset_returns_to_defaults(page_for, engine):
+    p = page_for(engine, "?w=40&ls=30&cr=0&fg=1f3d73&bg=000000&cut=small&png=2048&size=60")
+    p.click("#reset")
+    assert p.evaluate("betlab.getState()") == {**p.evaluate("betlab.getState()"), "S": 54, "ls": 0, "cr": 100,
+                                               "fg": "17181b", "bg": "ffffff", "cut": "auto", "png": 512, "fit": True}
+    p.wait_for_function("location.search === '?w=54&fg=17181b&bg=ffffff&ls=0&cr=100'", timeout=3000)
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("width", [1440, 390])
+def test_layout_fits_desktop_and_phone(page_for, engine, width):
+    p = page_for(engine, "")
+    p.set_viewport_size({"width": width, "height": 900})
+    assert p.evaluate("document.documentElement.scrollWidth") <= width
+    stage = p.evaluate("document.getElementById('stage').getBoundingClientRect().width")
+    assert stage > (800 if width == 1440 else 300)
+    for sel in ("#dl-svg", "#dl-png", "#dl-icons", "#cut", "#weight"):
+        box = p.locator(sel).bounding_box()
+        assert box and box["width"] > 40 and box["x"] >= 0 and box["x"] + box["width"] <= width + 0.5
+    assert p.console_errors == []
+
+
+_PNG_DIMS = """async (expr) => {
+    const blob = await eval(expr);
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight, blob.type];
+}"""
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_png_is_capped_to_canvas_limits(page_for, engine):
+    p = page_for(engine, "?png=4096&ls=120")
+    cap = p.evaluate("betlab.pngMaxHeight()")
+    assert 1000 < cap < 4096
+    width, height, kind = p.evaluate(_PNG_DIMS, "betlab.exportPNG()")
+    assert kind == "image/png" and height == cap
+    assert width * height <= 16_777_216 and max(width, height) <= 8192
+    note = p.locator("#png-cap")
+    assert note.is_visible() and f"최대 {cap} px" in note.inner_text()
+    # normal sizes are unchanged and show no cap
+    p = page_for(engine, "?png=1024")
+    assert p.locator("#png-cap").is_hidden()
+    width, height, _ = p.evaluate(_PNG_DIMS, "betlab.exportPNG()")
+    assert height == 1024 and width > height
+    p = page_for(engine, "?png=4096")
+    width, height, _ = p.evaluate(_PNG_DIMS, "betlab.exportPNG()")
+    assert width * height <= 16_777_216 and max(width, height) <= 8192
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_png_download_button_exports_capped_size(page_for, engine, tmp_path):
+    p = page_for(engine, "?png=4096&ls=120")
+    with p.expect_download() as info:
+        p.click("#dl-png")
+    path = tmp_path / "w.png"
+    info.value.save_as(path)
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    width, height = struct.unpack(">II", data[16:24])
+    assert width * height <= 16_777_216 and height == p.evaluate("betlab.pngMaxHeight()")
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_icon_set_download_button(page_for, engine, tmp_path):
+    p = page_for(engine, "?bg=101114")
+    with p.expect_download() as info:
+        p.click("#dl-icons")
+    path = tmp_path / "icons.zip"
+    info.value.save_as(path)
+    with zipfile.ZipFile(path) as z:
+        assert z.testzip() is None  # every CRC checks
+        assert z.namelist() == ["icon-16.png", "icon-32.png", "apple-touch-icon.png", "icon-512.png", "icon.svg"]
+        out = tmp_path / "unzipped"
+        z.extractall(out)
+    for name, size in (("icon-16.png", 16), ("icon-32.png", 32), ("apple-touch-icon.png", 180), ("icon-512.png", 512)):
+        data = (out / name).read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n"
+        assert struct.unpack(">II", data[16:24]) == (size, size)
+        assert data[25] == 6  # RGBA colour type
+        corner = p.evaluate("""async (b64) => {
+            const img = new Image();
+            img.src = "data:image/png;base64," + b64;
+            await img.decode();
+            const c = document.createElement("canvas");
+            c.width = img.naturalWidth; c.height = img.naturalHeight;
+            const g = c.getContext("2d");
+            g.drawImage(img, 0, 0);
+            return [...g.getImageData(0, 0, 1, 1).data];
+        }""", base64.b64encode(data).decode())
+        assert corner[3] == 0, name
+    assert b"<svg" in (out / "icon.svg").read_bytes()
+    assert p.console_errors == []
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_copy_png_button(page_for, engine):
+    p = page_for(engine, "?png=256")
+    readable = engine == "chromium"
+    if readable:
+        p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    p.click("#copy-png")
+    p.wait_for_selector("sl-alert[open]", timeout=5000)
+    text = p.locator("sl-alert").last.inner_text()
+    if readable:
+        assert "복사했습니다" in text
+        info = p.evaluate("""async () => {
+            const [item] = await navigator.clipboard.read();
+            const blob = await item.getType("image/png");
+            const bmp = await createImageBitmap(blob);
+            const c = document.createElement("canvas");
+            c.width = bmp.width; c.height = bmp.height;
+            const g = c.getContext("2d");
+            g.drawImage(bmp, 0, 0);
+            const d = g.getImageData(0, 0, c.width, c.height).data;
+            let max = 0;
+            for (let i = 3; i < d.length; i += 4) max = Math.max(max, d[i]);
+            return [blob.type, bmp.height, d[3], max];
+        }""")
+        assert info == ["image/png", 256, 0, 255]
+    else:
+        # WebKit cannot read the clipboard back under Playwright: assert the success notice and no page error.
+        assert "복사했습니다" in text
+    assert p.console_errors == []
