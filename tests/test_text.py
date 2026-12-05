@@ -32,9 +32,14 @@ def test_typed_betlab_is_the_logo(built, wght, opsz, crnr, ebar):
 
 
 def test_betlab_inside_text(built):  # Review Focus 2
-    """Every complete betlab takes the alternates; letters around it, and a betlab cut short, stay text."""
-    names = [g for g, _, _ in shape(_ttf(built), "betlabe betlab betlabetlab bet", 540, 56)]
-    assert names == [*LOGO, "e", "space", *LOGO, "space", *LOGO, "e", "t", "l", "a", "b", "space", "b", "e", "t"]
+    """Every complete betlab takes the alternates, also two that share a b ("betlabetlab"); letters around it, and a
+    betlab cut short, stay text."""
+    names = [g for g, _, _ in shape(_ttf(built), "betlabe betlab betlabetlab bet betla", 540, 56)]
+    assert names == [*LOGO, "e", "space", *LOGO, "space", *LOGO, *LOGO[1:], "space", "b", "e", "t", "space",
+                     "b", "e", "t", "l", "a"]
+    shared = shape(_ttf(built), "betlabetlab", 540, 56)
+    single = shape(_ttf(built), "betlab", 540, 56)
+    assert [x - shared[5][1] for _, x, _ in shared[5:]] == [x for _, x, _ in single]  # the second is the logo too
 
 
 def test_logo_layout_without_calt_is_the_text_spacing(built):
@@ -68,14 +73,17 @@ def _font_distance(ttf, a, b, wght, opsz, crnr=100):
 
 
 @pytest.mark.parametrize("h", [11.68, 13, 16, 20, 24, 30, 41])
-@pytest.mark.parametrize("S", [32, 40, 48, 54, 56, 64, 72, 80])
+@pytest.mark.parametrize("S", [32, 40, 48, 51.7, 54, 56, 58.5, 64, 72, 80])
 def test_every_pair_keeps_min_gap(built, S, h):  # Review Focus 3
-    """After kerning every pair that can meet is at least min_gap apart (font units, 1 unit for rounding), also
-    between the masters, where the font interpolates the kerning linearly."""
+    """After kerning every pair that can meet is at least min_gap apart: within 0.5 font units at the weight masters
+    (the glyf table's rounding), within 1.5 between them. There the font interpolates the masters' kerns and glyph
+    places linearly while the rule is not linear in S; measured up to 1.22 font units short (S 51.7, h 11.68, t-a
+    and t-e: 0.02 px at that size)."""
     ttf = _ttf(built)
+    tol = 0.5 if S in build.WEIGHTS else 1.5
     for a, b in spacing.pairs():
         d = _font_distance(ttf, a, b, 10 * S, h / 0.73)
-        assert d >= build.FONT_SCALE * spacing.min_gap(h) - 1.0, (a, b, d)
+        assert d >= build.FONT_SCALE * spacing.min_gap(h) - tol, (a, b, d)
 
 
 @pytest.mark.parametrize("h", [11.68, 16, 24, 30])

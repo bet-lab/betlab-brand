@@ -37,10 +37,11 @@
     }
   },
   "glyph_paths": {
-    "note": "sha256 of the b, t, l and a path data in betlab-wordmark-light.svg, from the five-letter font before the e change (commit 1668a18): the e change must leave them as they were",
-    "b": "f2e84c717703009970b2e66c4604fe4ea2ffc783509290a7eb1fdfa3a82307d5",
+    "note": "sha256 of the b (first b0, last b5), t, l and a path data in betlab-wordmark-light.svg, from the five-letter font before the e change (commit 1668a18): the e change must leave them as they were",
+    "b0": "e46f70dcd5a55485a2f67637ec9ebaa905dd2d47e806933e22e024965cce90b6",
     "t": "04839443c12fa609398f19ac9360f2ba2737b3c504cadeaaf2e2fcb319d3bbc6",
     "l": "da04982c029360777bae812a9b1a4d2e169366f1caa46043b918411bd4d3062b",
-    "a": "80f2ca8a290cd408fcfe1aa1445e7706b814f3f6783a51a9d634fa7099666121"
+    "a": "80f2ca8a290cd408fcfe1aa1445e7706b814f3f6783a51a9d634fa7099666121",
+    "b5": "f2e84c717703009970b2e66c4604fe4ea2ffc783509290a7eb1fdfa3a82307d5"
   }
 }

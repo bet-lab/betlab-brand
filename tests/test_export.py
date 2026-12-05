@@ -228,7 +228,8 @@ def test_logo_b_t_l_a_paths_are_unchanged(built):
     """b, t, l and a in the light logo SVG keep the exact path data of the five-letter font (golden "glyph_paths",
     made from commit 1668a18 before the e change): only the e of the logo changed (owner decision 2026-12-05)."""
     golden = json.loads(GOLDEN.read_text())["glyph_paths"]
-    paths = dict(zip("betlab", [p.get("d") for p in ET.fromstring(_svg(built, export.LOGO_S, export.LOGO_FS))
-                                .iter(f"{SVG}path")]))
-    for ch in "btla":
-        assert _sha(paths[ch].encode()) == golden[ch], ch
+    paths = [p.get("d") for p in ET.fromstring(_svg(built, export.LOGO_S, export.LOGO_FS)).iter(f"{SVG}path")]
+    assert len(paths) == 6
+    for i, ch in enumerate("betlab"):  # both b's: the first and the last
+        if ch != "e":
+            assert _sha(paths[i].encode()) == golden[f"b{i}" if ch == "b" else ch], (i, ch)

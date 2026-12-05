@@ -162,9 +162,11 @@ def features(S: float, opsz_h: float | None) -> str:
     """Feature file of the full master at weight S and optical size opsz_h: calt sets the sequence LOGO_TEXT with
     the logo alternates; kern moves the pairs of kern_pairs() apart by kern_value."""
     sub = " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT)
+    # an occurrence that shares its first b with the one before ("betlabetlab") starts after a substituted b.logo
+    chained = logo_name(LOGO_TEXT[0]) + " " + " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT[1:])
     lines = ["languagesystem DFLT dflt;", "languagesystem latn dflt;", "",
              "lookup LOGO {", *(f"    sub {ch} by {logo_name(ch)};" for ch in sorted(reference.LOGO_LETTERS)),
-             "} LOGO;", "", "feature calt {", f"    sub {sub};", "} calt;"]
+             "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;"]
     if kern_pairs():
         lines += ["", "feature kern {",
                   *(f"    pos {a} {b} {kern_value(a, b, S, opsz_h)};" for a, b in kern_pairs()), "} kern;"]
