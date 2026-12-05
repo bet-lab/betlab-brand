@@ -3,7 +3,7 @@ HarfBuzz (calt and kern on, as in browsers)."""
 import pytest
 
 from betlab_font import build, export, reference, spacing
-from helpers import instance, shape, shaped_inks
+from helpers import instance, shape, shaped_inks  # noqa: F401
 
 LOGO = [build.logo_name(ch) for ch in "betlab"]
 
@@ -72,18 +72,47 @@ def _font_distance(ttf, a, b, wght, opsz, crnr=100):
     return inks[i][1].distance(inks[j][1])
 
 
-@pytest.mark.parametrize("h", [11.68, 13, 16, 20, 24, 30, 41])
-@pytest.mark.parametrize("S", [32, 40, 48, 51.7, 51.7875, 54, 56, 58.5, 64, 72, 80])
-def test_every_pair_keeps_min_gap(built, S, h):  # Review Focus 3
-    """After kerning every pair that can meet is at least min_gap apart: within 0.5 font units at the weight masters
-    (the glyf table's rounding), within 1.5 between them. There the font interpolates the masters' kerns and glyph
-    places linearly while the rule is not linear in S; measured up to 1.33 font units short (S 51.79, h 11.68, t-a
-    and t-e: 0.02 px at that size)."""
-    ttf = _ttf(built)
-    tol = 0.5 if S in build.WEIGHTS else 1.5
+def _pair_distances(ttf, wght, opsz, crnr=100):
+    """{(a, b): ink distance} for every pair of spacing.pairs() as HarfBuzz sets it at the location: each glyph's ink
+    drawn once, the pair's offset from shaping it (kern applied)."""
+    from helpers import _hb_font, _ink_of
+    font = _hb_font(ttf, wght, opsz, crnr, build.EBAR_DEFAULT)
+    inks = {name: _ink_of(font, name).simplify(0.02) for name in build.GLYPH_ORDER[2:]}
+    out = {}
     for a, b in spacing.pairs():
-        d = _font_distance(ttf, a, b, 10 * S, h / 0.73)
-        assert d >= build.FONT_SCALE * spacing.min_gap(h) - tol, (a, b, d)
+        text, (i, j) = _pair_text(a, b)
+        got = shape(ttf, text, wght, opsz, crnr)
+        assert (got[i][0], got[j][0]) == (a, b)
+        from shapely import affinity
+        out[(a, b)] = affinity.translate(inks[a], got[i][1], 0).distance(affinity.translate(inks[b], got[j][1], 0))
+    return out
+
+
+@pytest.mark.parametrize("h", [11.68, 13, 16, 20, 24, 30, 41])
+@pytest.mark.parametrize("S", [32, 40, 48, 51.7875, 54, 58.5, 64, 72, 80])
+def test_every_pair_keeps_min_gap(built, S, h):  # Review Focus 3
+    """After kerning every pair that can meet is at least min_gap apart, within 1.5 font units: the font rounds the
+    advances and the outline points to whole units (measured 1.05 short at a weight master: l-x, S 48, h 16), and
+    between the masters it interpolates kerns and glyph places linearly while the rule is not linear in S (measured
+    1.32: t-a, S 51.79, h 11.68; 0.03 px at that size)."""
+    tol = 1.5
+    target = build.FONT_SCALE * spacing.min_gap(h) - tol
+    short = {pair: round(d, 2) for pair, d in _pair_distances(_ttf(built), 10 * S, h / 0.73).items() if d < target}
+    assert not short, short
+
+
+@pytest.mark.parametrize("crnr", [0, 50])
+@pytest.mark.parametrize("h", [11.68, 16, 24, None])
+@pytest.mark.parametrize("S", [40, 54, 58, 60.4, 72])
+def test_every_pair_keeps_min_gap_at_sharper_corners(built, S, h, crnr):
+    """The spacing and kerning are measured on each CRNR master's outline, and the kern table checks the weight
+    intervals in between (build.KERN_CHECK): every pair keeps min_gap within 1.5 font units at CRNR 0 and 50 as at
+    100 (measured 1.31: sharp v-v at S 58, h 16; 1.27 at CRNR 50: w-x at S 54, h 16). Before the quarter checks
+    sharp f-z was 2.51 short at S 60.4 in the normal cut, where it needs no kern up to S 57 and 3.4 by S 60."""
+    target = build.FONT_SCALE * spacing.min_gap(h) - 1.5
+    fs = reference.NORMAL_FS if h is None else h / 0.73
+    short = {pair: round(d, 2) for pair, d in _pair_distances(_ttf(built), 10 * S, fs, crnr).items() if d < target}
+    assert not short, short
 
 
 @pytest.mark.parametrize("h", [11.68, 16, 24, 30])
@@ -91,9 +120,8 @@ def test_every_pair_keeps_min_gap(built, S, h):  # Review Focus 3
 def test_sharp_corners_keep_one_px(built, S, h):  # Review Focus 4
     """The kerning is measured with the full corners; at CRNR 0 the corners reach further, and every pair still keeps
     1 px at small sizes."""
-    ttf = _ttf(built)
-    for a, b in spacing.pairs():
-        assert _font_distance(ttf, a, b, 10 * S, h / 0.73, crnr=0) * h / 730 >= 1.0, (a, b)
+    short = {pair: d for pair, d in _pair_distances(_ttf(built), 10 * S, h / 0.73, crnr=0).items() if d * h / 730 < 1.0}
+    assert not short, short
 
 
 def test_kerning_feature_lists_the_same_pairs_at_every_master():

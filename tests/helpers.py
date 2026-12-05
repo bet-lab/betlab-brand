@@ -130,19 +130,21 @@ def shape(path: Path, text: str, wght: float, opsz: float, crnr: float = 100, eb
     return out
 
 
+def _ink_of(font, name: str) -> Polygon:
+    """Ink of glyph `name` drawn by a HarfBuzz font at its location, font units, at the origin."""
+    pen = _FlattenPen(None)
+    font.draw_glyph_with_pen(font.get_glyph_from_name(name), pen)
+    fills = [Polygon(r).buffer(0) for r in pen.rings if _signed_area(r) < 0]
+    holes = [Polygon(r).buffer(0) for r in pen.rings if _signed_area(r) > 0]
+    return unary_union(fills).difference(unary_union(holes))
+
+
 def shaped_inks(path: Path, text: str, wght: float, opsz: float, crnr: float = 100,
                 ebar: float = build.EBAR_DEFAULT) -> list[tuple[str, Polygon]]:
     """(glyph name, ink placed where HarfBuzz puts it) per glyph of the shaped `text`, font units; outlines drawn by
     HarfBuzz at the location (no instancer rounding)."""
     font = _hb_font(path, wght, opsz, crnr, ebar)
-    out = []
-    for name, x, _ in shape(path, text, wght, opsz, crnr, ebar):
-        pen = _FlattenPen(None)
-        font.draw_glyph_with_pen(font.get_glyph_from_name(name), pen)
-        fills = [Polygon(r).buffer(0) for r in pen.rings if _signed_area(r) < 0]
-        holes = [Polygon(r).buffer(0) for r in pen.rings if _signed_area(r) > 0]
-        out.append((name, affinity.translate(unary_union(fills).difference(unary_union(holes)), x, 0)))
-    return out
+    return [(name, affinity.translate(_ink_of(font, name), x, 0)) for name, x, _ in shape(path, text, wght, opsz, crnr, ebar)]
 
 
 def area_iou(a: Polygon, b: Polygon) -> float:
@@ -221,3 +223,10 @@ def slot_of(ink: Polygon, value) -> float:
     assert not ink.intersects(probe), f"the slot is not open at x = {xm}"
     return under[2] - bottom[2]
 
+
+
+def reference_ink(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> Polygon:
+    """reference.glyph moved so its ink starts at x = 0, as outline_of does with a font's glyph (the fillets of v, w and
+    x pull their ink in from their box)."""
+    ref = reference.glyph(ch, S, opsz_h, round, ebar)
+    return affinity.translate(ref, -ref.bounds[0], 0)
