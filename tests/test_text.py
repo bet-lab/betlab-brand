@@ -73,11 +73,11 @@ def _font_distance(ttf, a, b, wght, opsz, crnr=100):
 
 
 @pytest.mark.parametrize("h", [11.68, 13, 16, 20, 24, 30, 41])
-@pytest.mark.parametrize("S", [32, 40, 48, 51.7, 54, 56, 58.5, 64, 72, 80])
+@pytest.mark.parametrize("S", [32, 40, 48, 51.7, 51.7875, 54, 56, 58.5, 64, 72, 80])
 def test_every_pair_keeps_min_gap(built, S, h):  # Review Focus 3
     """After kerning every pair that can meet is at least min_gap apart: within 0.5 font units at the weight masters
     (the glyf table's rounding), within 1.5 between them. There the font interpolates the masters' kerns and glyph
-    places linearly while the rule is not linear in S; measured up to 1.22 font units short (S 51.7, h 11.68, t-a
+    places linearly while the rule is not linear in S; measured up to 1.33 font units short (S 51.79, h 11.68, t-a
     and t-e: 0.02 px at that size)."""
     ttf = _ttf(built)
     tol = 0.5 if S in build.WEIGHTS else 1.5
