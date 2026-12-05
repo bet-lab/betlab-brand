@@ -174,10 +174,17 @@ def _source_metrics(name: str, S: float, opsz_h: float | None, round: float) -> 
     return (1 - t) * dx0 + t * dx1, (1 - t) * a0 + t * a1
 
 
+def _master_opsz_h(opsz_h: float | None) -> float | None:
+    """opsz_h as the masters name it: the normal cut (None, or any height from NORMAL_H up) is None."""
+    return None if opsz_h is None or opsz_h >= reference.NORMAL_H else opsz_h
+
+
 def _is_full_master(S: float, opsz_h: float | None, round: float) -> bool:
-    """Whether (S, opsz_h, CRNR = 100 round) is one of the font's full master locations."""
-    return (S in WEIGHTS and any(h == opsz_h for _, h in OPSZ_MASTERS)
-            and any(abs(100 * round - c) < 1e-9 for c in CORNERS))
+    """Whether (S, opsz_h, CRNR = 100 round) is one of the font's full master locations (within 1e-6)."""
+    opsz_h = _master_opsz_h(opsz_h)
+    return (S in WEIGHTS
+            and any(h == opsz_h if h is None or opsz_h is None else abs(h - opsz_h) < 1e-6 for _, h in OPSZ_MASTERS)
+            and any(abs(100 * round - c) < 1e-6 for c in CORNERS))
 
 
 @lru_cache(maxsize=None)
@@ -253,7 +260,10 @@ def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.
     location: the rule's kern, as its metrics are the rule's (`master`). It is not the variable font's interpolated
     kern there, which can differ by the interpolation error the min_gap tests bound."""
     if _is_full_master(S, opsz_h, round):
-        return math.ceil(FONT_SCALE * _kern_table(opsz_h, round)[(a, b)][S] - 1e-9)
+        h = next(h for _, h in OPSZ_MASTERS if (h is None) == (_master_opsz_h(opsz_h) is None)
+                 and (h is None or abs(h - opsz_h) < 1e-6))
+        c = next(c for c in CORNERS if abs(100 * round - c) < 1e-6)
+        return math.ceil(FONT_SCALE * _kern_table(h, c / 100).get((a, b), {}).get(S, 0.0) - 1e-9)
     return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
 
 
@@ -266,9 +276,9 @@ def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
     lines = ["languagesystem DFLT dflt;", "languagesystem latn dflt;", "",
              "lookup LOGO {", *(f"    sub {ch} by {logo_name(ch)};" for ch in sorted(reference.LOGO_LETTERS)),
              "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;"]
-    pairs = kern_pairs()
-    if not _is_full_master(S, opsz_h, round):  # a master elsewhere also lists the pairs only its own rule kerns
-        pairs = tuple(sorted({*pairs, *spacing.kerning(S, opsz_h, round=round)}))
+    # the font's full masters list the same pairs (0 where one needs none) so varLib can merge them; a master made
+    # anywhere else lists just the pairs its own rule kerns
+    pairs = kern_pairs() if _is_full_master(S, opsz_h, round) else tuple(sorted(spacing.kerning(S, opsz_h, round=round)))
     if pairs:
         lines += ["", "feature kern {",
                   *(f"    pos {a} {b} {kern_value(a, b, S, opsz_h, round)};" for a, b in pairs), "} kern;"]

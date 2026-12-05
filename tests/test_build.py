@@ -374,7 +374,20 @@ def test_full_master_at_an_intermediate_weight():
     assert build.kern_value("f", "z", 48, 16, 0.0) == math.ceil(2 * build._kern_table(16, 0.0)[("f", "z")][48] - 1e-9)
 
 
-def test_full_master_at_another_size_and_corner():
-    """A full master can be made between the opsz and CRNR masters too (its kerns as the font gives them there)."""
-    ufo = build.master(56, 20 / 0.73, 20, corner=0)
-    assert "feature kern" in ufo.features.text
+@pytest.mark.parametrize("S,h,crnr", [(56, 20, 0), (48, 16, 25), (54, None, 100)])
+def test_full_master_at_another_size_and_corner(S, h, crnr):
+    """A full master made off the font's master locations (between the opsz or CRNR masters, or at another weight)
+    lists exactly the pairs the rule kerns there, with the rule's values."""
+    import math
+    fs = reference.NORMAL_FS if h is None else h / 0.73
+    fea = build.master(S, fs, h, corner=crnr).features.text
+    rule = spacing.kerning(S, h, round=crnr / 100)
+    lines = [line.strip() for line in fea.splitlines() if line.strip().startswith("pos ")]
+    assert lines == [f"pos {a} {b} {math.ceil(2 * k - 1e-9)};" for (a, b), k in sorted(rule.items())]
+
+
+def test_master_locations_are_recognised_however_named():
+    """The normal cut is the normal cut whether named None or by a height from NORMAL_H up; an unkerned pair at a
+    master location is 0."""
+    assert build.kern_value("f", "z", 48, None, 0.0) == build.kern_value("f", "z", 48, reference.NORMAL_H, 0.0)
+    assert build.kern_value("a", "b", 48, 16, 0.0) == 0
