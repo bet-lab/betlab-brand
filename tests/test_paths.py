@@ -149,12 +149,17 @@ def _json_gaps(data, S, opsz, text="betla"):
     return [b[0] - a[1] for a, b in zip(boxes, boxes[1:])]
 
 
-@pytest.mark.parametrize("h", [17, 19, 21, 23, 24, 30, 36])
-@pytest.mark.parametrize("S", [32, 64, 80])
+@pytest.mark.parametrize("h", [17, 19, 21, 23, 24, 26, 30, 36])
+@pytest.mark.parametrize("S", [32, 48, 64, 80])
 def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
     """Interpolating the JSON linearly between neighbouring opsz states gives the font's e slot and letter gaps
-    within 1 font unit at h 24 and in the transition (h 30, 36). With only the opsz 16 and 56 states the e slot
-    was 54.56 instead of 39.54 at S 32, h 24 (with the 0.28 S slot then), and the gaps kept shrinking above h 24."""
+    within 1 font unit at h 24 and in the transition (h 26, 30, 36). With only the opsz 16 and 56 states the e slot
+    was 54.56 instead of 39.54 at S 32, h 24 (with the 0.28 S slot then), and the gaps kept shrinking above h 24.
+    S 48 has measured exceptions that lie in the font, not the JSON: the JSON e slot is within 0.2 font units of
+    the rule 2 x slot(S, h) at S 48 (asserted below), but the built font's own S 48 e slot is up to 1.17 above its
+    rule (1.12 in the whole transition and at the normal cut, h 41), (measured: the instance at the S 48 master
+    location is not integer, the gvar deltas being whole font units under overlapping weight tents, and the
+    S 48 e is not exactly its master). The JSON follows the rule, so its match to the font is 1.13 there."""
     import json
     data = json.loads(export.write_paths_json(tmp_path).read_text())
     opsz = h / 0.73
@@ -162,11 +167,17 @@ def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
     rec = _recording(cmds)
     ttf = built.with_suffix(".ttf")
     font_slot = e_slot(instance(ttf, 10 * S, opsz))
-    assert slot_of(recording_ink(rec), rec) == pytest.approx(font_slot, abs=1.0)
-    # known deviation: the font's own e slot is 1.40 font units off its rule at S 80, h 17 (measured)
-    rule_tol = 1.5 if (S, h) == (80, 17) else 1.0
+    json_slot = slot_of(recording_ink(rec), rec)
+    # the JSON follows the rule (measured within 0.86 at S 80, h 17 where the rule's 1 / h branch is not linear)
+    assert json_slot == pytest.approx(2 * reference.params(S, h)["slot"], abs=1.0)
+    # S 48: font slot measured up to 1.127 off the JSON (h 24), within 1.0 at every other weight
+    assert json_slot == pytest.approx(font_slot, abs=1.25 if S == 48 else 1.0)
+    # known deviations of the font's own e slot from its rule (measured): 1.40 at S 80, h 17; at S 48 1.007 at
+    # h 21, 1.167 at h 23 and 1.12 above (see the docstring)
+    rule_tol = 1.5 if (S, h) == (80, 17) else 1.25 if (S == 48 and h >= 21) else 1.0
     assert font_slot == pytest.approx(2 * reference.params(S, h)["slot"], abs=rule_tol)
-    gap_tol = 1.25 if h == 19 else 1.0  # measured 1.035 at h 19, within 1.0 elsewhere
+    # measured gap deviations: 1.035 at h 19 (all S), 1.02 at S 48, h 17 (the t-l gap)
+    gap_tol = 1.25 if (h == 19 or (S == 48 and h == 17)) else 1.0
     assert _json_gaps(data, S, opsz) == pytest.approx(ink_gaps(ttf, "betla", 10 * S, opsz), abs=gap_tol)
 
 
