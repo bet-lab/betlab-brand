@@ -150,8 +150,6 @@ def _json_gaps(data, S, opsz, text="betla"):
 @pytest.mark.parametrize("h", [17, 19, 21, 23, 24, 30, 36])
 @pytest.mark.parametrize("S", [32, 64, 80])
 def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
-    if S == 80 and h < 24:
-        pytest.skip("the font's own e slot is 1.4 units off its rule at S 80, h 17 (branch sources spill)")
     """Interpolating the JSON linearly between neighbouring opsz states gives the font's e slot and letter gaps
     within 1 font unit at h 24 and in the transition (h 30, 36). With only the opsz 16 and 56 states the e slot
     was 54.56 instead of 39.54 at S 32, h 24 (with the 0.28 S slot then), and the gaps kept shrinking above h 24."""
@@ -162,7 +160,9 @@ def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
     rec = _recording(cmds)
     ttf = built.with_suffix(".ttf")
     font_slot = e_slot(instance(ttf, 10 * S, opsz))
-    assert slot_of(recording_ink(rec), rec) == pytest.approx(font_slot, abs=1.5 if h < 24 else 1.0)
-    assert font_slot == pytest.approx(2 * reference.params(S, h)["slot"], abs=1.0)
-    gap_tol = 1.25 if h < 24 else 1.0  # h 18/19: e's ink sits ~1 unit off its advance box in the font's sources
+    assert slot_of(recording_ink(rec), rec) == pytest.approx(font_slot, abs=1.0)
+    # known deviation: the font's own e slot is 1.40 font units off its rule at S 80, h 17 (measured)
+    rule_tol = 1.5 if (S, h) == (80, 17) else 1.0
+    assert font_slot == pytest.approx(2 * reference.params(S, h)["slot"], abs=rule_tol)
+    gap_tol = 1.25 if h == 19 else 1.0  # measured 1.035 at h 19, within 1.0 elsewhere
     assert _json_gaps(data, S, opsz) == pytest.approx(ink_gaps(ttf, "betla", 10 * S, opsz), abs=gap_tol)

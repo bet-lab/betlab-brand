@@ -241,7 +241,9 @@ def write_paths_json(out_dir: Path) -> Path:
         upm=1000, ascender=HEIGHT, descender=0,
         spacing=dict(
             unit="font units (2 x drawing units); x includes the left sidebearing, y is down (y = 730 - 2 y_draw)",
-            gap="normal cut: 52 (= 2 x 26); small cut: max(52, 2 x 1.3 x 365 / h), h = wordmark height in px",
+            gap="normal cut: 52 (= 2 x 26); small cut: max(52, 2 x 1.3 x 365 / h), h = wordmark height in px. "
+                "At h 18, 20 and 22 the e states use that height's own bearings (gap 52 at h 20), while b, t, l "
+                "and a use bearings interpolated linearly between h 16 and h 24 (about 55.66 at h 20), as in the font",
             sidebearings="LSB = RSB = gap / 2 around each glyph's nominal box; l is 1.05 S wide, so its "
                          "sidebearings are reduced by (lw - S) in total (lw - S)/2 per side",
             advance="2 (w + G), w the nominal width in drawing units, G the gap in drawing units"),
