@@ -374,7 +374,7 @@ def test_full_master_at_an_intermediate_weight():
     assert build.kern_value("f", "z", 48, 16, 0.0) == math.ceil(2 * build._kern_table(16, 0.0)[("f", "z")][48] - 1e-9)
 
 
-@pytest.mark.parametrize("S,h,crnr", [(56, 20, 0), (48, 16, 25), (54, None, 100)])
+@pytest.mark.parametrize("S,h,crnr", [(48, 20, 0), (48, 16, 25), (54, None, 100)])  # off in opsz, CRNR, weight
 def test_full_master_at_another_size_and_corner(S, h, crnr):
     """A full master made off the font's master locations (between the opsz or CRNR masters, or at another weight)
     lists exactly the pairs the rule kerns there, with the rule's values."""
@@ -391,3 +391,4 @@ def test_master_locations_are_recognised_however_named():
     master location is 0."""
     assert build.kern_value("f", "z", 48, None, 0.0) == build.kern_value("f", "z", 48, reference.NORMAL_H, 0.0)
     assert build.kern_value("a", "b", 48, 16, 0.0) == 0
+    assert build.kern_value("f", "z", 48 + 5e-8, 16, 0.0) == build.kern_value("f", "z", 48, 16, 0.0)

@@ -180,9 +180,9 @@ def _master_opsz_h(opsz_h: float | None) -> float | None:
 
 
 def _is_full_master(S: float, opsz_h: float | None, round: float) -> bool:
-    """Whether (S, opsz_h, CRNR = 100 round) is one of the font's full master locations (within 1e-6)."""
+    """Whether (S, opsz_h, CRNR = 100 round) is one of the font's full master locations (each within 1e-6)."""
     opsz_h = _master_opsz_h(opsz_h)
-    return (S in WEIGHTS
+    return (any(abs(S - w) < 1e-6 for w in WEIGHTS)
             and any(h == opsz_h if h is None or opsz_h is None else abs(h - opsz_h) < 1e-6 for _, h in OPSZ_MASTERS)
             and any(abs(100 * round - c) < 1e-6 for c in CORNERS))
 
@@ -263,7 +263,8 @@ def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.
         h = next(h for _, h in OPSZ_MASTERS if (h is None) == (_master_opsz_h(opsz_h) is None)
                  and (h is None or abs(h - opsz_h) < 1e-6))
         c = next(c for c in CORNERS if abs(100 * round - c) < 1e-6)
-        return math.ceil(FONT_SCALE * _kern_table(h, c / 100).get((a, b), {}).get(S, 0.0) - 1e-9)
+        w = next(w for w in WEIGHTS if abs(S - w) < 1e-6)
+        return math.ceil(FONT_SCALE * _kern_table(h, c / 100).get((a, b), {}).get(w, 0.0) - 1e-9)
     return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
 
 
