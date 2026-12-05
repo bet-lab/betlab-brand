@@ -32,5 +32,5 @@ def ebar_room(S: float) -> tuple[float, float]:
     the bar position, so this is the whole e envelope of `verdict` for the bar height. The EBAR axis
     (-10..16) fits inside it up to S 70, the editor's heaviest weight; at S 72 EBAR -10 closes the lower
     opening (room 9.14) and at S 80 EBAR 16 the upper counter too (room 7.09)."""
-    f = white_features(S, None)
+    f = white_features(S, None, ebar=0.0)  # room is measured from the original bar, not the font's default EBAR 4
     return f["e 아래 속공간"] - LIMIT * S, f["e 위 속공간"] - LIMIT * S

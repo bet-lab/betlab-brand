@@ -5,7 +5,8 @@ height h = 0.73 * font-size, and CRNR ("Corner") = 100 x the corner rounding: 10
 (the default look), 0 = sharp corners. Masters sit on a full grid of WEIGHTS x OPSZ_MASTERS x CORNERS
 (48 masters), so the font interpolates trilinearly inside each cell. EBAR ("E Bar") = the e bar moved up in
 drawing units (-10..16, default 4, e only) is carried by sparse sources holding just the e (`sparse_sources`).
-More e-only sources sit on the small cut's slot branch point (KINK_S). Drawing units (365 = ascender) are scaled
+More e-only sources sit at h 18, 20 and 22 inside the small cut (E_OPSZ) and on its slot branch curve
+(`kink_sources`). Drawing units (365 = ascender) are scaled
 by FONT_SCALE.
 
 Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabWordmarkDraft-VF.ttf and .woff2, and
@@ -71,14 +72,38 @@ EBAR_DEFAULT = 4
 # that to 2.8.
 E_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)
 EBAR_SOURCES = (-10, -6, -2, 4, 10, 16)
-# The small cut's e slot is max(0.36 S, 1.3 * 365 / h): at the h 24 master its branch point S = KINK_S (54.92)
-# falls between the S 48 and S 56 e sources, and through the transition (h 24 to 40.88) the slot keeps a kink
-# there. e-only sources at wght 10 KINK_S on the h 24 master (KINK_SOURCES) make the slot piecewise linear in S
-# like the rule; at h 16 and below the branch point is past S 80 and in the normal cut there is none, so no other
-# opsz location needs it.
-KINK_S = 1.3 * reference.H / reference.SMALL_H / reference._K["slot"]
-KINK_OPSZ = (reference.SMALL_H / 0.73, reference.SMALL_H)  # (opsz, opsz_h) of the h 24 master
+# The small cut's e slot is max(0.36 S, 1.3 * 365 / h). Between the h 16 and h 24 masters the 1 / h branch is not
+# linear in opsz (2 font units off at h 20 with only those masters), and the branch point S = kink_s(h) = 1318 / h
+# moves from S 82.4 (h 16, past the axis) to 54.92 (h 24) through the editor's weights (S 70 at h 18.83), so the
+# font interpolated the e straight across it: at S 70, h 19 the slot was 55.81 font units against the rule's 50.40.
+# E_OPSZ adds e-only opsz locations at h 18, 20 and 22 with the full e grid (E_WEIGHTS x EBAR_SOURCES x CORNERS:
+# varLib needs it complete there as well), and kink_sources() puts e-only sources on the branch curve at every
+# small-cut opsz location where it lies inside the weight axis (h 18, 20, 22, 24: S 73.23, 65.90, 59.91, 54.92),
+# per CRNR at EBAR_DEFAULT. Measured over S 32..70, h 16..24 (0.5 px), CRNR 0/50/100, EBAR -10/4/16: the slot
+# within 1.17 font units of the rule and the e within 0.97 drawing units of the oracle (Hausdorff); before, 5.7 and
+# 4.0. Sources at every px (h 17..23) did worse (1.9 and 1.1: the branch sources past S 72 at h 17 and 18 spill),
+# as did the kink sources at every EBAR_SOURCES value (1.06 drawing units at S 66, h 18) and an h 20 grid alone
+# with kink sources at h 18 and 22 (1.53 and 1.09). At h 16 and below the branch point is past S 80 and in the
+# transition and normal cut there is none.
+E_OPSZ_H = (18, 20, 22)
+E_OPSZ = tuple((h / 0.73, h) for h in E_OPSZ_H)
 KINK_EBARS = (EBAR_DEFAULT,)
+
+
+def kink_s(h: float) -> float:
+    """Weight S at which the small cut's slot max(0.36 S, 1.3 * 365 / h) switches branch at height h <= 24."""
+    return 1.3 * reference.H / min(h, reference.SMALL_H) / reference._K["slot"]
+
+
+KINK_S = kink_s(reference.SMALL_H)
+
+
+def kink_sources() -> list[tuple[float, float, float, float]]:
+    """(S, opsz, opsz_h, EBAR) of the e-only sources on the slot branch curve: one per opsz location of the small
+    cut (full master or E_OPSZ) whose branch point lies inside the weight axis, per KINK_EBARS."""
+    levels = sorted([*((o, h) for o, h in OPSZ_MASTERS if h is not None), *E_OPSZ], key=lambda l: l[1])
+    return [(kink_s(h), opsz, h, ebar) for opsz, h in levels if h <= reference.SMALL_H
+            and E_WEIGHTS[0] < kink_s(h) < E_WEIGHTS[-1] for ebar in KINK_EBARS]
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -168,9 +193,14 @@ def write_masters(out_dir: Path) -> Path:
         for corner in CORNERS:
             for S, ebar, glyphs in full + [(S, ebar, ("e",)) for S, ebar in sparse_sources()]:
                 add(S, opsz, opsz_h, corner, ebar, glyphs)
-    for corner in CORNERS:
-        for ebar in KINK_EBARS:
-            add(KINK_S, *KINK_OPSZ, corner, ebar, ("e",))
+    for opsz, opsz_h in E_OPSZ:
+        for corner in CORNERS:
+            for S in E_WEIGHTS:
+                for ebar in EBAR_SOURCES:
+                    add(S, opsz, opsz_h, corner, ebar, ("e",))
+    for S, opsz, opsz_h, ebar in kink_sources():
+        for corner in CORNERS:
+            add(S, opsz, opsz_h, corner, ebar, ("e",))
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds
@@ -195,16 +225,26 @@ def build_variable(out_dir: Path) -> Path:
     return out
 
 
+STATIC_PINS = {"wght": 10 * LOGO_S, "opsz": LOGO_FS, CORNER_TAG: CORNER_DEFAULT, EBAR_TAG: LOGO_EBAR}
+
+
+def static_location(font: TTFont) -> dict[str, float]:
+    """Axis location of the static instance: every axis in the font's fvar pinned, at its default unless
+    STATIC_PINS names it (so a font with an axis this build no longer makes, such as an older CNTR, still
+    comes out without fvar), and STATIC_PINS axes the font lacks left out."""
+    location = {a.axisTag: a.defaultValue for a in font["fvar"].axes}
+    location.update({t: v for t, v in STATIC_PINS.items() if t in location})
+    return location
+
+
 def build_static(vf_ttf: Path) -> Path:
     """Static instance of the variable font at the placeholder default weight (export.LOGO_S), the
     normal cut (opsz export.LOGO_FS), the default corners (CRNR 100) and the logo's e bar (EBAR
-    export.LOGO_EBAR), written beside it as STATIC_STEM.ttf and .woff2; return the TTF."""
+    export.LOGO_EBAR), written beside it as STATIC_STEM.ttf and .woff2; return the TTF. Any other axis of the
+    font is pinned at its default (`static_location`)."""
     vf_ttf = Path(vf_ttf)
     font = TTFont(vf_ttf)
-    pins = {"wght": 10 * LOGO_S, "opsz": LOGO_FS, CORNER_TAG: CORNER_DEFAULT, EBAR_TAG: LOGO_EBAR}
-    present = {a.axisTag for a in font["fvar"].axes}
-    inst = instancer.instantiateVariableFont(font, {t: v for t, v in pins.items() if t in present},
-                                             updateFontNames=False)
+    inst = instancer.instantiateVariableFont(font, static_location(font), updateFontNames=False)
     name = inst["name"]
     for nid, value in ((1, FAMILY), (2, "Regular"), (4, f"{FAMILY} S{LOGO_S}"),
                        (6, f"{FAMILY.replace(' ', '')}-S{LOGO_S}")):

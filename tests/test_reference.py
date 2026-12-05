@@ -1,6 +1,6 @@
 import pytest
 
-from betlab_font import reference as R, checks as C
+from betlab_font import build as B, reference as R, checks as C
 
 
 def test_values_at_S64():
@@ -26,8 +26,10 @@ GRID_H = [12, 16, 24, 26, 30, 36, 40, 40.88, 41, 48, None]
 @pytest.mark.parametrize("S", [32, 40, 48, 56, 64, 72, 80])
 @pytest.mark.parametrize("h", GRID_H)
 def test_grid_passes(S, h):
-    """Every white space >= 1 px at h px drawn with the cut for h (transition included); counters at large sizes."""
-    assert C.verdict(S, h, opsz_h=h) == []
+    """Every white space >= 1 px at h px drawn with the cut for h (transition included); counters at large sizes.
+    At the product's e bar (EBAR 4, build.EBAR_DEFAULT), passed explicitly: verdict's own default is the original
+    bar (0)."""
+    assert C.verdict(S, h, opsz_h=h, ebar=B.EBAR_DEFAULT) == []
 
 
 def test_normal_cut_from_font_size_56():
@@ -59,15 +61,13 @@ def test_transition_keeps_the_e_slot_open_at_light_weights():
 
 
 def test_S88_fails():
-    assert C.verdict(88, None) != []
+    assert C.verdict(88, None, ebar=B.EBAR_DEFAULT) != []
 
 
 def test_glyph_y_up_and_box_at_zero():
     g = R.glyph("b", 64)
     assert g.bounds[0] == pytest.approx(0) and g.bounds[1] >= -1 and g.bounds[3] == pytest.approx(365)
 
-
-from betlab_font import build as B  # noqa: E402
 
 EBAR_ENDS = list(B.EBAR_RANGE)
 
