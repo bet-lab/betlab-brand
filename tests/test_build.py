@@ -7,7 +7,7 @@ from fontTools.designspaceLib import DesignSpaceDocument
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-from betlab_font import build, export, raster, reference, spacing
+from betlab_font import build, export, raster, reference, spacing, symbols
 from helpers import area_iou, e_slot, ink_gaps, instance, outline_of, reference_gaps, reference_ink, shape
 
 E = build.EBAR_DEFAULT  # the font's default e bar (export.LOGO_EBAR): the oracle at ebar 4
@@ -17,19 +17,27 @@ def test_axes_and_glyphs(built):
     f = TTFont(built.with_suffix(".ttf"))
     assert {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in f["fvar"].axes} == {"wght": (320, 640, 800), "opsz": (16, 56, 56), "CRNR": (0, 100, 100),
                                                                                        "EBAR": (-10, 4, 16)}
-    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", *"abcdefghijklmnopqrstuvwxyz",
+    figures = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", *"abcdefghijklmnopqrstuvwxyz", *figures,
+                                                      *sorted(symbols.PUNCT, key=lambda n: ord(symbols.PUNCT[n])),
+                                                      *(n + ".tf" for n in figures),
                                                       "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
 
 
 def test_names_and_cmap(built):
     f = TTFont(built.with_suffix(".ttf"))
     assert f["name"].getDebugName(1) == "betlab Sans"
-    assert f.getBestCmap() == {0x20: "space", **{ord(ch): ch for ch in "abcdefghijklmnopqrstuvwxyz"}}
+    assert f.getBestCmap() == {0x20: "space", **{ord(ch): ch for ch in "abcdefghijklmnopqrstuvwxyz"},
+                               **{ord(c): n for n, c in symbols.CHARS.items()}}
+    assert set(f.getBestCmap()) == set(range(0x20, 0x7F)) - set(range(0x41, 0x5B))  # printable ASCII but A-Z
     assert f["head"].unitsPerEm == 1000 and f["OS/2"].sxHeight == 530
     assert (f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap) == (730, -265, 0)
     os2 = f["OS/2"]
     assert (os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap) == (730, -265, 0)
-    assert (os2.usWinAscent, os2.usWinDescent) == (730, 265) and os2.fsSelection & (1 << 7)  # USE_TYPO_METRICS
+    assert (os2.usWinAscent, os2.usWinDescent) == (789, 265) and os2.fsSelection & (1 << 7)  # USE_TYPO_METRICS
+    # Windows clips ink outside usWinAscent/usWinDescent: the $'s stem (394.4 drawing units) is the highest ink
+    glyf = f["glyf"]
+    assert max(glyf[n].yMax for n in f.getGlyphOrder() if glyf[n].numberOfContours) <= os2.usWinAscent
     assert f["head"].yMin == -265  # the descenders reach the line box's bottom
 
 
@@ -274,9 +282,9 @@ def test_static_skips_axes_the_font_lacks(built, tmp_path):
 
 
 def test_sources(built):
-    """264 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES (the weight masters
-    at EBAR -10, -2, 10 and 16) and the c alone at C_WEIGHTS (S 72 and the cut's kink), at every (opsz, CRNR) master
-    location."""
+    """276 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES (the weight masters
+    at EBAR -10, -2, 10 and 16), the c alone at C_WEIGHTS (S 72 and the cut's kink) and the cut 2 3 5 ? alone at
+    CUT_WEIGHTS (S 56), at every (opsz, CRNR) master location."""
     assert build.C_WEIGHTS[0] == 72 and build.C_WEIGHTS[1] == pytest.approx(78.44, abs=0.01)
     assert build.E_WEIGHTS == build.WEIGHTS and build.EBAR_SOURCES == (-10, -2, 4, 10, 16)
     assert len(build.sparse_sources()) == 4 * 5 - 4
@@ -284,7 +292,8 @@ def test_sources(built):
     assert build.EBAR_DEFAULT in build.EBAR_SOURCES and set(build.EBAR_RANGE) <= set(build.EBAR_SOURCES)
     with tempfile.TemporaryDirectory() as tmp:
         doc = DesignSpaceDocument.fromfile(build.write_masters(Path(tmp)))
-        assert len(doc.sources) == 240 + len(build.OPSZ_MASTERS) * len(build.CORNERS) * len(build.C_WEIGHTS)
+        assert len(doc.sources) == 240 + len(build.OPSZ_MASTERS) * len(build.CORNERS) * (len(build.C_WEIGHTS)
+                                                                                         + len(build.CUT_WEIGHTS)) == 276
 
 
 def _add_axis(src, dst, tag="CNTR"):
@@ -370,8 +379,9 @@ def test_full_master_at_an_intermediate_weight():
         assert build.kern_value(a, b, S, op, r) == rule
         if rule:
             assert f"pos {a} {b} {rule};" in build.features(S, op, r)
-    # at a full master location: the kern table (the rule raised for the interpolation between masters)
-    assert build.kern_value("f", "z", 48, 16, 0.0) == math.ceil(2 * build._kern_table(16, 0.0)[("f", "z")][48] - 1e-9)
+    # at a full master location: the kern table (the rule raised for the interpolation between weight and corner
+    # masters)
+    assert build.kern_value("f", "z", 48, 16, 0.0) == math.ceil(2 * build._kern_tables(16)[0.0][("f", "z")][48] - 1e-9)
 
 
 @pytest.mark.parametrize("S,h,crnr", [(48, 20, 0), (48, 16, 25), (54, None, 100)])  # off in opsz, CRNR, weight

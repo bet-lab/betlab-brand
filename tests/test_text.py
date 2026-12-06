@@ -2,7 +2,7 @@
 HarfBuzz (calt and kern on, as in browsers)."""
 import pytest
 
-from betlab_font import build, export, reference, spacing
+from betlab_font import build, export, reference, spacing, symbols
 from helpers import instance, shape, shaped_inks  # noqa: F401
 
 LOGO = [build.logo_name(ch) for ch in "betlab"]
@@ -56,36 +56,65 @@ def test_text_advances_follow_spacing(built, S, fs):
         assert advances[ch] == pytest.approx(build.FONT_SCALE * spacing.text_metrics(ch, S, op)[2], abs=1)
 
 
+def _char(name):
+    return symbols.CHARS.get(name.removesuffix(symbols.TABULAR), name)
+
+
 def _pair_text(a, b):
-    """Text whose first two shaped glyphs are the pair (a logo alternate only at the outer end of betlab)."""
+    """Text whose first two shaped glyphs are the pair (a logo alternate only at the outer end of betlab), and the
+    features that set it: a tabular figure is its figure with tnum on that character alone."""
     if b == build.logo_name("b"):
-        return a + "betlab", (0, 1)
-    if a == build.logo_name("b"):
-        return "betlab" + b, (5, 6)
-    return a + b, (0, 1)
+        text, (i, j) = _char(a) + "betlab", (0, 1)
+    elif a == build.logo_name("b"):
+        text, (i, j) = "betlab" + _char(b), (5, 6)
+    else:
+        text, (i, j) = _char(a) + _char(b), (0, 1)
+    tnum = [(k, k + 1, 1) for k, n in ((i, a), (j, b)) if n.endswith(symbols.TABULAR)]
+    return text, (i, j), {"tnum": tnum} if tnum else {}
 
 
 def _font_distance(ttf, a, b, wght, opsz, crnr=100):
-    text, (i, j) = _pair_text(a, b)
+    text, (i, j), _ = _pair_text(a, b)
     inks = shaped_inks(ttf, text, wght, opsz, crnr)
     assert (inks[i][0], inks[j][0]) == (a, b)
     return inks[i][1].distance(inks[j][1])
 
 
-def _pair_distances(ttf, wght, opsz, crnr=100):
-    """{(a, b): ink distance} for every pair of spacing.pairs() as HarfBuzz sets it at the location: each glyph's ink
-    drawn once, the pair's offset from shaping it (kern applied)."""
+LETTER_NAMES = tuple(n for n in spacing.glyph_names() if n.removesuffix(reference.LOGO_SUFFIX) in reference.LETTERS)
+
+
+def _pair_distances(ttf, wght, opsz, crnr=100, names=LETTER_NAMES):
+    """{(a, b): ink distance} for every pair of spacing.pairs(names) as HarfBuzz sets it at the location: each glyph's
+    ink drawn once, the pair's offset from shaping it (kern applied). names=None: every glyph, figures and symbols
+    with the letters."""
+    from shapely import affinity
+
     from helpers import _hb_font, _ink_of
     font = _hb_font(ttf, wght, opsz, crnr, build.EBAR_DEFAULT)
     inks = {name: _ink_of(font, name).simplify(0.02) for name in build.GLYPH_ORDER[2:]}
     out = {}
-    for a, b in spacing.pairs():
-        text, (i, j) = _pair_text(a, b)
-        got = shape(ttf, text, wght, opsz, crnr)
+    for a, b in spacing.pairs(names):
+        text, (i, j), features = _pair_text(a, b)
+        got = shape(ttf, text, wght, opsz, crnr, features=features)
         assert (got[i][0], got[j][0]) == (a, b)
-        from shapely import affinity
         out[(a, b)] = affinity.translate(inks[a], got[i][1], 0).distance(affinity.translate(inks[b], got[j][1], 0))
     return out
+
+
+@pytest.mark.parametrize("S,h,crnr", [(S, h, c) for S in (32, 42, 51.7875, 80) for h in (11.68, 16, 41) for c in (100, 0)]
+                         + [(64, 16, 25), (66, 11.68, 25), (42, 16, 75), (46, 16, 0), (66, 16, 75), (70, 16, 100)])
+def test_every_pair_with_figures_and_symbols_keeps_min_gap(built, S, h, crnr):
+    """The same rule over every pair the figures and symbols make with the letters and each other (6140 pairs), on a
+    coarser grid than the letters' (each location shapes every pair). A pair of letters keeps the letters' 1.5 font
+    units; a pair with a figure or symbol keeps 2: the compiled figures and symbols are up to 0.8 drawing units (1.6
+    font units) off their oracle (the glyf table's rounding and the interpolation together: ^ at S 80), and the kern
+    table measures on the oracle. A scan of 220 locations (S 34..78, every opsz master, CRNR 0..100 in steps of 25)
+    found at most 1.77 (2x at S 70, h 16: 0.04 px), in the last six locations here; before the kern table checked
+    eighths and corner middles, _j was 3.6 short at S 42 and c~ 2.5 at CRNR 25."""
+    target = build.FONT_SCALE * spacing.min_gap(h)
+    short = {pair: round(d, 2) for pair, d in _pair_distances(_ttf(built), 10 * S, h / 0.73, crnr, None).items()
+             if d < target - (1.5 if pair[0] in LETTER_NAMES and pair[1] in LETTER_NAMES else 2.0)}
+    assert not short, short
 
 
 @pytest.mark.parametrize("h", [11.68, 13, 16, 20, 24, 30, 41])

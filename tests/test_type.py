@@ -170,7 +170,7 @@ def test_controls_work_while_the_ttf_is_still_loading(page_for, engine):
     p.evaluate("betlabType.ready")
     s = _state(p)
     assert s["px"] == 150 and s["text"] == "building energy technology lab"
-    assert s["covered"] == "abcdefghijklmnopqrstuvwxyz"
+    assert s["covered"] == "".join(chr(c) for c in range(0x21, 0x7F) if not "A" <= chr(c) <= "Z")  # ASCII but A-Z
     assert not p.evaluate("document.getElementById('text').readOnly")
 
 

@@ -25,6 +25,11 @@ const SAMPLES = [
   "betlab table label",
   "ballet abate beetle",
   "battle bleat latte tablet",
+  "betlab 2026, room 204 at 12:30",
+  "3.14 + 2.72 = 5.86; 50% of 1,987",
+  "e-mail@betlab \"quoted\" & 'single'",
+  "(a) [b] {c} <d> #14 $250 a*b ~10 c^2",
+  "path/to\\file | a_b `x` why? yes!",
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -36,7 +41,7 @@ const el = {
 
 let covered = new Set();
 let coverageReady = false; // the default text depends on the font's letters
-let defaultText = SAMPLES[SAMPLES.length - 3];
+let defaultText = SAMPLES[4]; // "betlab table label": the five logo letters only, until the font's letters are known
 const state = { ...DEFAULTS, text: "" };
 
 function clampInt(value, [lo, hi], fallback) {

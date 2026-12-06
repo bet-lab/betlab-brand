@@ -460,6 +460,9 @@ def glyph(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0, eb
     `l` it spans 0..lw, lw = 1.05 S); the others sit in their own box from x = 0 (j's foot and the long feet of g and
     y reach left of their stem). `round` scales the corner radius (0 = sharp corners, no opening); `ebar` as in
     `params` (only the e follows it)."""
+    if ch not in _GLYPH and ch not in _LOWER:  # figures and symbols, by glyph name (docs/.../figures-punctuation)
+        from . import symbols
+        return symbols.oracle(ch, S, opsz_h, round)
     p = full_params(S, opsz_h, round, ebar)
     if ch in _GLYPH:
         g, _ = _GLYPH[ch](0, p)

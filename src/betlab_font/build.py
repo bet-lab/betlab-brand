@@ -22,15 +22,18 @@ from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, Source
 from fontTools.ttLib import TTFont, woff2
 from fontTools.varLib import instancer
 
-from . import reference, spacing
+from . import reference, spacing, symbols
 from .export import LOGO_EBAR, LOGO_FS, LOGO_S
 from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notdef
 
 FONT_SCALE = 2  # drawing 365 -> 730 font units
 # Vertical metrics: the ascender (730) is the wordmark box's top; the descender is the lowercase's (-D = -132.5 drawing
-# units). hhea, OS/2 typo (USE_TYPO_METRICS) and OS/2 win agree, so the default line box is 995 units everywhere and
-# Windows does not clip the descenders. The editor keeps its 0..730 wordmark box with CSS (site/editor.css).
+# units). hhea and OS/2 typo agree (995 units), and USE_TYPO_METRICS tells layout that honours it to space lines by
+# them; legacy layout may still space by OS/2 win. OS/2 win reaches the highest ink, the $'s stem (symbols.INK_TOP,
+# 789), so Windows clips neither that nor the descenders (win sum 1054). The editor keeps its 0..730 wordmark box with
+# CSS (site/editor.css).
 UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, -round(2 * reference.D)
+WIN_ASCENT = max(ASCENDER, math.ceil(FONT_SCALE * symbols.INK_TOP))
 FAMILY = "betlab Sans"
 COPYRIGHT = ('Copyright (c) 2026, betlab (Building Energy Technology Lab, Chonnam National University), '
              'with Reserved Font Name "betlab".')  # name ID 0; the same line heads OFL.txt
@@ -45,8 +48,10 @@ LETTERS = reference.LETTERS
 LOGO_TEXT = reference.LOGO_TEXT
 logo_name = reference.logo_name
 LOGO_GLYPHS = [logo_name(ch) for ch in sorted(reference.LOGO_LETTERS)]
-UNICODES = {"space": 0x20, **{ch: ord(ch) for ch in LETTERS}}
-GLYPH_ORDER = [".notdef", "space", *LETTERS, *LOGO_GLYPHS]
+SYMBOLS = symbols.NAMES  # figures 0-9 and the ASCII punctuation and symbols, by glyph name
+TABULAR = [f + symbols.TABULAR for f in symbols.FIGURES]  # tnum: the figures on one advance
+UNICODES = {"space": 0x20, **{ch: ord(ch) for ch in LETTERS}, **{n: ord(c) for n, c in symbols.CHARS.items()}}
+GLYPH_ORDER = [".notdef", "space", *LETTERS, *SYMBOLS, *TABULAR, *LOGO_GLYPHS]
 
 # Masters. Stroke thickness S per weight master; wght user value = 10 S. S 48 is there because the
 # e between the S 32 and S 64 masters drifts from the oracle (IoU 0.989 at S 48, h 12 px, without it).
@@ -91,6 +96,14 @@ EBAR_SOURCES = (-10, -2, 4, 10, 16)
 # CRNR 0); c-only sources at S 72 and at the kink bring that to 2.3 (S 76, CRNR 0: where the corner moves as a square
 # root; 0.04 px at font-size 56). Every other new letter is within 0.47 with the weight masters alone.
 C_WEIGHTS = (72, reference.c_kink())
+# The level cuts of 2 3 5 ? (symbols.cut_off) meet their small counters at a corner that also slides along them: between
+# S 48 and 64, where the cut grows fastest against the counter, by about 30 degrees, and the font draws the chord. With
+# the weight masters alone those glyphs were up to 1.8 drawing units off at S 56; sources holding only them at S 56
+# halve the interval.
+CUT_WEIGHTS = (56,)
+# every tabular figure is in them, not only 2 3 5: a source's interpolated advance is rounded there, and the ten
+# must round alike or tnum's advances part between the masters (569 against 568 font units at wght 580)
+CUT_GLYPHS = (*symbols.CUT, *(f + symbols.TABULAR for f in symbols.FIGURES))
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -129,7 +142,7 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     info.openTypeOS2TypoLineGap = info.openTypeHheaLineGap = 0
     info.openTypeOS2TypoAscender, info.openTypeOS2TypoDescender = ASCENDER, DESCENDER
     info.openTypeHheaAscender, info.openTypeHheaDescender = ASCENDER, DESCENDER
-    info.openTypeOS2WinAscent, info.openTypeOS2WinDescent = ASCENDER, -DESCENDER
+    info.openTypeOS2WinAscent, info.openTypeOS2WinDescent = WIN_ASCENT, -DESCENDER
     info.openTypeOS2Selection = [7]  # USE_TYPO_METRICS
     info.openTypeOS2WeightClass = round(10 * S)
     font.glyphOrder = [n for n in GLYPH_ORDER if glyphs is None or n in glyphs]
@@ -207,6 +220,7 @@ def kern_pairs() -> tuple[tuple[str, str], ...]:
 KERN_CHECK = tuple(lo + t * (hi - lo) for lo, hi in zip(WEIGHTS, WEIGHTS[1:]) for t in (0.25, 0.5, 0.75))
 
 
+@lru_cache(maxsize=None)
 def _placed_between(name: str, S: float, opsz_h: float | None, round: float):
     dx, adv = _source_metrics(name, S, opsz_h, round)
     poly = spacing._outline(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h, round).simplify(0.01)
@@ -245,12 +259,48 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
             # S 60): look at the quarters too; otherwise the middle. (A pair needing kern only inside an interval and
             # at no weight master was measured over every whole S 32..80 at every opsz and CRNR master: at most 0.002
             # font units, c-d at S 39, CRNR 0, the normal cut.)
+            raised = False
             for t in (0.25, 0.5, 0.75) if k[lo] or k[hi] else (0.5,):
                 lack = _shortfall(a, b, lo + t * (hi - lo), opsz_h, round, (1 - t) * k[lo] + t * k[hi])
                 if lack:
                     k[lo] += lack
                     k[hi] += lack
+                    raised = True
+            # a pair the quarters had to raise can still sag between them (_j at S 42, h 16: 3.6 font units short):
+            # its eighths too
+            for t in (0.125, 0.375, 0.625, 0.875) if raised else ():
+                lack = _shortfall(a, b, lo + t * (hi - lo), opsz_h, round, (1 - t) * k[lo] + t * k[hi])
+                if lack:
+                    k[lo] += lack
+                    k[hi] += lack
     return table
+
+
+# The corner middle is measured on the rule's own spacing there, which the font approximates by interpolating its
+# corner masters' spacing; shortfalls up to one font unit are of that order (most pairs: 0.25 drawing units at CRNR 75)
+# and the min_gap tests' 1.5 font units already allow for them. Larger ones are the kern's own curve.
+CORNER_SLACK = 0.5  # drawing units
+
+
+@lru_cache(maxsize=None)
+def _kern_tables(opsz_h: float | None) -> dict[float, dict[tuple[str, str], dict[float, float]]]:
+    """{round: _kern_table} for the corner masters at one opsz master, raised where the line between two corner
+    masters falls short at their middle (CRNR 25 and 75), at each weight master: the font interpolates a kern
+    linearly along the corner axis too (c~ at S 64, h 16: 2.5 font units short at CRNR 25). Only pairs kerned at
+    either corner master are checked (a pair needing kern at neither: none found over S 34..78, every opsz master)."""
+    tables = {c / 100: {pair: dict(ks) for pair, ks in _kern_table(opsz_h, c / 100).items()} for c in CORNERS}
+    rounds = sorted(tables)
+    for lo, hi in zip(rounds, rounds[1:]):
+        for (a, b), k_lo in tables[lo].items():
+            k_hi = tables[hi][(a, b)]
+            for S in WEIGHTS:
+                if not (k_lo[S] or k_hi[S]):
+                    continue
+                lack = _shortfall(a, b, S, opsz_h, (lo + hi) / 2, (k_lo[S] + k_hi[S]) / 2)
+                if lack > CORNER_SLACK:
+                    k_lo[S] += lack
+                    k_hi[S] += lack
+    return tables
 
 
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
@@ -264,7 +314,7 @@ def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.
                  and (h is None or abs(h - opsz_h) < 1e-6))
         c = next(c for c in CORNERS if abs(100 * round - c) < 1e-6)
         w = next(w for w in WEIGHTS if abs(S - w) < 1e-6)
-        return math.ceil(FONT_SCALE * _kern_table(h, c / 100).get((a, b), {}).get(w, 0.0) - 1e-9)
+        return math.ceil(FONT_SCALE * _kern_tables(h)[c / 100].get((a, b), {}).get(w, 0.0) - 1e-9)
     return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
 
 
@@ -276,7 +326,8 @@ def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
     chained = logo_name(LOGO_TEXT[0]) + " " + " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT[1:])
     lines = ["languagesystem DFLT dflt;", "languagesystem latn dflt;", "",
              "lookup LOGO {", *(f"    sub {ch} by {logo_name(ch)};" for ch in sorted(reference.LOGO_LETTERS)),
-             "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;"]
+             "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;", "",
+             "feature tnum {", f"    sub [{' '.join(symbols.FIGURES)}] by [{' '.join(TABULAR)}];", "} tnum;"]
     # the font's full masters list the same pairs (0 where one needs none) so varLib can merge them; a master made
     # anywhere else lists just the pairs its own rule kerns
     pairs = kern_pairs() if _is_full_master(S, opsz_h, round) else tuple(sorted(spacing.kerning(S, opsz_h, round=round)))
@@ -322,6 +373,8 @@ def write_masters(out_dir: Path) -> Path:
                 add(S, opsz, opsz_h, corner, ebar, glyphs)
             for S in C_WEIGHTS:
                 add(S, opsz, opsz_h, corner, EBAR_DEFAULT, ("c",))
+            for S in CUT_WEIGHTS:
+                add(S, opsz, opsz_h, corner, EBAR_DEFAULT, CUT_GLYPHS)
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds
@@ -340,10 +393,26 @@ def build_variable(out_dir: Path) -> Path:
                               "--output-path", str(ttf)], cwd=tmp, capture_output=True, text=True)
     if run.returncode:
         raise RuntimeError(f"fontmake failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
+    flag_overlaps(ttf)
     out = ttf.with_suffix(".woff2")
     woff2.compress(str(ttf), str(out))
     build_static(ttf)
     return out
+
+
+def flag_overlaps(ttf: Path) -> None:
+    """Set OVERLAP_SIMPLE on the glyphs drawn as overlapping contours (the &), so CoreText fills them without seams."""
+    from fontTools.ttLib.tables._g_l_y_f import flagOverlapSimple
+    font = TTFont(ttf)
+    glyf = font["glyf"]
+    for name in OVERLAPPING:
+        g = glyf[name]
+        if g.numberOfContours > 0:
+            g.flags[0] |= flagOverlapSimple
+    font.save(ttf)
+
+
+OVERLAPPING = [n for n in SYMBOLS if symbols.overlapping(n)]
 
 
 VENDOR_ID = "BETL"  # placeholder 4-char vendor; also the vendor field of name ID 3
@@ -378,6 +447,7 @@ def build_static(vf_ttf: Path) -> Path:
         name.removeNames(nameID=nid)
     ttf = vf_ttf.with_name(f"{STATIC_STEM}.ttf")
     inst.save(str(ttf))
+    flag_overlaps(ttf)
     woff2.compress(str(ttf), str(ttf.with_suffix(".woff2")))
     return ttf
 
