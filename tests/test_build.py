@@ -29,7 +29,7 @@ def test_names_and_cmap(built):
     assert f["name"].getDebugName(1) == "betlab Sans"
     assert f.getBestCmap() == {0x20: "space", **{ord(ch): ch for ch in "abcdefghijklmnopqrstuvwxyz"},
                                **{ord(c): n for n, c in symbols.CHARS.items()}}
-    assert set(f.getBestCmap()) == set(range(0x20, 0x7F))  # all of printable ASCII
+    assert set(f.getBestCmap()) == set(range(0x20, 0x7F)) - set(range(0x41, 0x5B))  # printable ASCII but A-Z
     assert f["head"].unitsPerEm == 1000 and f["OS/2"].sxHeight == 530
     assert (f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap) == (730, -265, 0)
     os2 = f["OS/2"]
@@ -279,9 +279,9 @@ def test_static_skips_axes_the_font_lacks(built, tmp_path):
 
 
 def test_sources(built):
-    """264 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES (the weight masters
-    at EBAR -10, -2, 10 and 16) and the c alone at C_WEIGHTS (S 72 and the cut's kink), at every (opsz, CRNR) master
-    location."""
+    """276 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES (the weight masters
+    at EBAR -10, -2, 10 and 16), the c alone at C_WEIGHTS (S 72 and the cut's kink) and the cut 2 3 5 ? alone at
+    CUT_WEIGHTS (S 56), at every (opsz, CRNR) master location."""
     assert build.C_WEIGHTS[0] == 72 and build.C_WEIGHTS[1] == pytest.approx(78.44, abs=0.01)
     assert build.E_WEIGHTS == build.WEIGHTS and build.EBAR_SOURCES == (-10, -2, 4, 10, 16)
     assert len(build.sparse_sources()) == 4 * 5 - 4
@@ -289,7 +289,8 @@ def test_sources(built):
     assert build.EBAR_DEFAULT in build.EBAR_SOURCES and set(build.EBAR_RANGE) <= set(build.EBAR_SOURCES)
     with tempfile.TemporaryDirectory() as tmp:
         doc = DesignSpaceDocument.fromfile(build.write_masters(Path(tmp)))
-        assert len(doc.sources) == 240 + len(build.OPSZ_MASTERS) * len(build.CORNERS) * len(build.C_WEIGHTS)
+        assert len(doc.sources) == 240 + len(build.OPSZ_MASTERS) * len(build.CORNERS) * (len(build.C_WEIGHTS)
+                                                                                         + len(build.CUT_WEIGHTS)) == 276
 
 
 def _add_axis(src, dst, tag="CNTR"):

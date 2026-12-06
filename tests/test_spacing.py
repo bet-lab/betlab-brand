@@ -2,7 +2,7 @@
 import pytest
 
 from betlab_font import reference as R
-from betlab_font import spacing
+from betlab_font import spacing, symbols
 
 
 def test_side_white_of_a_bar_and_a_disc():
@@ -61,17 +61,20 @@ def test_min_gap_rule():
 
 
 NAMES = spacing.glyph_names()
+LETTER_NAMES = tuple(n for n in NAMES if n.removesuffix(".logo") in R.LETTERS)  # the lowercase and its logo glyphs
 
 
 def test_glyph_names():
-    assert NAMES == [*"abcdefghijklmnopqrstuvwxyz", "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
+    assert NAMES == [*"abcdefghijklmnopqrstuvwxyz", *symbols.NAMES, *(f + ".tf" for f in symbols.FIGURES),
+                     "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
 
 
 def test_pairs_meet_logo_glyphs_only_outside_the_word():
     got = spacing.pairs()
     assert ("b", "b.logo") in got and ("b.logo", "e") in got and ("e", "e") in got
     assert ("b", "e.logo") not in got and ("e.logo", "a") not in got and ("b.logo", "e.logo") not in got
-    assert len(got) == 26 * 26 + 26 + 26
+    text = 26 + len(symbols.NAMES) + len(symbols.FIGURES)
+    assert len(got) == text * text - len(symbols.FIGURES) ** 2 + 2 * text  # tabular figures do not kern together
 
 
 @pytest.mark.parametrize("S,op", [(32, None), (54, None), (80, None), (54, 11.68), (54, 24), (80, 16), (40, 30)])
@@ -89,11 +92,11 @@ def test_kerning_at_the_logo_weight():
     """At S 54 in the normal cut the rule moves 41 pairs apart (the specimens had 39 with their slightly looser h):
     j after a descender, and diagonals and open sides whose top corners nearly meet. Nothing among b e t l a; in the
     small cut the 1.3 px rule also moves the round pairs (b-e 9.58 at h 11.68)."""
-    kern = spacing.kerning(54)
+    kern = spacing.kerning(54, names=LETTER_NAMES)
     assert len(kern) == 41
     assert {("g", "j"), ("q", "j"), ("y", "j"), ("j", "j"), ("v", "v"), ("x", "x"), ("k", "v"), ("r", "v")} <= set(kern)
     assert not any(a in "betla" and b in "betla" for a, b in kern)
-    assert spacing.kerning(54, 11.68)[("b", "e")] == pytest.approx(9.58, abs=0.05)
+    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(9.58, abs=0.05)
 
 
 def test_logo_glyphs_keep_the_logo_spacing():
