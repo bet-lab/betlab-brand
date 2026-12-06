@@ -105,15 +105,15 @@ def _pair_distances(ttf, wght, opsz, crnr=100, names=LETTER_NAMES):
                          + [(64, 16, 25), (66, 11.68, 25), (42, 16, 75), (46, 16, 0), (66, 16, 75), (70, 16, 100)])
 def test_every_pair_with_figures_and_symbols_keeps_min_gap(built, S, h, crnr):
     """The same rule over every pair the figures and symbols make with the letters and each other (6140 pairs), on a
-    coarser grid than the letters' (each location shapes every pair): within 2 font units of min_gap. The letters'
-    1.5 covers the kerns' interpolation and the rounding; a figure or symbol between its masters is itself up to 0.8
-    drawing units (1.6 font units) off its oracle, which the kern table (measured on the oracle) cannot see. A scan of
-    220 locations (S 34..78, every opsz master, CRNR 0..100 in steps of 25) found at most 1.77 (2x at S 70, h 16:
-    0.04 px), in the last six locations here; before the kern table checked eighths and corner middles, _j was 3.6
-    short at S 42 and c~ 2.5 at CRNR 25."""
-    target = build.FONT_SCALE * spacing.min_gap(h) - 2.0
+    coarser grid than the letters' (each location shapes every pair). A pair of letters keeps the letters' 1.5 font
+    units; a pair with a figure or symbol keeps 2: the compiled figures and symbols are up to 0.8 drawing units (1.6
+    font units) off their oracle (the glyf table's rounding and the interpolation together: ^ at S 80), and the kern
+    table measures on the oracle. A scan of 220 locations (S 34..78, every opsz master, CRNR 0..100 in steps of 25)
+    found at most 1.77 (2x at S 70, h 16: 0.04 px), in the last six locations here; before the kern table checked
+    eighths and corner middles, _j was 3.6 short at S 42 and c~ 2.5 at CRNR 25."""
+    target = build.FONT_SCALE * spacing.min_gap(h)
     short = {pair: round(d, 2) for pair, d in _pair_distances(_ttf(built), 10 * S, h / 0.73, crnr, None).items()
-             if d < target}
+             if d < target - (1.5 if pair[0] in LETTER_NAMES and pair[1] in LETTER_NAMES else 2.0)}
     assert not short, short
 
 
