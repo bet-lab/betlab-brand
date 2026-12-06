@@ -28,11 +28,11 @@ from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notd
 
 FONT_SCALE = 2  # drawing 365 -> 730 font units
 # Vertical metrics: the ascender (730) is the wordmark box's top; the descender is the lowercase's (-D = -132.5 drawing
-# units). hhea, OS/2 typo (USE_TYPO_METRICS) and OS/2 win agree, so the default line box is 995 units everywhere and
-# Windows does not clip the descenders. The editor keeps its 0..730 wordmark box with CSS (site/editor.css).
+# units). hhea and OS/2 typo (USE_TYPO_METRICS) agree, so the default line box is 995 units everywhere. OS/2 win is
+# the clipping box only (with USE_TYPO_METRICS no line spacing reads it): it reaches the highest ink, the $'s stem
+# (symbols.INK_TOP, 789), so Windows clips neither that nor the descenders (win sum 1054). The editor keeps its 0..730
+# wordmark box with CSS (site/editor.css).
 UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, -round(2 * reference.D)
-# Windows (GDI) clips ink above usWinAscent; the line box stays ASCENDER (USE_TYPO_METRICS). The $'s stem is the
-# only ink above the ascender (symbols.INK_TOP); nothing goes below the descender.
 WIN_ASCENT = max(ASCENDER, math.ceil(FONT_SCALE * symbols.INK_TOP))
 FAMILY = "betlab Sans"
 COPYRIGHT = ('Copyright (c) 2026, betlab (Building Energy Technology Lab, Chonnam National University), '

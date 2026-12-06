@@ -181,7 +181,9 @@ def test_outline_engine_keeps_a_sharp_inner_bend():
 @pytest.mark.parametrize("h", [11.68, 16, 24])
 @pytest.mark.parametrize("S", [32, 54, 80])
 def test_small_cut_gaps_of_equal_and_quotes(S, h):
-    """The gaps of = and " keep 1.3 px at the small masters, as the lowercase's letter gaps (symbols.small_white)."""
+    """The gaps of = and " keep 1.3 px at the small masters, as the lowercase's letter gaps (symbols.small_white). This
+    is the design; the compiled font rounds each edge to whole font units and can lose up to 0.02 px of it (" at S 32,
+    h 16: 1.293 px)."""
     for name in ("equal", "quotedbl"):
         g = contours.to_polygon(contours.glyph_contours(name, S, h, 1.0))
         a, b = list(g.geoms)
