@@ -1,0 +1,660 @@
+"""Figures 0-9 and the ASCII punctuation and symbols of betlab Sans
+(docs/superpowers/specs/2026-12-06-betlab-sans-figures-punctuation-design.md).
+
+Every glyph is a boolean combination of analytic parts (`outline.Kit`): `oracle` draws it as a dense polygon rounded
+like the lowercase oracle, `contours` traces it back to Bezier contours with the same point structure at every master.
+
+Drawing units, y up (baseline 0, x-height X 265, ascender H 365, descender -D). Figures stand at F 340, their round tops
+at 349 (the o's overshoot). Strokes: S (stems and curves), T = 0.92 H (independent horizontals and diagonals), 0.85 H for
+letters with many horizontals (s, z; here $ and &). Every bend has z's curvature; open terminals are cut level like the
+c's; steep strokes end level, flat ones vertical.
+"""
+import math
+from functools import lru_cache
+
+from shapely import affinity
+
+from . import reference as ref
+from .outline import Kit, centreline, loop_bounds, path_loop, stroke_loop
+
+X, H, R, RR, D = ref.X, ref.H, 132.5, 137.0, ref.D
+FF, FR = 340.0, 349.0  # figure height: flat tops, round tops (+ 9 like o over n)
+M = X / 2  # the mid line (k fork, x crossing, s waist): - + = < > ~
+WM = 200.0  # operators' width
+PB, PT = -0.75 * D, H  # brackets' extent
+
+# name: character
+FIGURES = dict(zero="0", one="1", two="2", three="3", four="4", five="5", six="6", seven="7", eight="8", nine="9")
+PUNCT = dict(exclam="!", quotedbl='"', numbersign="#", dollar="$", percent="%", ampersand="&", quotesingle="'",
+             parenleft="(", parenright=")", asterisk="*", plus="+", comma=",", hyphen="-", period=".", slash="/",
+             colon=":", semicolon=";", less="<", equal="=", greater=">", question="?", at="@", bracketleft="[",
+             backslash="\\", bracketright="]", asciicircum="^", underscore="_", grave="`", braceleft="{", bar="|",
+             braceright="}", asciitilde="~")
+CHARS = {**FIGURES, **PUNCT}
+NAMES = list(FIGURES) + sorted(PUNCT, key=lambda n: ord(PUNCT[n]))  # the font's order: figures, then by code point
+ROUND_TOP = {"zero", "two", "three", "eight", "nine"}  # stand at FR; the others at FF
+TABULAR = ".tf"  # suffix of the tabular figures (tnum)
+
+
+def fig_height(name: str) -> float:
+    return FR if name in ROUND_TOP else FF
+
+
+def Hh(S):
+    return ref._hthick(S)
+
+
+def T_(S):
+    return ref._K["e_tb"] * Hh(S)  # 0.92 H
+
+
+def c_cut(S):
+    """The c's terminal cut above its centre as a share of Rr (0.17 at S 32 .. 0.42 at S 80)."""
+    return (ref.c_levels(S)[1] - RR) / RR
+
+
+def cut_off(S, r):
+    """How far from its centre a bowl of outer radius r is cut level, like the c (c_cut x r), but never past 0.85 of the
+    counter's radius, so the cut always meets the counter (heavier than about S 70 the opening stops growing)."""
+    return min(c_cut(S) * r, 0.85 * (r - S))
+
+
+def small_white(opsz_h):
+    """The least white a gap keeps in the small cut: 1.3 px at the font's small masters (h 11.68, 16, 24 px), as the
+    lowercase's letter gaps; linear in h between the masters, none from the normal cut (as the font interpolates)."""
+    if opsz_h is None or opsz_h >= ref.NORMAL_H:
+        return 0.0
+    hs = (0.73 * 16, 16.0, float(ref.SMALL_H), ref.NORMAL_H)
+    vals = [1.3 * H / h for h in hs[:3]] + [0.0]
+    h = max(opsz_h, hs[0])
+    i = 0 if h <= hs[1] else 1 if h <= hs[2] else 2
+    t = (h - hs[i]) / (hs[i + 1] - hs[i])
+    return (1 - t) * vals[i] + t * vals[i + 1]
+
+
+def bend_rc(S, t):
+    """Centreline radius giving a stroke of thickness t z's outer bend radius 0.85 Tz (Tz = 0.85 H)."""
+    return max(0.85 * ref.K_SZ * Hh(S) - t / 2, 0.0)
+
+
+def _ext(a, b, d):
+    v = (a[0] - b[0], a[1] - b[1]); n = math.hypot(*v)
+    return (a[0] + v[0] / n * d, a[1] + v[1] / n * d)
+
+
+def _tangent(P, C, r, side):
+    """Tangent point on the circle (C, r) of the line from P; side +1 / -1 picks the two."""
+    dx, dy = C[0] - P[0], C[1] - P[1]; d = math.hypot(dx, dy)
+    beta = math.atan2(dy, dx); alpha = math.asin(r / d) * side
+    L = math.sqrt(d * d - r * r)
+    return (P[0] + L * math.cos(beta + alpha), P[1] + L * math.sin(beta + alpha))
+
+
+def _internal_tangent(C1, r1, C2, r2, sign):
+    dx, dy = C2[0] - C1[0], C2[1] - C1[1]; d = math.hypot(dx, dy)
+    base = math.atan2(dy, dx); a = math.acos((r1 + r2) / d) * sign
+    n = (math.cos(base + a), math.sin(base + a))
+    return (C1[0] + r1 * n[0], C1[1] + r1 * n[1]), (C2[0] - r2 * n[0], C2[1] - r2 * n[1])
+
+
+def _ang(p, c):
+    return math.atan2(p[1] - c[1], p[0] - c[0])
+
+
+def _fit(build, target, coord, v, it=6):
+    """Move v until coordinate `coord` (0 x0, 1 y0, 2 x1, 3 y1) of loop_bounds(build(v)) is target."""
+    for _ in range(it):
+        v += target - loop_bounds(build(v))[coord]
+    return v
+
+
+# ---------------------------------------------------------------- figures
+def _zero(k, p):
+    S, F = p["S"], FR
+    rb = RR * F / H
+    from .outline import stadium_loop
+    return k.polygon(stadium_loop(rb, rb, F - rb, rb), stadium_loop(rb, rb, F - rb, rb - S))
+
+
+def _one(k, p):
+    """Flag -> bend (z's curvature) -> stem, one stroke of thickness S: the flag rises at 30 degrees from 0.8 x t's arm
+    left of the stem, its end cut vertical; the bend's top at F."""
+    S, F = p["S"], FF
+    a = 0.8 * (R - S / 2 + 0.5)
+    cx = a + S / 2
+    th = math.radians(30)
+    rc = bend_rc(S, S)
+
+    def pts(vy):
+        p0 = (cx - (a + S), vy - (a + S) * math.tan(th))
+        return [_ext(p0, (cx, vy), 40), (cx, vy), (cx, -40)]
+    vy = _fit(lambda v: stroke_loop(pts(v), S, [rc]), F, 3, F - S / 2)
+    return k.stroke(pts(vy), S, [rc]).intersection(k.box(0, 0, a + S + 50, F + 50))
+
+
+def _two(k, p):
+    """Top bowl (centreline circle) from its level-cut upper-left end over the top and down to the tangent point Q, the
+    diagonal to the bend at the bottom left (z's curvature, its outer side at x = 0) and the base to the width."""
+    S, F = p["S"], FR
+    W = 244 * F / H; r = W / 2
+    C = (r, F - r); rc = r - S / 2
+    rb = bend_rc(S, S)
+
+    def parts(px):
+        P0 = (px, S / 2)
+        Q = _tangent(P0, C, rc, -1)
+        if Q[0] < C[0]:
+            Q = _tangent(P0, C, rc, +1)
+        return Q, P0
+    def lower(px):
+        Q, P0 = parts(px)
+        return stroke_loop([Q, P0, (W, S / 2)], S, [rb])
+    px = _fit(lower, 0.0, 0, 0.0)
+    Q, P0 = parts(px)
+    segs = [("arc", C, rc, math.pi + 0.25, _ang(Q, C))] + centreline([Q, P0, (W, S / 2)], [rb])
+    g = k.path_stroke(segs, S)
+    y_cut = C[1] + cut_off(S, r)
+    return g.difference(k.box(-50, C[1] - 0.33 * r, C[0] - 0.1 * r, y_cut))
+
+
+def _three(k, p):
+    S, F = p["S"], FR
+    ratio, waist = 0.86, 0.22
+    rl = (F + S) / 2 / (1 + ratio); ru = ratio * rl
+    W = 2 * rl; cx = rl
+    cu, cl = (cx, F - ru), (cx, rl)
+    up = k.ring(cu, ru, ru - S)
+    lo = k.ring(cl, rl, rl - S)
+    xw = cx - waist * 2 * rl
+    parts = [up.intersection(k.box(cx, cl[1], W + 10, F + 10)),
+             up.intersection(k.box(-10, cu[1] + cut_off(S, ru), cx + 1, F + 10)),
+             lo.intersection(k.box(cx, -10, W + 10, cu[1])),
+             lo.intersection(k.box(-10, -10, cx + 1, cl[1] - cut_off(S, rl))),
+             k.box(xw, 2 * rl - S, cx + 1, 2 * rl)]
+    g = parts[0]
+    for q in parts[1:]:
+        g = g.union(q)
+    return g
+
+
+def _four(k, p):
+    S, F = p["S"], FF
+    T = T_(S); W = 265 * F / H
+    xs = W - 0.13 * W - S; yb = 0.30 * F
+    P1, P2 = (xs, F), (0.0, yb + T)
+    ang = math.atan2(P1[1] - P2[1], P1[0] - P2[0])
+    w = T / math.sin(ang)
+    diag = k.poly([P2, (P2[0] + w, P2[1]), (P1[0] + w, P1[1]), P1]).intersection(k.box(-10, -10, xs + S, F + 10))
+    return k.box(0, yb, W, yb + T).union(k.box(xs, 0, xs + S, F)).union(diag)
+
+
+def _five(k, p):
+    """Round bowl (diameter 0.70 F, as the 6's): the stem's outer edge runs on as the bowl's (the stem meets the bowl at
+    its leftmost point), the bowl's upper-left end cut level 0.25 r above the centre with the stem, the lower-left end
+    cut like the c's; the top bar 0.94 of the width."""
+    S, F = p["S"], FF
+    T = T_(S)
+    rb = 0.70 * F / 2
+    cy = rb; W = 2 * rb
+    y1 = cy + 0.25 * rb
+    rg = k.ring((rb, cy), rb, rb - S)
+    g = k.box(0, y1, S, F)
+    for q in (rg.intersection(k.box(-10, y1, rb + 1, W + 10)), rg.intersection(k.box(rb, -10, W + 10, W + 10)),
+              rg.intersection(k.box(-10, -10, rb + 1, cy - cut_off(S, rb))), k.box(0, F - T, 0.94 * W, F)):
+        g = g.union(q)
+    return g
+
+
+def _six_like(k, S, F, flip):
+    """Bowl (diameter 0.70 x 340) + a straight stroke tangent to it, cut level at the top (0.80 of the width)."""
+    rb = 0.70 * FF / 2
+    W = 2 * rb
+    C = (rb, rb); rc = rb - S / 2
+    Pt = (0.80 * W, F)
+    Q = _tangent(Pt, C, rc, +1)
+    if Q[0] > C[0]:
+        Q = _tangent(Pt, C, rc, -1)
+    if flip:
+        k.tf = (-1, -1, W, F)
+    g = k.ring(C, rb, rb - S).union(k.stroke([Q, _ext(Pt, Q, 80)], S).intersection(k.box(-10, -10, W + 10, F)))
+    k.tf = (1, 1, 0.0, 0.0)
+    return g
+
+
+def _six(k, p):
+    return _six_like(k, p["S"], FF, False)
+
+
+def _nine(k, p):
+    return _six_like(k, p["S"], FR, True)
+
+
+def _seven(k, p):
+    S, F = p["S"], FF
+    T = T_(S); W = 244 * F / H
+    rc = bend_rc(S, T)
+    xb = 0.28 * W
+
+    def pts(vx):
+        return [(-20, F - T / 2), (vx, F - T / 2), _ext((xb, 0), (vx, F - T / 2), 40)]
+    vx = _fit(lambda v: stroke_loop(pts(v), T, [rc]), W, 2, W)
+    return k.stroke(pts(vx), T, [rc]).intersection(k.box(0, 0, W + 50, F + 50))
+
+
+def _eight(k, p):
+    S, F = p["S"], FR
+    rl = (F + S) / 2 / 1.86; ru = 0.86 * rl
+    cx = rl
+    return (k.disc((cx, rl), rl).union(k.disc((cx, F - ru), ru))
+            .difference(k.disc((cx, rl), rl - S)).difference(k.disc((cx, F - ru), ru - S)))
+
+
+# ---------------------------------------------------------------- punctuation
+def _dot(k, S, x=0.0, y=0.0):
+    return k.box(x, y, x + S, y + S)
+
+
+def _period(k, p):
+    return _dot(k, p["S"])
+
+
+def _colon(k, p):
+    S = p["S"]
+    return _dot(k, S).union(_dot(k, S, 0, X - S))
+
+
+def _comma_shape(k, S, dx=0.0):
+    h = 0.42 * D
+    sh = 0.30 * (S + h)
+    return k.poly([(dx, -h), (dx + S, -h), (dx + sh + S, S), (dx + sh, S)]), sh * h / (S + h)
+
+
+def _comma(k, p):
+    return _comma_shape(k, p["S"])[0]
+
+
+def _semicolon(k, p):
+    S = p["S"]
+    g, xd = _comma_shape(k, S)
+    return g.union(_dot(k, S, xd, X - S))
+
+
+def _exclam(k, p):
+    S = p["S"]
+    gap = ref.dot_gap(S, p["opsz_h"])
+    return k.box(0, S + gap, S, FF).union(_dot(k, S))
+
+
+def _question(k, p):
+    """Bowl (diameter 0.48 F + S/2) from its level-cut upper-left end over the top and down the right side, then a
+    straight stroke tangent to it down to the middle, cut level at the i's dot gap above the dot."""
+    S = p["S"]
+    gap = ref.dot_gap(S, p["opsz_h"])
+    rq = 0.24 * FR + S / 4
+    C = (rq, FR - rq); rc = rq - S / 2
+    V = (C[0], S + gap)
+    Q = _tangent(V, C, rc, -1)
+    if Q[0] < C[0]:
+        Q = _tangent(V, C, rc, +1)
+    segs = [("arc", C, rc, math.pi, _ang(Q, C)), ("line", Q, _ext(V, Q, 60))]
+    g = k.path_stroke(segs, S).intersection(k.box(-50, S + gap, 2 * rq + 50, FR + 50))
+    g = g.difference(k.box(-50, C[1] - 0.33 * rq, C[0] - 0.1 * rq, C[1] + cut_off(S, rq)))
+    return g.union(_dot(k, S, C[0] - S / 2, 0))
+
+
+def _quotesingle(k, p):
+    return k.box(0, X, p["S"], H)
+
+
+def _quotedbl(k, p):
+    S = p["S"]
+    gap = max(0.8 * S, small_white(p["opsz_h"]))
+    return k.box(0, X, S, H).union(k.box(S + gap, X, 2 * S + gap, H))
+
+
+def _grave(k, p):
+    T = 0.85 * T_(p["S"])
+    al = math.atan2(80, 55)
+    hw = T / 2 / math.sin(al)
+    return k.poly([(0, H), (2 * hw, H), (55 + 2 * hw, H - 80), (55, H - 80)])
+
+
+def _hyphen(k, p):
+    T = T_(p["S"])
+    return k.box(0, M - T / 2, 160, M + T / 2)
+
+
+def _underscore(k, p):
+    T = T_(p["S"])
+    return k.box(0, -D / 3 - T / 2, 2 * RR, -D / 3 + T / 2)
+
+
+def _plus(k, p):
+    S, T, w = p["S"], T_(p["S"]), WM
+    return k.box(0, M - T / 2, w, M + T / 2).union(k.box(w / 2 - S / 2, M - w / 2, w / 2 + S / 2, M + w / 2))
+
+
+def _equal(k, p):
+    T, w = T_(p["S"]), WM
+    g = max(0.8 * T, small_white(p["opsz_h"]))
+    return k.box(0, M + g / 2, w, M + g / 2 + T).union(k.box(0, M - g / 2 - T, w, M - g / 2))
+
+
+def _chevron(k, S, flip):
+    T, w = T_(S), WM
+    h = 0.42 * w
+    rc = bend_rc(S, T)
+
+    def pts(vx):
+        return [(w + 40, M + h + 40 * h / w), (vx, M), (w + 40, M - h - 40 * h / w)]
+    vx = _fit(lambda v: stroke_loop(pts(v), T, [rc]), 0.0, 0, 0.0)
+    if flip:
+        k.tf = (-1, 1, w, 0.0)
+    g = k.stroke(pts(vx), T, [rc]).intersection(k.box(-10, -500, w, 1000))
+    k.tf = (1, 1, 0.0, 0.0)
+    return g
+
+
+def _less(k, p):
+    return _chevron(k, p["S"], False)
+
+
+def _greater(k, p):
+    return _chevron(k, p["S"], True)
+
+
+def _asciicircum(k, p):
+    S = p["S"]
+    T = T_(S); w = 0.9 * WM; top = FF; h = 150.0
+    rc = bend_rc(S, T)
+    a, b = (0.0, top - h), (w, top - h)
+
+    def pts(vy):
+        return [_ext(a, (w / 2, vy), 40), (w / 2, vy), _ext(b, (w / 2, vy), 40)]
+    vy = _fit(lambda v: stroke_loop(pts(v), T, [rc]), top, 3, top - T / 2)
+    return k.stroke(pts(vy), T, [rc]).intersection(k.box(-200, top - h, w + 200, top + 50))
+
+
+def _asciitilde(k, p):
+    """Two circular arcs (80 degrees each) joined tangentially into an S, thickness 0.9 T, centred on M, the ends cut
+    vertical."""
+    T = 0.9 * T_(p["S"])
+    w = WM
+    h = math.radians(40)
+    r = w / 2 / (2 * math.sin(h))
+    a0, a1 = math.pi / 2 + h, math.pi / 2 - h
+    P = (r * math.cos(a1), r * math.sin(a1))
+    b0 = 3 * math.pi / 2 - h
+    C2 = (P[0] - r * math.cos(b0), P[1] - r * math.sin(b0))
+    x0, x1 = r * math.cos(a0) - 0.5 * T, C2[0] + r * math.cos(b0 + 2 * h) + 0.5 * T
+    # the S's height: top of the first arc's outer side, bottom of the second's
+    y_top, y_bot = r + T / 2, C2[1] - r - T / 2
+    dy = M - (y_top + y_bot) / 2
+    k.tf = (1, 1, -x0, dy)
+    A0 = (r * math.cos(a0), r * math.sin(a0))
+    d0 = (math.sin(a0), -math.cos(a0))  # travel direction at the start (clockwise)
+    E = (C2[0] + r * math.cos(b0 + 2 * h), C2[1] + r * math.sin(b0 + 2 * h))
+    d1 = (-math.sin(b0 + 2 * h), math.cos(b0 + 2 * h))
+    segs = [("line", (A0[0] - 80 * d0[0], A0[1] - 80 * d0[1]), A0), ("arc", (0.0, 0.0), r, a0, a1),
+            ("arc", C2, r, b0, b0 + 2 * h), ("line", E, (E[0] + 80 * d1[0], E[1] + 80 * d1[1]))]
+    g = k.path_stroke(segs, T).intersection(k.box(x0, -1000, x1, 1000))
+    k.tf = (1, 1, 0.0, 0.0)
+    return g
+
+
+def _slant_poly(k, T, w, flip):
+    al = math.atan2(H, w)
+    hw = T / 2 / math.sin(al)
+    if flip:
+        return k.poly([(w - 2 * hw, 0), (w, 0), (2 * hw, H), (0, H)])
+    return k.poly([(0, 0), (2 * hw, 0), (w, H), (w - 2 * hw, H)])
+
+
+def _slash(k, p):
+    return _slant_poly(k, T_(p["S"]), 0.5 * H, False)
+
+
+def _backslash(k, p):
+    return _slant_poly(k, T_(p["S"]), 0.5 * H, True)
+
+
+def _bar(k, p):
+    return k.box(0, -D, p["S"], H)
+
+
+def _paren(k, S, flip):
+    hh = (PT - PB) / 2; yc = (PT + PB) / 2
+    rp = 1.8 * hh
+    xr = rp - math.sqrt((rp - S) ** 2 - hh * hh)  # the counter side's end: the ends are cut level only
+    if flip:
+        k.tf = (-1, 1, xr, 0.0)
+    g = k.ring((rp, yc), rp, rp - S).intersection(k.box(-10, PB, xr + 10, PT))
+    k.tf = (1, 1, 0.0, 0.0)
+    return g
+
+
+def _parenleft(k, p):
+    return _paren(k, p["S"], False)
+
+
+def _parenright(k, p):
+    return _paren(k, p["S"], True)
+
+
+def _bracket(k, S, flip):
+    T = T_(S); arm = 0.6 * (R - S / 2 + 0.5)
+    if flip:
+        k.tf = (-1, 1, S + arm, 0.0)
+    g = k.box(0, PB, S, PT).union(k.box(0, PT - T, S + arm, PT)).union(k.box(0, PB, S + arm, PB + T))
+    k.tf = (1, 1, 0.0, 0.0)
+    return g
+
+
+def _bracketleft(k, p):
+    return _bracket(k, p["S"], False)
+
+
+def _bracketright(k, p):
+    return _bracket(k, p["S"], True)
+
+
+def _brace(k, S, flip):
+    """One stroke of thickness S: arm -> stem -> a nib at the middle -> stem -> arm, every bend at z's curvature, the
+    arms cut vertical."""
+    arm = nib = 0.55 * (R - S / 2 + 0.5)
+    rc = bend_rc(S, S)
+    yc = (PT + PB) / 2
+    xs = nib + S / 2; e = 0.9 * nib
+    W = xs + S / 2 + arm
+    pts = [(W + 20, PT - S / 2), (xs, PT - S / 2), (xs, yc + e), (0.0, yc), (xs, yc - e), (xs, PB + S / 2),
+           (W + 20, PB + S / 2)]
+    x0 = loop_bounds(stroke_loop(pts, S, [rc] * 5))[0]
+    k.tf = (-1, 1, W, 0.0) if flip else (1, 1, -x0, 0.0)
+    g = k.stroke(pts, S, [rc] * 5).intersection(k.box(x0 - 10, PB, W, PT))
+    k.tf = (1, 1, 0.0, 0.0)
+    return g
+
+
+def _braceleft(k, p):
+    return _brace(k, p["S"], False)
+
+
+def _braceright(k, p):
+    return _brace(k, p["S"], True)
+
+
+def _asterisk(k, p):
+    t = 0.75 * T_(p["S"])
+    ra = 0.24 * FF
+    C = (ra, FF - ra)
+    g = None
+    for i in range(6):
+        a = math.pi / 2 + 2 * math.pi * i / 6
+        arm = k.stroke([C, (C[0] + 1.2 * ra * math.cos(a), C[1] + 1.2 * ra * math.sin(a))], t)
+        g = arm if g is None else g.union(arm)
+    return g.intersection(k.disc(C, ra))
+
+
+def _numbersign(k, p):
+    S = p["S"]
+    T = T_(S); w = 244.0
+    x1, x2 = 0.30 * w, 0.70 * w
+    y1, y2 = 0.32 * FF, 0.68 * FF
+    sh = 0.12 * FF
+    g = k.box(0, y1 - T / 2, w, y1 + T / 2).union(k.box(0, y2 - T / 2, w, y2 + T / 2))
+    for x in (x1, x2):
+        g = g.union(k.poly([(x - S / 2 - sh / 2, 0), (x + S / 2 - sh / 2, 0), (x + S / 2 + sh / 2, FF),
+                            (x - S / 2 + sh / 2, FF)]))
+    return g
+
+
+def _percent(k, p):
+    """Two small 0s (stadiums, stroke 0.8 H) and the slash between them."""
+    S = p["S"]
+    tp = 0.8 * Hh(S)
+    w = 320.0
+    rp = 0.17 * FR + 0.8 * Hh(54) / 4  # fixed: heavier, the counters close in (the outer sides do not grow)
+    hgt = 0.42 * FR
+
+    def zero(cx, y0):
+        return k.stadium(cx, y0, y0 + hgt, rp).difference(k.stadium(cx, y0 + tp, y0 + hgt - tp, rp - tp))
+    al = math.atan2(FF, 0.5 * w)
+    hw = tp / 2 / math.sin(al)
+    sl = k.poly([(0.25 * w, 0), (0.25 * w + 2 * hw, 0), (0.75 * w, FF), (0.75 * w - 2 * hw, FF)])
+    return zero(rp, FR - hgt).union(zero(w - rp, 0.0)).union(sl)
+
+
+def _dollar(k, p):
+    """The s at the figure height (round bowls, inner ellipses, straight waist and arms, horizontals 0.85 H) with short
+    stems above and below."""
+    S = p["S"]
+    Ts = ref.K_SZ * Hh(S); Fh = FF; w = 240.0
+    ro = (Fh + Ts) / 4; rxi, ryi = ro - S, ro - Ts
+    cxu, cxl, cyu, cyl = ro, w - ro, Fh - ro, ro
+
+    def half(cx, cy, right):
+        rg = k.disc((cx, cy), ro).difference(k.disc((cx, cy), rxi, ryi))
+        return rg.intersection(k.box(cx, cy - ro - 1, cx + ro + 1, cy + ro + 1) if right
+                               else k.box(cx - ro - 1, cy - ro - 1, cx, cy + ro + 1))
+    g = half(cxu, cyu, False)
+    for q in (half(cxl, cyl, True), k.box(cxu, Fh - Ts, w, Fh), k.box(0, 0, cxl, Ts), k.box(cxu, 2 * ro - Ts, cxl, 2 * ro)):
+        g = g.union(q)
+    bw = min(0.8 * S, 0.9 * (w - 2 * ro)); e = 0.16 * FF  # the stems stay on the straight arms
+    return g.union(k.box(w / 2 - bw / 2, Fh - 1, w / 2 + bw / 2, Fh + e)).union(k.box(w / 2 - bw / 2, -e, w / 2 + bw / 2, 1))
+
+
+def _ampersand(k, p):
+    """The standard & (skeleton measured on Futura, Avenir, Helvetica) in circles and straights, one stroke 0.85 H:
+    arm tip -> into the lower bowl's right side -> round the bottom and the left -> the inner common tangent up to the
+    upper loop -> round the loop -> the leg from its lower left to the bottom right. Every join tangent, ends level."""
+    S = p["S"]
+    t = ref.K_SZ * Hh(S)
+    cap = FF
+    rbo, ruo = 0.29 * cap + t / 4, 0.22 * cap + t / 4
+    rb, ru = rbo - t / 2, ruo - t / 2
+    Cb = (rbo, rbo)
+    Cu = (rbo + 0.04 * cap, FR - ruo)
+    W = 0.92 * cap
+    p_u, p_b = _internal_tangent(Cu, ru, Cb, rb, +1)
+    if p_u[0] < Cu[0]:
+        p_u, p_b = _internal_tangent(Cu, ru, Cb, rb, -1)
+    Pe = (0.94 * W, t / 2)
+    q = _tangent(Pe, Cu, ru, +1)
+    if q[0] > Cu[0]:
+        q = _tangent(Pe, Cu, ru, -1)
+    A = (0.90 * W, 0.48 * cap)
+    ta = min((_tangent(A, Cb, rb, s) for s in (-1, +1)), key=lambda pt: pt[1])
+    a0, a1 = _ang(ta, Cb), _ang(p_b, Cb)
+    while a1 > a0:
+        a1 -= 2 * math.pi
+    l0, l1 = _ang(p_u, Cu), _ang(q, Cu)
+    while l1 < l0:
+        l1 += 2 * math.pi
+    segs = [("line", _ext(A, ta, 40), ta), ("arc", Cb, rb, a0, a1), ("line", p_b, _ext(p_u, p_b, 1.0))]
+    body = k.path_stroke(segs, t).intersection(
+        k.box(-200, -200, A[0] + 200, A[1]).union(k.box(-200, A[1] - 1, A[0] - t, FR + 50)))
+    loop = k.path_stroke([("arc", Cu, ru, l0, l1)], t)
+    leg = k.stroke([_ext(q, Pe, 1.0), _ext(Pe, q, 100)], t).intersection(k.box(-200, 0, A[0] + 200, FR + 50))
+    # the stroke crosses itself: drawn as overlapping contours, each part keeps its point structure at every weight
+    return [body, loop, leg]
+
+
+def _at(k, p):
+    """The betlab a (square bottom right) whose bottom stroke runs on to the right and turns at once (z's curvature)
+    into the outer circle, inside it and tangent; the circle runs on counter-clockwise to a flat end at 295 degrees."""
+    S = p["S"]
+    ri = 0.30 * FR
+    Ro = 0.5 * (FR + 0.55 * D)
+    C = (Ro, (FR - 0.55 * D) / 2)
+    Roc = Ro - S / 2
+    a = (k.disc(C, ri).union(k.box(C[0], C[1] - ri, C[0] + ri, C[1]))
+         .difference(k.disc(C, ri - S).union(k.box(C[0], C[1] - ri + S, C[0] + ri - S, C[1]))))
+    yb = C[1] - ri + S / 2
+    rf = bend_rc(S, S)
+    # fillet circle of radius rf: rf above the line y = yb, internally tangent to the centreline circle (Roc)
+    fy = yb + rf
+    fx = C[0] + math.sqrt((Roc - rf) ** 2 - (fy - C[1]) ** 2)
+    Fc = (fx, fy)
+    T1 = (fx, yb)
+    u = _ang(Fc, C)
+    T2 = (C[0] + Roc * math.cos(u), C[1] + Roc * math.sin(u))
+    segs = [("line", (C[0], yb), T1), ("arc", Fc, rf, -math.pi / 2, u), ("arc", C, Roc, u, math.radians(295))]
+    return a.union(k.path_stroke(segs, S))
+
+
+_BUILD = dict(zero=_zero, one=_one, two=_two, three=_three, four=_four, five=_five, six=_six, seven=_seven,
+              eight=_eight, nine=_nine, period=_period, colon=_colon, comma=_comma, semicolon=_semicolon,
+              exclam=_exclam, question=_question, quotesingle=_quotesingle, quotedbl=_quotedbl, grave=_grave,
+              hyphen=_hyphen, underscore=_underscore, plus=_plus, equal=_equal, less=_less, greater=_greater,
+              asciicircum=_asciicircum, asciitilde=_asciitilde, slash=_slash, backslash=_backslash, bar=_bar,
+              parenleft=_parenleft, parenright=_parenright, bracketleft=_bracketleft, bracketright=_bracketright,
+              braceleft=_braceleft, braceright=_braceright, asterisk=_asterisk, numbersign=_numbersign,
+              percent=_percent, dollar=_dollar, ampersand=_ampersand, at=_at)
+assert set(_BUILD) == set(CHARS)
+
+
+def base(name: str) -> str:
+    """The designed glyph behind a name: zero.tf draws zero."""
+    return name.removesuffix(TABULAR)
+
+
+def _make(name, S, opsz_h):
+    """(kit, parts): a glyph is one part or several overlapping ones (the & crosses itself)."""
+    k = Kit()
+    g = _BUILD[base(name)](k, dict(S=S, opsz_h=opsz_h))
+    return k, (g if isinstance(g, list) else [g])
+
+
+def overlapping(name: str) -> bool:
+    """Whether the glyph is drawn as overlapping contours."""
+    return len(_make(base(name), 54.0, None)[1]) > 1
+
+
+@lru_cache(maxsize=None)
+def oracle(name: str, S: float, opsz_h: float | None = None, round: float = 1.0):
+    """The glyph as a dense polygon, its convex corners rounded by the corner radius (the lowercase oracle's way); the
+    parts of an overlapping glyph each rounded, then united."""
+    p = ref.full_params(S, opsz_h, round)
+    _, parts = _make(name, S, opsz_h)
+    g = ref._open(parts[0], p)
+    for q in parts[1:]:
+        g = g.union(ref._open(q, p))
+    return g
+
+
+@lru_cache(maxsize=None)
+def _canonical(name: str):
+    k, parts = _make(name, 54.0, None)
+    c = ref.full_params(54.0, None, 1.0)["corner"]
+    return [k.outline(g, c)[1] for g in parts]
+
+
+@lru_cache(maxsize=None)
+def contours(name: str, S: float, opsz_h: float | None = None, round: float = 1.0):
+    """Bezier contours with one point structure at every master (an overlapping glyph's parts one after another)."""
+    p = ref.full_params(S, opsz_h, round)
+    k, parts = _make(name, S, opsz_h)
+    out = []
+    for g, pieces in zip(parts, _canonical(base(name))):
+        out += k.outline(g, p["corner"], pieces)[0]
+    return out

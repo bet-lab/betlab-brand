@@ -15,7 +15,7 @@ import math
 from shapely.geometry import LinearRing, MultiPolygon, Polygon
 from shapely.ops import unary_union
 
-from . import reference
+from . import reference, symbols
 from .reference import full_params
 
 Point = tuple[float, float]
@@ -748,7 +748,10 @@ def glyph_contours(ch: str, S: float, opsz_h: float | None = None, round: float 
                    ebar: float = 0.0) -> list[Contour]:
     """Contours of one glyph at weight S, optical size opsz_h and corner rounding `round` (1 = the full
     fillets, 0 = sharp corners), in drawing units (y up, box left x = 0). `ebar` (e bar moved up, drawing
-    units; negative = down) as in `reference.params`; the point structure does not depend on it either."""
+    units; negative = down) as in `reference.params`; the point structure does not depend on it either. Figures and
+    symbols (glyph names, `symbols.NAMES`, and the tabular figures) come from `symbols` and do not follow `ebar`."""
+    if ch not in _GLYPH:
+        return symbols.contours(ch, S, opsz_h, round)
     return _GLYPH[ch](dict(full_params(S, opsz_h, round, ebar), opsz_h=opsz_h))
 
 

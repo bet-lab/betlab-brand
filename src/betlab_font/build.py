@@ -22,7 +22,7 @@ from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, Source
 from fontTools.ttLib import TTFont, woff2
 from fontTools.varLib import instancer
 
-from . import reference, spacing
+from . import reference, spacing, symbols
 from .export import LOGO_EBAR, LOGO_FS, LOGO_S
 from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notdef
 
@@ -45,8 +45,10 @@ LETTERS = reference.LETTERS
 LOGO_TEXT = reference.LOGO_TEXT
 logo_name = reference.logo_name
 LOGO_GLYPHS = [logo_name(ch) for ch in sorted(reference.LOGO_LETTERS)]
-UNICODES = {"space": 0x20, **{ch: ord(ch) for ch in LETTERS}}
-GLYPH_ORDER = [".notdef", "space", *LETTERS, *LOGO_GLYPHS]
+SYMBOLS = symbols.NAMES  # figures 0-9 and the ASCII punctuation and symbols, by glyph name
+TABULAR = [f + symbols.TABULAR for f in symbols.FIGURES]  # tnum: the figures on one advance
+UNICODES = {"space": 0x20, **{ch: ord(ch) for ch in LETTERS}, **{n: ord(c) for n, c in symbols.CHARS.items()}}
+GLYPH_ORDER = [".notdef", "space", *LETTERS, *SYMBOLS, *TABULAR, *LOGO_GLYPHS]
 
 # Masters. Stroke thickness S per weight master; wght user value = 10 S. S 48 is there because the
 # e between the S 32 and S 64 masters drifts from the oracle (IoU 0.989 at S 48, h 12 px, without it).
@@ -207,6 +209,7 @@ def kern_pairs() -> tuple[tuple[str, str], ...]:
 KERN_CHECK = tuple(lo + t * (hi - lo) for lo, hi in zip(WEIGHTS, WEIGHTS[1:]) for t in (0.25, 0.5, 0.75))
 
 
+@lru_cache(maxsize=None)
 def _placed_between(name: str, S: float, opsz_h: float | None, round: float):
     dx, adv = _source_metrics(name, S, opsz_h, round)
     poly = spacing._outline(name.removesuffix(reference.LOGO_SUFFIX), S, opsz_h, round).simplify(0.01)
@@ -276,7 +279,8 @@ def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
     chained = logo_name(LOGO_TEXT[0]) + " " + " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT[1:])
     lines = ["languagesystem DFLT dflt;", "languagesystem latn dflt;", "",
              "lookup LOGO {", *(f"    sub {ch} by {logo_name(ch)};" for ch in sorted(reference.LOGO_LETTERS)),
-             "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;"]
+             "} LOGO;", "", "feature calt {", f"    sub {sub};", f"    sub {chained};", "} calt;", "",
+             "feature tnum {", f"    sub [{' '.join(symbols.FIGURES)}] by [{' '.join(TABULAR)}];", "} tnum;"]
     # the font's full masters list the same pairs (0 where one needs none) so varLib can merge them; a master made
     # anywhere else lists just the pairs its own rule kerns
     pairs = kern_pairs() if _is_full_master(S, opsz_h, round) else tuple(sorted(spacing.kerning(S, opsz_h, round=round)))
@@ -340,10 +344,26 @@ def build_variable(out_dir: Path) -> Path:
                               "--output-path", str(ttf)], cwd=tmp, capture_output=True, text=True)
     if run.returncode:
         raise RuntimeError(f"fontmake failed ({run.returncode}):\n{run.stdout}\n{run.stderr}")
+    flag_overlaps(ttf)
     out = ttf.with_suffix(".woff2")
     woff2.compress(str(ttf), str(out))
     build_static(ttf)
     return out
+
+
+def flag_overlaps(ttf: Path) -> None:
+    """Set OVERLAP_SIMPLE on the glyphs drawn as overlapping contours (the &), so CoreText fills them without seams."""
+    from fontTools.ttLib.tables._g_l_y_f import flagOverlapSimple
+    font = TTFont(ttf)
+    glyf = font["glyf"]
+    for name in OVERLAPPING:
+        g = glyf[name]
+        if g.numberOfContours > 0:
+            g.flags[0] |= flagOverlapSimple
+    font.save(ttf)
+
+
+OVERLAPPING = [n for n in SYMBOLS if symbols.overlapping(n)]
 
 
 VENDOR_ID = "BETL"  # placeholder 4-char vendor; also the vendor field of name ID 3
@@ -378,6 +398,7 @@ def build_static(vf_ttf: Path) -> Path:
         name.removeNames(nameID=nid)
     ttf = vf_ttf.with_name(f"{STATIC_STEM}.ttf")
     inst.save(str(ttf))
+    flag_overlaps(ttf)
     woff2.compress(str(ttf), str(ttf.with_suffix(".woff2")))
     return ttf
 

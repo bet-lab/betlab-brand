@@ -7,7 +7,7 @@ from fontTools.designspaceLib import DesignSpaceDocument
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
-from betlab_font import build, export, raster, reference, spacing
+from betlab_font import build, export, raster, reference, spacing, symbols
 from helpers import area_iou, e_slot, ink_gaps, instance, outline_of, reference_gaps, reference_ink, shape
 
 E = build.EBAR_DEFAULT  # the font's default e bar (export.LOGO_EBAR): the oracle at ebar 4
@@ -17,14 +17,19 @@ def test_axes_and_glyphs(built):
     f = TTFont(built.with_suffix(".ttf"))
     assert {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in f["fvar"].axes} == {"wght": (320, 640, 800), "opsz": (16, 56, 56), "CRNR": (0, 100, 100),
                                                                                        "EBAR": (-10, 4, 16)}
-    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", *"abcdefghijklmnopqrstuvwxyz",
+    figures = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+    assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", *"abcdefghijklmnopqrstuvwxyz", *figures,
+                                                      *sorted(symbols.PUNCT, key=lambda n: ord(symbols.PUNCT[n])),
+                                                      *(n + ".tf" for n in figures),
                                                       "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
 
 
 def test_names_and_cmap(built):
     f = TTFont(built.with_suffix(".ttf"))
     assert f["name"].getDebugName(1) == "betlab Sans"
-    assert f.getBestCmap() == {0x20: "space", **{ord(ch): ch for ch in "abcdefghijklmnopqrstuvwxyz"}}
+    assert f.getBestCmap() == {0x20: "space", **{ord(ch): ch for ch in "abcdefghijklmnopqrstuvwxyz"},
+                               **{ord(c): n for n, c in symbols.CHARS.items()}}
+    assert set(f.getBestCmap()) == set(range(0x20, 0x7F))  # all of printable ASCII
     assert f["head"].unitsPerEm == 1000 and f["OS/2"].sxHeight == 530
     assert (f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap) == (730, -265, 0)
     os2 = f["OS/2"]

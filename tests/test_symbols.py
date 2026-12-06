@@ -1,0 +1,197 @@
+"""Figures and symbols (docs/superpowers/specs/2026-12-06-betlab-sans-figures-punctuation-design.md): the contours
+against the oracle at every master, one point structure, heights, spacing and the tabular figures."""
+import math
+
+import pytest
+from shapely.geometry import Polygon
+
+from betlab_font import build, contours, outline, raster, reference, spacing, symbols
+
+LOC = [(S, op) for S in build.WEIGHTS for _, op in build.OPSZ_MASTERS]
+IOU_LOC = LOC + [(56, None), (40, 16), (72, 16)]
+ROUNDS = [0.0, 0.5, 1.0]
+SMALL_ROUNDS = [0.07, 0.25]
+NAMES = symbols.NAMES
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_contours_follow_the_oracle(name):
+    """The lowercase thresholds at every master, between masters and at every corner rounding: raster IoU >= 0.995,
+    area difference <= 0.1 %, every point of either outline within 0.5 drawing units of the other."""
+    bad = []
+    for S, op in IOU_LOC:
+        for r in ROUNDS + SMALL_ROUNDS:
+            ours = contours.glyph_contours(name, S, op, r)
+            ref = reference.glyph(name, S, op, r)
+            poly = contours.to_polygon(ours)
+            hd = poly.boundary.hausdorff_distance(ref.boundary)
+            area = poly.symmetric_difference(ref).area / ref.area
+            iou = raster.iou(ours, ref) if r in ROUNDS else 1.0
+            if hd > 0.5 or area > 1e-3 or iou < 0.995:
+                bad.append((S, op, r, round(hd, 3), round(area, 5), round(iou, 4)))
+    assert not bad, bad
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_same_structure_at_every_master(name):
+    assert len({contours.signature(contours.glyph_contours(name, S, op, r)) for S, op in LOC for r in ROUNDS}) == 1
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_sharp_corners_are_zero_length_curves(name):
+    """At CRNR 0 every fillet shrinks to its corner: a curve whose points all sit on it."""
+    for S, op in [(32, None), (80, 0.73 * 16)]:
+        for contour in contours.glyph_contours(name, S, op, 0.0):
+            cur = contour[-1][1][-1]
+            for kind, pts in contour:
+                if kind == "curve" and math.dist(cur, pts[-1]) < 1e-9:
+                    assert all(math.dist(cur, q) < 1e-9 for q in pts), (name, pts)
+                cur = pts[-1]
+
+
+HOLES = {"zero": 1, "four": 1, "six": 1, "eight": 2, "nine": 1, "numbersign": 1, "percent": 2, "at": 1}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_outer_ccw_counters_cw(name):
+    """Outer contours counter-clockwise, counters clockwise; the & is three overlapping parts without counters of their
+    own (its counters are the space the parts leave between them)."""
+    signs = [contours.signed_area(c) > 0 for c in contours.glyph_contours(name, 54, None)]
+    assert signs.count(False) == HOLES.get(name, 0), signs
+    assert symbols.overlapping(name) == (name == "ampersand")
+
+
+@pytest.mark.parametrize("name", list(symbols.FIGURES))
+def test_figure_heights(name):
+    """Flat tops at 340, round tops at 349 (the o's overshoot), every figure on the baseline."""
+    x0, y0, x1, y1 = reference.glyph(name, 54, None, 1.0).bounds
+    assert y0 == pytest.approx(0, abs=0.01)
+    assert y1 == pytest.approx(symbols.fig_height(name), abs=0.05)
+
+
+def test_mid_line_symbols_centre_on_half_the_x_height():
+    for name in ("hyphen", "plus", "equal", "less", "greater", "asciitilde"):
+        _, y0, _, y1 = reference.glyph(name, 54, None, 0.0).bounds
+        assert (y0 + y1) / 2 == pytest.approx(reference.X / 2, abs=0.05), name
+
+
+@pytest.mark.parametrize("S,op", [(32, None), (80, None), (80, 0.73 * 16), (54, 16)])
+def test_dots_follow_the_i(S, op):
+    """The ! and ? dots are the i's (S x S) at the i's gap."""
+    gap = reference.dot_gap(S, op)
+    for name in ("exclam", "question"):
+        g = reference.glyph(name, S, op, 0.0)
+        dot = [p for p in g.geoms] if g.geom_type == "MultiPolygon" else None
+        assert dot is not None and len(dot) == 2, name
+        low = min(dot, key=lambda q: q.bounds[1])
+        high = max(dot, key=lambda q: q.bounds[1])
+        assert low.bounds[1] == pytest.approx(0, abs=1e-6) and low.bounds[3] == pytest.approx(S, abs=1e-6)
+        assert high.bounds[1] - low.bounds[3] == pytest.approx(gap, abs=1e-3)
+
+
+@pytest.mark.parametrize("S,op", [(54, None), (32, 16), (80, None)])
+def test_symbols_keep_half_the_gap_at_each_side(S, op):
+    """Figures and symbols: SB >= h / 2 on both sides (the lowercase rule with a floor)."""
+    h = spacing.half_gap(S, op)
+    for name in NAMES:
+        dx, lsb, adv = spacing.text_metrics(name, S, op)
+        _, _, x0, x1 = spacing._white(name, S, op)
+        rsb = adv - lsb - (x1 - x0)
+        assert lsb >= h / 2 - spacing.QUANTUM and rsb >= h / 2 - spacing.QUANTUM, (name, lsb, rsb)
+
+
+@pytest.mark.parametrize("S,op,r", [(54, None, 1.0), (32, 16, 0.0), (80, None, 0.5)])
+def test_tabular_figures_share_one_advance(S, op, r):
+    """tnum: every figure on the widest figure's advance, ink centred within a quarter unit."""
+    advs = {f: spacing.text_metrics(f + symbols.TABULAR, S, op, r)[2] for f in symbols.FIGURES}
+    widest = max(spacing.text_metrics(f, S, op, r)[2] for f in symbols.FIGURES)
+    assert set(advs.values()) == {widest}
+    for f in symbols.FIGURES:
+        dx, lsb, adv = spacing.text_metrics(f + symbols.TABULAR, S, op, r)
+        _, _, x0, x1 = spacing._white(f, S, op, r)
+        assert abs(lsb - (adv - lsb - (x1 - x0))) <= 2 * spacing.QUANTUM
+
+
+def test_tabular_figures_do_not_kern_together():
+    tab = [f + symbols.TABULAR for f in symbols.FIGURES]
+    assert not [p for p in spacing.pairs() if p[0] in tab and p[1] in tab]
+
+
+def test_band_of_figures_and_symbols():
+    poly = reference.glyph("comma", 54)
+    assert spacing.band("a", poly) is None
+    assert spacing.band("seven", poly) == (0.0, 340.0) and spacing.band("eight.tf", poly) == (0.0, 349.0)
+    assert spacing.band("comma", poly) == (round(poly.bounds[1], 3), round(poly.bounds[3], 3))
+
+
+def test_outline_engine_rounds_a_box_like_the_opening():
+    """The engine on its own: a box's four corners become quarter circles of the corner radius."""
+    k = outline.Kit()
+    g = k.box(0, 0, 100, 200)
+    (contour,), _ = k.outline(g, 10.0)
+    poly = contours.to_polygon([contour])
+    ref = g.buffer(-10, join_style=1, quad_segs=32).buffer(10, join_style=1, quad_segs=32)
+    assert poly.boundary.hausdorff_distance(ref.boundary) < 0.01
+    assert [kind for kind, _ in contour] == ["line", "curve"] * 4
+
+
+def test_outline_engine_keeps_a_sharp_inner_bend():
+    """A stroke bent tighter than half its thickness has a sharp inner corner and z's round outer side."""
+    k = outline.Kit()
+    T = 50.0
+    g = k.stroke([(0, 300), (244, 300), (60, -40)], T, [0.35 * T]).intersection(k.box(0, 0, 400, 400))
+    (contour,), _ = k.outline(g, 0.0)
+    poly = contours.to_polygon([contour])
+    assert poly.symmetric_difference(g).area < 1e-3 * g.area
+    assert not Polygon(poly.exterior).is_empty
+
+
+@pytest.mark.parametrize("h", [11.68, 16, 24])
+@pytest.mark.parametrize("S", [32, 54, 80])
+def test_small_cut_gaps_of_equal_and_quotes(S, h):
+    """The gaps of = and " keep 1 px in the small cut (widened like the lowercase's letter gaps)."""
+    for name in ("equal", "quotedbl"):
+        g = contours.to_polygon(contours.glyph_contours(name, S, h, 1.0))
+        a, b = list(g.geoms)
+        assert a.distance(b) * h / reference.H >= 1.0, name
+
+
+# ---------------------------------------------------------------- the compiled font
+from helpers import area_iou, instance, outline_of, reference_ink, shape  # noqa: E402
+
+E = build.EBAR_DEFAULT
+
+
+@pytest.mark.parametrize("crnr", [0, 50, 100])
+@pytest.mark.parametrize("fs", [16, 24, 56])
+@pytest.mark.parametrize("S", [32, 40, 56, 70, 76, 80])
+def test_compiled_symbols_follow_the_oracle(built, S, fs, crnr):
+    """At and between the masters every figure and symbol of the compiled font stays within 1 drawing unit of the
+    oracle (Hausdorff, the glyf table's rounding included) and area IoU >= 0.985, as the lowercase."""
+    inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
+    op = None if fs >= reference.NORMAL_FS else 0.73 * fs
+    bad = []
+    for name in NAMES:
+        ours, ref = outline_of(inst, name, unscale=2.0), reference_ink(name, S, op, crnr / 100, E)
+        d = ours.boundary.hausdorff_distance(ref.boundary)
+        if d > 1.0 or area_iou(ours, ref) < 0.985:
+            bad.append((name, round(d, 2), round(area_iou(ours, ref), 4)))
+    assert not bad, bad
+
+
+def test_tnum_sets_the_tabular_figures(built):
+    ttf = built.with_suffix(".ttf")
+    plain = [g for g, _, _ in shape(ttf, "2026", 540, 56)]
+    tab = [g for g, _, _ in shape(ttf, "2026", 540, 56, features={"tnum": True})]
+    assert plain == ["two", "zero", "two", "six"] and tab == ["two.tf", "zero.tf", "two.tf", "six.tf"]
+    inst = instance(ttf, 540, 56)
+    assert len({inst["hmtx"][f + ".tf"][0] for f in symbols.FIGURES}) == 1
+
+
+def test_ampersand_is_flagged_as_overlapping(built):
+    from fontTools.ttLib import TTFont
+    from fontTools.ttLib.tables._g_l_y_f import flagOverlapSimple
+    for path in (built.with_suffix(".ttf"), built.with_name("betlabSans-S54.ttf")):
+        glyf = TTFont(path)["glyf"]
+        assert glyf["ampersand"].flags[0] & flagOverlapSimple
+        assert not glyf["eight"].flags[0] & flagOverlapSimple

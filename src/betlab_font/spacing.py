@@ -8,6 +8,10 @@ default e bar (EBAR 4); spacing does not follow EBAR.
   band's outermost ink on that side to the row's ink, cut at d; the mean over the rows (a row without ink counts d).
 - Each text glyph gets SB = h - w(DEPTH) on each side, so every pair has the white 2h. h is half the mean white of
   betlab's five pairs (be, et, tl, la, ab) under the logo spacing; the small cut adds (G - 26) / 2.
+- Figures and symbols (docs/superpowers/specs/2026-12-06-betlab-sans-figures-punctuation-design.md) measure the white
+  over their own band (a figure 0 .. its height, a symbol its ink's height) and keep SB >= h / 2, so a side with much
+  white (1, 4, 7, brackets) is not pulled in. The tabular figures (tnum) share the widest figure's advance, ink
+  centred.
 - Glyphs are placed by the band's ink extremes; ink outside the band (descender tails) may reach past them.
 - Kerning: a pair whose inks come closer than `min_gap` is moved apart until they are exactly that far.
 - The logo-spaced alternates (`reference.logo_name`) keep the wordmark's box spacing (`reference.sidebearings`).
@@ -19,7 +23,7 @@ import numpy as np
 import shapely
 from shapely import affinity
 
-from . import reference
+from . import reference, symbols
 
 DEPTH = 20  # side-white depth, drawing units (round 5)
 KERN_RATIO = 0.6  # minimum ink distance in the normal cut, as a share of G (round 13)
@@ -29,9 +33,28 @@ X_HEIGHT = 265
 _ROWS = shapely.linestrings([[(-1000.0, i + 0.5), (2000.0, i + 0.5)] for i in range(X_HEIGHT)])
 
 
-def side_white(poly, depth: float = DEPTH) -> tuple[float, float, float, float]:
-    """(left w, right w, band ink xmin, band ink xmax) of `poly` over the x-height band."""
-    b = shapely.bounds(shapely.intersection(poly, _ROWS))
+@lru_cache(maxsize=None)
+def _rows(band: tuple[float, float]):
+    y0, y1 = band
+    n = max(8, int(builtins.round(y1 - y0)))
+    return shapely.linestrings([[(-1000.0, y0 + (i + 0.5) * (y1 - y0) / n), (2000.0, y0 + (i + 0.5) * (y1 - y0) / n)]
+                                for i in range(n)])
+
+
+def band(name: str, poly) -> tuple[float, float] | None:
+    """The rows a glyph's side white is measured over: None for the letters (the x-height band), 0 .. the figure's
+    height for a figure, the ink's height for a symbol."""
+    if name in reference.LETTERS:
+        return None
+    b = symbols.base(name)
+    if b in symbols.FIGURES:
+        return (0.0, symbols.fig_height(b))
+    return (builtins.round(poly.bounds[1], 3), builtins.round(poly.bounds[3], 3))
+
+
+def side_white(poly, depth: float = DEPTH, band: tuple[float, float] | None = None) -> tuple[float, float, float, float]:
+    """(left w, right w, band ink xmin, band ink xmax) of `poly` over the x-height band (or the rows of `band`)."""
+    b = shapely.bounds(shapely.intersection(poly, _ROWS if band is None else _rows(band)))
     ink = ~np.isnan(b[:, 0])
     x0, x1 = b[ink, 0].min(), b[ink, 2].max()
     wl = np.where(ink, np.minimum(b[:, 0] - x0, depth), depth).mean()
@@ -46,7 +69,8 @@ def _outline(ch: str, S: float, opsz_h: float | None, round: float = 1.0):
 
 @lru_cache(maxsize=None)
 def _white(ch: str, S: float, opsz_h: float | None, round: float = 1.0) -> tuple[float, float, float, float]:
-    return side_white(_outline(ch, S, opsz_h, round))
+    poly = _outline(ch, S, opsz_h, round)
+    return side_white(poly, DEPTH, band(ch, poly))
 
 
 @lru_cache(maxsize=None)
@@ -66,18 +90,27 @@ def half_gap(S: float, opsz_h: float | None = None, round: float = 1.0) -> float
 QUANTUM = 0.5  # one font unit (FONT_SCALE 2), drawing units
 
 
+@lru_cache(maxsize=None)
 def text_metrics(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> tuple[float, float, float]:
     """(dx, LSB, advance) of text letter `ch`: draw the oracle outline shifted right by dx; LSB is measured to the
     band ink. dx is a whole number of font units (QUANTUM), so the font's rounding to whole units treats the outline
     as it treats the logo glyphs (a fractional shift made the l at S 40 up to 0.33 wider); the advance keeps the rule
     and the sidebearings take the shift (at most a quarter unit)."""
     h = half_gap(S, opsz_h, round)
+    if ch.endswith(symbols.TABULAR):  # the widest figure's advance, the ink centred
+        adv = max(text_metrics(f, S, opsz_h, round)[2] for f in symbols.FIGURES)
+        _, _, x0, x1 = _white(ch, S, opsz_h, round)
+        dx = QUANTUM * builtins.round(((adv - (x1 - x0)) / 2 - x0) / QUANTUM)
+        return dx, dx + x0, adv
     wl, wr, x0, x1 = _white(ch, S, opsz_h, round)
     lsb, rsb = h - wl, h - wr
+    if ch not in reference.LETTERS:  # figures and symbols: no side closer than h / 2
+        lsb, rsb = max(lsb, h / 2), max(rsb, h / 2)
     dx = QUANTUM * builtins.round((lsb - x0) / QUANTUM)  # `round` here is the corner rounding
     return dx, dx + x0, lsb + (x1 - x0) + rsb
 
 
+@lru_cache(maxsize=None)
 def metrics(name: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> tuple[float, float, float]:
     """`text_metrics` for a text letter, the wordmark's box spacing for a logo alternate (its oracle ink starts at
     x = 0, so dx = LSB)."""
@@ -106,7 +139,8 @@ def min_gap(opsz_h: float | None = None) -> float:
 
 def glyph_names() -> list[str]:
     """Text letters, then the logo alternates."""
-    return [*reference.LETTERS, *(reference.logo_name(c) for c in sorted(reference.LOGO_LETTERS))]
+    return [*reference.LETTERS, *symbols.NAMES, *(f + symbols.TABULAR for f in symbols.FIGURES),
+            *(reference.logo_name(c) for c in sorted(reference.LOGO_LETTERS))]
 
 
 def pairs(names: list[str] | tuple[str, ...] | None = None) -> list[tuple[str, str]]:
@@ -116,7 +150,8 @@ def pairs(names: list[str] | tuple[str, ...] | None = None) -> list[tuple[str, s
     names = glyph_names() if names is None else list(names)
     first, last = (reference.logo_name(reference.LOGO_TEXT[i]) for i in (0, -1))
     text = [n for n in names if not n.endswith(reference.LOGO_SUFFIX)]
-    out = [(a, b) for a in text for b in text]
+    tab = symbols.TABULAR
+    out = [(a, b) for a in text for b in text if not (a.endswith(tab) and b.endswith(tab))]  # tabular: no kerning
     out += [(a, first) for a in text if first in names] + [(last, b) for b in text if last in names]
     return out
 
