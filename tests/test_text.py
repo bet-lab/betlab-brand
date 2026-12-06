@@ -101,12 +101,13 @@ def _pair_distances(ttf, wght, opsz, crnr=100, names=LETTER_NAMES):
     return out
 
 
-@pytest.mark.parametrize("crnr", [100, 0])
-@pytest.mark.parametrize("h", [11.68, 16, 41])
-@pytest.mark.parametrize("S", [32, 51.7875, 80])
+@pytest.mark.parametrize("S,h,crnr", [(S, h, c) for S in (32, 42, 51.7875, 80) for h in (11.68, 16, 41) for c in (100, 0)]
+                         + [(64, 16, 25), (66, 11.68, 25), (42, 16, 75)])
 def test_every_pair_with_figures_and_symbols_keeps_min_gap(built, S, h, crnr):
     """The same rule over every pair the figures and symbols make with the letters and each other (6140 pairs), on a
-    coarser grid than the letters' (each location shapes every pair): within 1.5 font units of min_gap."""
+    coarser grid than the letters' (each location shapes every pair): within 1.5 font units of min_gap. S 42 and the
+    corner middles are where a scan of 220 locations (S 34..78, every opsz master, CRNR 0..100 in steps of 25) found
+    the kerns' interpolation short before the kern table checked eighths and corner middles (_j 3.6, c~ 2.5)."""
     target = build.FONT_SCALE * spacing.min_gap(h) - 1.5
     short = {pair: round(d, 2) for pair, d in _pair_distances(_ttf(built), 10 * S, h / 0.73, crnr, None).items()
              if d < target}

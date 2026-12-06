@@ -40,9 +40,23 @@ def test_same_structure_at_every_master(name):
 
 
 @pytest.mark.parametrize("name", NAMES)
+def test_same_structure_between_masters(name):
+    """The point structure holds off the masters too, so a source added anywhere compiles: every even S 32..80 at the
+    normal and the smallest cut, sharp and round (the #'s start point once hung on rounding noise in y: S 34 began at
+    the other end of its bar)."""
+    sigs = {contours.signature(contours.glyph_contours(name, S, op, r))
+            for S in range(32, 81, 2) for op in (None, 0.73 * 16) for r in (0.0, 1.0)}
+    assert len(sigs) == 1
+
+
+@pytest.mark.parametrize("name", NAMES)
 def test_sharp_corners_are_zero_length_curves(name):
-    """At CRNR 0 every fillet shrinks to its corner: a curve whose points all sit on it."""
+    """At CRNR 0 every fillet shrinks to its corner: the outline is the unrounded geometry within 0.1 (what the curves'
+    approximation of the arcs leaves: 0.076 at most, the parentheses at S 80; a right-angle fillet left round would be
+    0.41 of its radius off), and a zero-length curve has all its points on the corner."""
     for S, op in [(32, None), (80, 0.73 * 16)]:
+        sharp = contours.to_polygon(contours.glyph_contours(name, S, op, 0.0))
+        assert sharp.boundary.hausdorff_distance(reference.glyph(name, S, op, 0.0).boundary) < 0.1
         for contour in contours.glyph_contours(name, S, op, 0.0):
             cur = contour[-1][1][-1]
             for kind, pts in contour:
@@ -167,11 +181,11 @@ def test_outline_engine_keeps_a_sharp_inner_bend():
 @pytest.mark.parametrize("h", [11.68, 16, 24])
 @pytest.mark.parametrize("S", [32, 54, 80])
 def test_small_cut_gaps_of_equal_and_quotes(S, h):
-    """The gaps of = and " keep 1 px in the small cut (widened like the lowercase's letter gaps)."""
+    """The gaps of = and " keep 1.3 px at the small masters, as the lowercase's letter gaps (symbols.small_white)."""
     for name in ("equal", "quotedbl"):
         g = contours.to_polygon(contours.glyph_contours(name, S, h, 1.0))
         a, b = list(g.geoms)
-        assert a.distance(b) * h / reference.H >= 1.0, name
+        assert a.distance(b) * h / reference.H >= 1.3 - 1e-9, name
 
 
 # ---------------------------------------------------------------- the compiled font
@@ -209,6 +223,10 @@ def test_tnum_sets_the_tabular_figures(built):
     assert plain == ["two", "zero", "two", "six"] and tab == ["two.tf", "zero.tf", "two.tf", "six.tf"]
     inst = instance(ttf, 540, 56)
     assert len({inst["hmtx"][f + ".tf"][0] for f in symbols.FIGURES}) == 1
+    # one advance between the masters too, across the S 56 sources (all ten tabular figures are in them)
+    for wght, opsz, crnr in [(580, 56, 100), (420, 16, 0), (700, 24 / 0.73, 50), (560, 20, 25)]:
+        got = shape(ttf, "0123456789", wght, opsz, crnr, features={"tnum": True})
+        assert len({adv for _, _, adv in got}) == 1, (wght, opsz, crnr, [adv for _, _, adv in got])
 
 
 def test_ampersand_is_flagged_as_overlapping(built):

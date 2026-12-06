@@ -31,6 +31,9 @@ FONT_SCALE = 2  # drawing 365 -> 730 font units
 # units). hhea, OS/2 typo (USE_TYPO_METRICS) and OS/2 win agree, so the default line box is 995 units everywhere and
 # Windows does not clip the descenders. The editor keeps its 0..730 wordmark box with CSS (site/editor.css).
 UPM, ASCENDER, X_HEIGHT, DESCENDER = 1000, 730, 530, -round(2 * reference.D)
+# Windows (GDI) clips ink above usWinAscent; the line box stays ASCENDER (USE_TYPO_METRICS). The $'s stem is the
+# only ink above the ascender (symbols.INK_TOP); nothing goes below the descender.
+WIN_ASCENT = max(ASCENDER, math.ceil(FONT_SCALE * symbols.INK_TOP))
 FAMILY = "betlab Sans"
 COPYRIGHT = ('Copyright (c) 2026, betlab (Building Energy Technology Lab, Chonnam National University), '
              'with Reserved Font Name "betlab".')  # name ID 0; the same line heads OFL.txt
@@ -98,7 +101,9 @@ C_WEIGHTS = (72, reference.c_kink())
 # the weight masters alone those glyphs were up to 1.8 drawing units off at S 56; sources holding only them at S 56
 # halve the interval.
 CUT_WEIGHTS = (56,)
-CUT_GLYPHS = (*symbols.CUT, *(n + symbols.TABULAR for n in symbols.CUT if n in symbols.FIGURES))
+# every tabular figure is in them, not only 2 3 5: a source's interpolated advance is rounded there, and the ten
+# must round alike or tnum's advances part between the masters (569 against 568 font units at wght 580)
+CUT_GLYPHS = (*symbols.CUT, *(f + symbols.TABULAR for f in symbols.FIGURES))
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -137,7 +142,7 @@ def master(S: float, opsz: float, opsz_h: float | None, corner: float = CORNER_D
     info.openTypeOS2TypoLineGap = info.openTypeHheaLineGap = 0
     info.openTypeOS2TypoAscender, info.openTypeOS2TypoDescender = ASCENDER, DESCENDER
     info.openTypeHheaAscender, info.openTypeHheaDescender = ASCENDER, DESCENDER
-    info.openTypeOS2WinAscent, info.openTypeOS2WinDescent = ASCENDER, -DESCENDER
+    info.openTypeOS2WinAscent, info.openTypeOS2WinDescent = WIN_ASCENT, -DESCENDER
     info.openTypeOS2Selection = [7]  # USE_TYPO_METRICS
     info.openTypeOS2WeightClass = round(10 * S)
     font.glyphOrder = [n for n in GLYPH_ORDER if glyphs is None or n in glyphs]
@@ -254,12 +259,48 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
             # S 60): look at the quarters too; otherwise the middle. (A pair needing kern only inside an interval and
             # at no weight master was measured over every whole S 32..80 at every opsz and CRNR master: at most 0.002
             # font units, c-d at S 39, CRNR 0, the normal cut.)
+            raised = False
             for t in (0.25, 0.5, 0.75) if k[lo] or k[hi] else (0.5,):
                 lack = _shortfall(a, b, lo + t * (hi - lo), opsz_h, round, (1 - t) * k[lo] + t * k[hi])
                 if lack:
                     k[lo] += lack
                     k[hi] += lack
+                    raised = True
+            # a pair the quarters had to raise can still sag between them (_j at S 42, h 16: 3.6 font units short):
+            # its eighths too
+            for t in (0.125, 0.375, 0.625, 0.875) if raised else ():
+                lack = _shortfall(a, b, lo + t * (hi - lo), opsz_h, round, (1 - t) * k[lo] + t * k[hi])
+                if lack:
+                    k[lo] += lack
+                    k[hi] += lack
     return table
+
+
+# The corner middle is measured on the rule's own spacing there, which the font approximates by interpolating its
+# corner masters' spacing; shortfalls up to one font unit are of that order (most pairs: 0.25 drawing units at CRNR 75)
+# and the min_gap tests' 1.5 font units already allow for them. Larger ones are the kern's own curve.
+CORNER_SLACK = 0.5  # drawing units
+
+
+@lru_cache(maxsize=None)
+def _kern_tables(opsz_h: float | None) -> dict[float, dict[tuple[str, str], dict[float, float]]]:
+    """{round: _kern_table} for the corner masters at one opsz master, raised where the line between two corner
+    masters falls short at their middle (CRNR 25 and 75), at each weight master: the font interpolates a kern
+    linearly along the corner axis too (c~ at S 64, h 16: 2.5 font units short at CRNR 25). Only pairs kerned at
+    either corner master are checked (a pair needing kern at neither: none found over S 34..78, every opsz master)."""
+    tables = {c / 100: {pair: dict(ks) for pair, ks in _kern_table(opsz_h, c / 100).items()} for c in CORNERS}
+    rounds = sorted(tables)
+    for lo, hi in zip(rounds, rounds[1:]):
+        for (a, b), k_lo in tables[lo].items():
+            k_hi = tables[hi][(a, b)]
+            for S in WEIGHTS:
+                if not (k_lo[S] or k_hi[S]):
+                    continue
+                lack = _shortfall(a, b, S, opsz_h, (lo + hi) / 2, (k_lo[S] + k_hi[S]) / 2)
+                if lack > CORNER_SLACK:
+                    k_lo[S] += lack
+                    k_hi[S] += lack
+    return tables
 
 
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
@@ -273,7 +314,7 @@ def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.
                  and (h is None or abs(h - opsz_h) < 1e-6))
         c = next(c for c in CORNERS if abs(100 * round - c) < 1e-6)
         w = next(w for w in WEIGHTS if abs(S - w) < 1e-6)
-        return math.ceil(FONT_SCALE * _kern_table(h, c / 100).get((a, b), {}).get(w, 0.0) - 1e-9)
+        return math.ceil(FONT_SCALE * _kern_tables(h)[c / 100].get((a, b), {}).get(w, 0.0) - 1e-9)
     return math.ceil(FONT_SCALE * spacing.kerning(S, opsz_h, round=round).get((a, b), 0.0) - 1e-9)
 
 

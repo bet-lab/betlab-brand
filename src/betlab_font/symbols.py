@@ -19,6 +19,7 @@ from .outline import Kit, centreline, loop_bounds, path_loop, stroke_loop
 
 X, H, R, RR, D = ref.X, ref.H, 132.5, 137.0, ref.D
 FF, FR = 340.0, 349.0  # figure height: flat tops, round tops (+ 9 like o over n)
+INK_TOP = 1.16 * FF  # the highest ink: the $'s stem, 0.16 F above the figure height (394.4)
 # Positions and sizes of the symbols, anchored on the lowercase and the figures they are set with (owner review
 # 2026-12-06: the medians of installed fonts sat the operators too high next to betlab's large x-height).
 A = X / 2 + 9  # the middle line of - + = < > ~: the x-height's middle raised by the o's overshoot (141.5); the
@@ -439,14 +440,21 @@ def _asciitilde(k, p):
     return g
 
 
+def _level_band(k, xa, ya, xb, yb, t, flip=False):
+    """A straight stroke of thickness t (across it) cut level at both ends, its ink from (xa, ya) at the bottom left to
+    (xb, yb) at the top right; flip mirrors it in x (bottom right to top left). The ends are 2 hw wide and the sides run
+    from one end to the other, so their slope depends on hw: solved by iteration."""
+    hw = t / 2
+    for _ in range(12):
+        hw = t / 2 / math.sin(math.atan2(yb - ya, xb - xa - 2 * hw))
+    if flip:
+        return k.poly([(xb - 2 * hw, ya), (xb, ya), (xa + 2 * hw, yb), (xa, yb)])
+    return k.poly([(xa, ya), (xa + 2 * hw, ya), (xb, yb), (xb - 2 * hw, yb)])
+
+
 def _slant_poly(k, T, flip):
     y0, y1 = SL
-    w = 0.5 * (y1 - y0)
-    al = math.atan2(y1 - y0, w)
-    hw = T / 2 / math.sin(al)
-    if flip:
-        return k.poly([(w - 2 * hw, y0), (w, y0), (2 * hw, y1), (0, y1)])
-    return k.poly([(0, y0), (2 * hw, y0), (w, y1), (w - 2 * hw, y1)])
+    return _level_band(k, 0.0, y0, 0.5 * (y1 - y0), y1, T, flip)
 
 
 def _slash(k, p):
@@ -557,9 +565,7 @@ def _percent(k, p):
 
     def zero(cx, y0):
         return k.stadium(cx, y0, y0 + hgt, rp).difference(k.stadium(cx, y0 + tp, y0 + hgt - tp, rp - tp))
-    al = math.atan2(FF, 0.5 * w)
-    hw = tp / 2 / math.sin(al)
-    sl = k.poly([(0.25 * w, 0), (0.25 * w + 2 * hw, 0), (0.75 * w, FF), (0.75 * w - 2 * hw, FF)])
+    sl = _level_band(k, 0.25 * w, 0.0, 0.75 * w, FF, tp)
     return zero(rp, FR - hgt).union(zero(w - rp, 0.0)).union(sl)
 
 
@@ -579,7 +585,7 @@ def _dollar(k, p):
     for q in (half(cxl, cyl, True), k.box(cxu, Fh - Ts, w, Fh), k.box(0, 0, cxl, Ts), k.box(cxu, 2 * ro - Ts, cxl, 2 * ro)):
         g = g.union(q)
     # the stems stay on the straight arms
-    bw = on_masters(lambda s, h: min(0.8 * s, 0.9 * (w - (FF + ref.K_SZ * Hh(s)) / 2)), S); e = 0.16 * FF
+    bw = on_masters(lambda s, h: min(0.8 * s, 0.9 * (w - (FF + ref.K_SZ * Hh(s)) / 2)), S); e = INK_TOP - FF
     return g.union(k.box(w / 2 - bw / 2, Fh - 1, w / 2 + bw / 2, Fh + e)).union(k.box(w / 2 - bw / 2, -e, w / 2 + bw / 2, 1))
 
 

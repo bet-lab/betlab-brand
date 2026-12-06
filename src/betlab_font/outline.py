@@ -496,7 +496,8 @@ def _emit(kit, runs, corner, want):
                 raise ValueError(f"fillets overlap on the run from {old[0]} to {old[1]}")
         elif (R[i].t1 - R[i].t0) * R[i].sweep_hint < -1e-9:
             raise ValueError(f"fillets overlap on the arc run from {old[0]} to {old[1]}")
-    first = min(range(m), key=lambda i: (runs[i]["e"], R[i].p[1], R[i].p[0]))
+    # runs on one edge (a bar crossed by stems) share y up to rounding noise: compare it rounded, then x
+    first = min(range(m), key=lambda i: (runs[i]["e"], round(R[i].p[1], 6), round(R[i].p[0], 6)))
     order = [(first + j) % m for j in range(m)]
     seg, used = [], []
     for j, i in enumerate(order):

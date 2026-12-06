@@ -34,7 +34,10 @@ def test_names_and_cmap(built):
     assert (f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap) == (730, -265, 0)
     os2 = f["OS/2"]
     assert (os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap) == (730, -265, 0)
-    assert (os2.usWinAscent, os2.usWinDescent) == (730, 265) and os2.fsSelection & (1 << 7)  # USE_TYPO_METRICS
+    assert (os2.usWinAscent, os2.usWinDescent) == (789, 265) and os2.fsSelection & (1 << 7)  # USE_TYPO_METRICS
+    # Windows clips ink outside usWinAscent/usWinDescent: the $'s stem (394.4 drawing units) is the highest ink
+    glyf = f["glyf"]
+    assert max(glyf[n].yMax for n in f.getGlyphOrder() if glyf[n].numberOfContours) <= os2.usWinAscent
     assert f["head"].yMin == -265  # the descenders reach the line box's bottom
 
 
@@ -376,8 +379,9 @@ def test_full_master_at_an_intermediate_weight():
         assert build.kern_value(a, b, S, op, r) == rule
         if rule:
             assert f"pos {a} {b} {rule};" in build.features(S, op, r)
-    # at a full master location: the kern table (the rule raised for the interpolation between masters)
-    assert build.kern_value("f", "z", 48, 16, 0.0) == math.ceil(2 * build._kern_table(16, 0.0)[("f", "z")][48] - 1e-9)
+    # at a full master location: the kern table (the rule raised for the interpolation between weight and corner
+    # masters)
+    assert build.kern_value("f", "z", 48, 16, 0.0) == math.ceil(2 * build._kern_tables(16)[0.0][("f", "z")][48] - 1e-9)
 
 
 @pytest.mark.parametrize("S,h,crnr", [(48, 20, 0), (48, 16, 25), (54, None, 100)])  # off in opsz, CRNR, weight
