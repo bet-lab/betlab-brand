@@ -19,9 +19,23 @@ from .outline import Kit, centreline, loop_bounds, path_loop, stroke_loop
 
 X, H, R, RR, D = ref.X, ref.H, 132.5, 137.0, ref.D
 FF, FR = 340.0, 349.0  # figure height: flat tops, round tops (+ 9 like o over n)
-M = X / 2  # the mid line (k fork, x crossing, s waist): - + = < > ~
-WM = 200.0  # operators' width
-PB, PT = -0.75 * D, H  # brackets' extent
+# Positions and sizes of the symbols, anchored on the lowercase and the figures they are set with (owner review
+# 2026-12-06: the medians of installed fonts sat the operators too high next to betlab's large x-height).
+A = X / 2 + 9  # the middle line of - + = < > ~: the x-height's middle raised by the o's overshoot (141.5); the
+#                 lowercase's ink centres at 135, the figures' at 177
+WM = 244.0  # + = < > ~ ink width: the narrow lowercase's (k v x z)
+HY, HYW = A, 146.0  # the hyphen on the same middle line; 0.6 of the operators
+PB, PT = -0.75 * D, H  # ( [ { from three quarters of the descender to the ascender: centred on the x-height's middle
+SL = (0.0, H)  # / \ from the baseline to the ascender, width half the height
+QB, QT = X, H  # ' " span the ascender zone
+US = -D / 3  # _ centre, close under the baseline (kept: the owner chose it over the descender line)
+COMMA = D / 2  # , ; the tail reaches half the descender
+AST = H  # * top on the ascender, with the quotes
+NUMW = 2 * 137 * FR / H  # # as wide as the 0 (262)
+PCTW = 385.0  # % as wide as the m
+ATR, ATT = 385.0 / 2, FR  # @ as wide as the m, top on the round figure height
+QK = 0.27  # ? bowl radius: QK * FR + S / 4 (ink width 205)
+BRACEK = 0.485  # { } arm and nib: BRACEK * (R - 27 + 0.5) (ink width 172)
 
 # name: character
 FIGURES = dict(zero="0", one="1", two="2", three="3", four="4", five="5", six="6", seven="7", eight="8", nine="9")
@@ -33,6 +47,7 @@ PUNCT = dict(exclam="!", quotedbl='"', numbersign="#", dollar="$", percent="%", 
 CHARS = {**FIGURES, **PUNCT}
 NAMES = list(FIGURES) + sorted(PUNCT, key=lambda n: ord(PUNCT[n]))  # the font's order: figures, then by code point
 ROUND_TOP = {"zero", "two", "three", "eight", "nine"}  # stand at FR; the others at FF
+CUT = ("two", "three", "five", "question")  # bowls cut level like the c (cut_off)
 TABULAR = ".tf"  # suffix of the tabular figures (tnum)
 
 
@@ -53,10 +68,30 @@ def c_cut(S):
     return (ref.c_levels(S)[1] - RR) / RR
 
 
-def cut_off(S, r):
-    """How far from its centre a bowl of outer radius r is cut level, like the c (c_cut x r), but never past 0.85 of the
-    counter's radius, so the cut always meets the counter (heavier than about S 70 the opening stops growing)."""
-    return min(c_cut(S) * r, 0.85 * (r - S))
+def on_masters(fn, S, opsz_h=None):
+    """fn(S, opsz_h) as the font carries it: exact at the weight and size masters (build.WEIGHTS, build.OPSZ_MASTERS),
+    linear in S and in h between them, as the font interpolates. A rule with a kink between two masters (a max or a
+    min) is not linear there, and the font's linear interpolation would miss it by up to 4 drawing units."""
+    from .build import OPSZ_MASTERS, WEIGHTS
+
+    def bracket(v, knots):
+        v = min(max(v, knots[0]), knots[-1])
+        for i in range(len(knots) - 1):
+            if v <= knots[i + 1]:
+                t = (v - knots[i]) / (knots[i + 1] - knots[i])
+                return ((knots[i], 1 - t), (knots[i + 1], t))
+        return ((knots[-1], 1.0),)
+    hs = tuple(ref.NORMAL_H if h is None else h for _, h in OPSZ_MASTERS)
+    h = ref.NORMAL_H if opsz_h is None else opsz_h
+    return sum(ws * wh * fn(s, None if hh >= ref.NORMAL_H else hh)
+               for s, ws in bracket(S, WEIGHTS) for hh, wh in bracket(h, hs))
+
+
+def cut_off(S, r_of):
+    """How far from its centre a bowl of outer radius r = r_of(S) is cut level, like the c (c_cut x r), but never past
+    0.85 of the counter's radius, so the cut always meets the counter (heavier than about S 70 the opening stops
+    growing). Linear between the weight masters (on_masters): the clamp sets in between S 64 and 80."""
+    return on_masters(lambda s, h: min(c_cut(s) * r_of(s), 0.85 * (r_of(s) - s)), S)
 
 
 def small_white(opsz_h):
@@ -153,23 +188,25 @@ def _two(k, p):
     Q, P0 = parts(px)
     segs = [("arc", C, rc, math.pi + 0.25, _ang(Q, C))] + centreline([Q, P0, (W, S / 2)], [rb])
     g = k.path_stroke(segs, S)
-    y_cut = C[1] + cut_off(S, r)
+    y_cut = C[1] + cut_off(S, lambda s: r)
     return g.difference(k.box(-50, C[1] - 0.33 * r, C[0] - 0.1 * r, y_cut))
 
 
 def _three(k, p):
     S, F = p["S"], FR
     ratio, waist = 0.86, 0.22
-    rl = (F + S) / 2 / (1 + ratio); ru = ratio * rl
+    def rl_of(s):
+        return (F + s) / 2 / (1 + ratio)
+    rl = rl_of(S); ru = ratio * rl
     W = 2 * rl; cx = rl
     cu, cl = (cx, F - ru), (cx, rl)
     up = k.ring(cu, ru, ru - S)
     lo = k.ring(cl, rl, rl - S)
     xw = cx - waist * 2 * rl
     parts = [up.intersection(k.box(cx, cl[1], W + 10, F + 10)),
-             up.intersection(k.box(-10, cu[1] + cut_off(S, ru), cx + 1, F + 10)),
+             up.intersection(k.box(-10, cu[1] + cut_off(S, lambda s: ratio * rl_of(s)), cx + 1, F + 10)),
              lo.intersection(k.box(cx, -10, W + 10, cu[1])),
-             lo.intersection(k.box(-10, -10, cx + 1, cl[1] - cut_off(S, rl))),
+             lo.intersection(k.box(-10, -10, cx + 1, cl[1] - cut_off(S, rl_of))),
              k.box(xw, 2 * rl - S, cx + 1, 2 * rl)]
     g = parts[0]
     for q in parts[1:]:
@@ -200,7 +237,7 @@ def _five(k, p):
     rg = k.ring((rb, cy), rb, rb - S)
     g = k.box(0, y1, S, F)
     for q in (rg.intersection(k.box(-10, y1, rb + 1, W + 10)), rg.intersection(k.box(rb, -10, W + 10, W + 10)),
-              rg.intersection(k.box(-10, -10, rb + 1, cy - cut_off(S, rb))), k.box(0, F - T, 0.94 * W, F)):
+              rg.intersection(k.box(-10, -10, rb + 1, cy - cut_off(S, lambda s: rb))), k.box(0, F - T, 0.94 * W, F)):
         g = g.union(q)
     return g
 
@@ -264,7 +301,7 @@ def _colon(k, p):
 
 
 def _comma_shape(k, S, dx=0.0):
-    h = 0.42 * D
+    h = COMMA
     sh = 0.30 * (S + h)
     return k.poly([(dx, -h), (dx + S, -h), (dx + sh + S, S), (dx + sh, S)]), sh * h / (S + h)
 
@@ -290,7 +327,7 @@ def _question(k, p):
     straight stroke tangent to it down to the middle, cut level at the i's dot gap above the dot."""
     S = p["S"]
     gap = ref.dot_gap(S, p["opsz_h"])
-    rq = 0.24 * FR + S / 4
+    rq = QK * FR + S / 4
     C = (rq, FR - rq); rc = rq - S / 2
     V = (C[0], S + gap)
     Q = _tangent(V, C, rc, -1)
@@ -298,18 +335,18 @@ def _question(k, p):
         Q = _tangent(V, C, rc, +1)
     segs = [("arc", C, rc, math.pi, _ang(Q, C)), ("line", Q, _ext(V, Q, 60))]
     g = k.path_stroke(segs, S).intersection(k.box(-50, S + gap, 2 * rq + 50, FR + 50))
-    g = g.difference(k.box(-50, C[1] - 0.33 * rq, C[0] - 0.1 * rq, C[1] + cut_off(S, rq)))
+    g = g.difference(k.box(-50, C[1] - 0.33 * rq, C[0] - 0.1 * rq, C[1] + cut_off(S, lambda s: QK * FR + s / 4)))
     return g.union(_dot(k, S, C[0] - S / 2, 0))
 
 
 def _quotesingle(k, p):
-    return k.box(0, X, p["S"], H)
+    return k.box(0, QB, p["S"], QT)
 
 
 def _quotedbl(k, p):
     S = p["S"]
-    gap = max(0.8 * S, small_white(p["opsz_h"]))
-    return k.box(0, X, S, H).union(k.box(S + gap, X, 2 * S + gap, H))
+    gap = on_masters(lambda s, h: max(0.8 * s, small_white(h)), S, p["opsz_h"])
+    return k.box(0, QB, S, QT).union(k.box(S + gap, QB, 2 * S + gap, QT))
 
 
 def _grave(k, p):
@@ -321,23 +358,23 @@ def _grave(k, p):
 
 def _hyphen(k, p):
     T = T_(p["S"])
-    return k.box(0, M - T / 2, 160, M + T / 2)
+    return k.box(0, HY - T / 2, HYW, HY + T / 2)
 
 
 def _underscore(k, p):
     T = T_(p["S"])
-    return k.box(0, -D / 3 - T / 2, 2 * RR, -D / 3 + T / 2)
+    return k.box(0, US - T / 2, 2 * RR, US + T / 2)
 
 
 def _plus(k, p):
     S, T, w = p["S"], T_(p["S"]), WM
-    return k.box(0, M - T / 2, w, M + T / 2).union(k.box(w / 2 - S / 2, M - w / 2, w / 2 + S / 2, M + w / 2))
+    return k.box(0, A - T / 2, w, A + T / 2).union(k.box(w / 2 - S / 2, A - w / 2, w / 2 + S / 2, A + w / 2))
 
 
 def _equal(k, p):
     T, w = T_(p["S"]), WM
-    g = max(0.8 * T, small_white(p["opsz_h"]))
-    return k.box(0, M + g / 2, w, M + g / 2 + T).union(k.box(0, M - g / 2 - T, w, M - g / 2))
+    g = on_masters(lambda s, h: max(0.8 * T_(s), small_white(h)), p["S"], p["opsz_h"])
+    return k.box(0, A + g / 2, w, A + g / 2 + T).union(k.box(0, A - g / 2 - T, w, A - g / 2))
 
 
 def _chevron(k, S, flip):
@@ -346,7 +383,7 @@ def _chevron(k, S, flip):
     rc = bend_rc(S, T)
 
     def pts(vx):
-        return [(w + 40, M + h + 40 * h / w), (vx, M), (w + 40, M - h - 40 * h / w)]
+        return [(w + 40, A + h + 40 * h / w), (vx, A), (w + 40, A - h - 40 * h / w)]
     vx = _fit(lambda v: stroke_loop(pts(v), T, [rc]), 0.0, 0, 0.0)
     if flip:
         k.tf = (-1, 1, w, 0.0)
@@ -365,7 +402,7 @@ def _greater(k, p):
 
 def _asciicircum(k, p):
     S = p["S"]
-    T = T_(S); w = 0.9 * WM; top = FF; h = 150.0
+    T = T_(S); w = 180.0; top = FF; h = 150.0  # ink width 240 (median 249), apart from the operators
     rc = bend_rc(S, T)
     a, b = (0.0, top - h), (w, top - h)
 
@@ -376,10 +413,10 @@ def _asciicircum(k, p):
 
 
 def _asciitilde(k, p):
-    """Two circular arcs (80 degrees each) joined tangentially into an S, thickness 0.9 T, centred on M, the ends cut
-    vertical."""
+    """Two circular arcs (80 degrees each) joined tangentially into an S, thickness 0.9 T, centred on the math axis A,
+    the ends cut vertical."""
     T = 0.9 * T_(p["S"])
-    w = WM
+    w = WM - T  # the centreline's span: the ink is as wide as + = < > (WM)
     h = math.radians(40)
     r = w / 2 / (2 * math.sin(h))
     a0, a1 = math.pi / 2 + h, math.pi / 2 - h
@@ -389,7 +426,7 @@ def _asciitilde(k, p):
     x0, x1 = r * math.cos(a0) - 0.5 * T, C2[0] + r * math.cos(b0 + 2 * h) + 0.5 * T
     # the S's height: top of the first arc's outer side, bottom of the second's
     y_top, y_bot = r + T / 2, C2[1] - r - T / 2
-    dy = M - (y_top + y_bot) / 2
+    dy = A - (y_top + y_bot) / 2
     k.tf = (1, 1, -x0, dy)
     A0 = (r * math.cos(a0), r * math.sin(a0))
     d0 = (math.sin(a0), -math.cos(a0))  # travel direction at the start (clockwise)
@@ -402,20 +439,22 @@ def _asciitilde(k, p):
     return g
 
 
-def _slant_poly(k, T, w, flip):
-    al = math.atan2(H, w)
+def _slant_poly(k, T, flip):
+    y0, y1 = SL
+    w = 0.5 * (y1 - y0)
+    al = math.atan2(y1 - y0, w)
     hw = T / 2 / math.sin(al)
     if flip:
-        return k.poly([(w - 2 * hw, 0), (w, 0), (2 * hw, H), (0, H)])
-    return k.poly([(0, 0), (2 * hw, 0), (w, H), (w - 2 * hw, H)])
+        return k.poly([(w - 2 * hw, y0), (w, y0), (2 * hw, y1), (0, y1)])
+    return k.poly([(0, y0), (2 * hw, y0), (w, y1), (w - 2 * hw, y1)])
 
 
 def _slash(k, p):
-    return _slant_poly(k, T_(p["S"]), 0.5 * H, False)
+    return _slant_poly(k, T_(p["S"]), False)
 
 
 def _backslash(k, p):
-    return _slant_poly(k, T_(p["S"]), 0.5 * H, True)
+    return _slant_poly(k, T_(p["S"]), True)
 
 
 def _bar(k, p):
@@ -461,7 +500,7 @@ def _bracketright(k, p):
 def _brace(k, S, flip):
     """One stroke of thickness S: arm -> stem -> a nib at the middle -> stem -> arm, every bend at z's curvature, the
     arms cut vertical."""
-    arm = nib = 0.55 * (R - S / 2 + 0.5)
+    arm = nib = BRACEK * (R - 27 + 0.5)  # fixed (S 54's): scaled with S the bends meet at S 80
     rc = bend_rc(S, S)
     yc = (PT + PB) / 2
     xs = nib + S / 2; e = 0.9 * nib
@@ -486,7 +525,7 @@ def _braceright(k, p):
 def _asterisk(k, p):
     t = 0.75 * T_(p["S"])
     ra = 0.24 * FF
-    C = (ra, FF - ra)
+    C = (ra, AST - ra)
     g = None
     for i in range(6):
         a = math.pi / 2 + 2 * math.pi * i / 6
@@ -497,7 +536,7 @@ def _asterisk(k, p):
 
 def _numbersign(k, p):
     S = p["S"]
-    T = T_(S); w = 244.0
+    T = T_(S); w = NUMW
     x1, x2 = 0.30 * w, 0.70 * w
     y1, y2 = 0.32 * FF, 0.68 * FF
     sh = 0.12 * FF
@@ -512,7 +551,7 @@ def _percent(k, p):
     """Two small 0s (stadiums, stroke 0.8 H) and the slash between them."""
     S = p["S"]
     tp = 0.8 * Hh(S)
-    w = 320.0
+    w = PCTW
     rp = 0.17 * FR + 0.8 * Hh(54) / 4  # fixed: heavier, the counters close in (the outer sides do not grow)
     hgt = 0.42 * FR
 
@@ -539,7 +578,8 @@ def _dollar(k, p):
     g = half(cxu, cyu, False)
     for q in (half(cxl, cyl, True), k.box(cxu, Fh - Ts, w, Fh), k.box(0, 0, cxl, Ts), k.box(cxu, 2 * ro - Ts, cxl, 2 * ro)):
         g = g.union(q)
-    bw = min(0.8 * S, 0.9 * (w - 2 * ro)); e = 0.16 * FF  # the stems stay on the straight arms
+    # the stems stay on the straight arms
+    bw = on_masters(lambda s, h: min(0.8 * s, 0.9 * (w - (FF + ref.K_SZ * Hh(s)) / 2)), S); e = 0.16 * FF
     return g.union(k.box(w / 2 - bw / 2, Fh - 1, w / 2 + bw / 2, Fh + e)).union(k.box(w / 2 - bw / 2, -e, w / 2 + bw / 2, 1))
 
 
@@ -583,9 +623,9 @@ def _at(k, p):
     """The betlab a (square bottom right) whose bottom stroke runs on to the right and turns at once (z's curvature)
     into the outer circle, inside it and tangent; the circle runs on counter-clockwise to a flat end at 295 degrees."""
     S = p["S"]
-    ri = 0.30 * FR
-    Ro = 0.5 * (FR + 0.55 * D)
-    C = (Ro, (FR - 0.55 * D) / 2)
+    Ro = ATR
+    ri = 0.5 * Ro  # the a: half the outer radius, as the reviewed @ (0.30 x 349 in 211); at S 80 16 of white remain
+    C = (Ro, ATT - Ro)
     Roc = Ro - S / 2
     a = (k.disc(C, ri).union(k.box(C[0], C[1] - ri, C[0] + ri, C[1]))
          .difference(k.disc(C, ri - S).union(k.box(C[0], C[1] - ri + S, C[0] + ri - S, C[1]))))

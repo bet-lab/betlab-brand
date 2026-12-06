@@ -93,6 +93,12 @@ EBAR_SOURCES = (-10, -2, 4, 10, 16)
 # CRNR 0); c-only sources at S 72 and at the kink bring that to 2.3 (S 76, CRNR 0: where the corner moves as a square
 # root; 0.04 px at font-size 56). Every other new letter is within 0.47 with the weight masters alone.
 C_WEIGHTS = (72, reference.c_kink())
+# The level cuts of 2 3 5 ? (symbols.cut_off) meet their small counters at a corner that also slides along them: between
+# S 48 and 64, where the cut grows fastest against the counter, by about 30 degrees, and the font draws the chord. With
+# the weight masters alone those glyphs were up to 1.8 drawing units off at S 56; sources holding only them at S 56
+# halve the interval.
+CUT_WEIGHTS = (56,)
+CUT_GLYPHS = (*symbols.CUT, *(n + symbols.TABULAR for n in symbols.CUT if n in symbols.FIGURES))
 
 
 def _draw(pen, contours: list[Contour], dx: float) -> None:
@@ -326,6 +332,8 @@ def write_masters(out_dir: Path) -> Path:
                 add(S, opsz, opsz_h, corner, ebar, glyphs)
             for S in C_WEIGHTS:
                 add(S, opsz, opsz_h, corner, EBAR_DEFAULT, ("c",))
+            for S in CUT_WEIGHTS:
+                add(S, opsz, opsz_h, corner, EBAR_DEFAULT, CUT_GLYPHS)
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds
