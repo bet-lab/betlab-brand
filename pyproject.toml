@@ -19,6 +19,8 @@ dev = [
     "pytest",
     "playwright",
     "uharfbuzz>=0.57.0",
+    "pytest-xdist>=3.8.0",
+    "filelock>=4.3.3",
 ]
 
 [build-system]
@@ -31,6 +33,11 @@ packages = ["src/betlab_font"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+    # build.kern_pairs and build._kern_tables are most of a font build and cached per process: CI runs these tests in
+    # one process that builds the font itself (warming that cache), not in each xdist worker that would meet one.
+    "kern_tables: computes the font's kern tables (build.kern_pairs, build._kern_tables)",
+]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/pyproject.toml", "/README.md", "/LICENSE", "/OFL.txt"]

@@ -27,8 +27,16 @@
 ```sh
 uv sync --locked
 uv run playwright install chromium webkit   # 처음 한 번
-uv run pytest                               # 서체·내보내기·편집 페이지 시험
+uv run pytest -n auto                       # 서체·내보내기·편집 페이지 시험(서체는 한 번 빌드해 워커들이 나눠 쓴다)
 scripts/build_site.sh                       # dist/ 와 site/font·site/logo 를 채운다
+```
+
+서체 빌드는 몇 분 걸리고, 대부분이 커닝 계산이다. 커닝 표를 계산하는 시험(`kern_tables` 표시)은 그 계산을 프로세스마다 새로 하므로, CI처럼 나눠 돌리면 빠르다. `scripts/build_site.sh`를 방금 돌렸다면 서체도 다시 빌드하지 않는다(`BETLAB_FONT_DIR`에는 이 checkout의 지금 코드로 만든 빌드만 준다).
+
+```sh
+scripts/build_site.sh
+BETLAB_FONT_DIR=dist/font uv run pytest -n auto -m "not kern_tables"
+uv run pytest -m kern_tables                # 서체를 직접 빌드해 커닝 표를 한 번만 계산한다
 ```
 
 편집 페이지는 HTTP로 띄워야 열린다(`index.html`을 파일로 바로 열면 서체와 harfbuzzjs를 불러오지 못한다).
@@ -59,7 +67,7 @@ scripts/build_site.sh && uv run python -m http.server -d site -b 127.0.0.1 8000
 
 주소의 값: `t`(글, 처음 글이면 생략), `w`(굵기 S), `cr`(모서리), `eb`(e 가로줄), `px`(글자 크기). 범위를 벗어난 값은 가장 가까운 끝값으로, 읽을 수 없는 값은 기본값으로 바뀐다. 글은 500자까지다.
 
-GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 같은 순서로 시험하고 빌드한다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`, 모핑용 글자별 경로 데이터 `dist/paths/betlab-paths.json`, 무게·모서리·e 가로줄 상태별 경로)로 받을 수 있다. `main`에서 도는 실행은 자기가 빌드·시험한 `site/`만 GitHub Pages로 게시하고, 차례가 왔을 때 `main`에 더 새 커밋이 있으면 배포 잡에 들어가기 전에(기다리다 새 커밋이 오면 그 배포를 실패로 남기고) `main` 최신으로 워크플로를 다시 돌려 결국 시험을 통과한 최신이 게시되는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
+GitHub Actions(`.github/workflows/build.yml`)는 PR과 `main` push마다 서체·로고·`site/`를 빌드하고, 그 빌드로 시험한다. 커닝 표를 계산하는 시험(`kern_tables` 표시)은 서체를 직접 빌드하는 `kern-tables` 잡에서 나란히 돈다. 서체와 로고 파일은 `betlab-wordmark` 아티팩트(`dist/font/`, `dist/logo/`, 모핑용 글자별 경로 데이터 `dist/paths/betlab-paths.json`, 무게·모서리·e 가로줄 상태별 경로)로 받을 수 있다. `main`에서 도는 실행은 자기가 빌드·시험한 `site/`만 GitHub Pages로 게시하고, 차례가 왔을 때 `main`에 더 새 커밋이 있으면 배포 잡에 들어가기 전에(기다리다 새 커밋이 오면 그 배포를 실패로 남기고) `main` 최신으로 워크플로를 다시 돌려 결국 시험을 통과한 최신이 게시되는데, 저장소 설정에서 Pages를 켠 뒤에야 게시가 된다.
 
 ## 게시되는 파일
 

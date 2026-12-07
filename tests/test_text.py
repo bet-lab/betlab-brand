@@ -153,6 +153,7 @@ def test_sharp_corners_keep_one_px(built, S, h):  # Review Focus 4
     assert not short, short
 
 
+@pytest.mark.kern_tables
 def test_kerning_feature_lists_the_same_pairs_at_every_master():
     pairs = build.kern_pairs()
     for S in build.WEIGHTS:
