@@ -33,11 +33,18 @@ def test_kern_table_workers(monkeypatch, env, expected):
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     assert build._jobs() == expected
+    assert build._jobs(2) == 2 and build._jobs(0) == 1  # an explicit count comes first
 
 
 def test_a_main_read_from_stdin_builds_in_its_own_process():
     """Spawned workers import the main module again; a script read from stdin (python -) has no file for them, so the
-    kern tables are computed in its own process instead of breaking the pool, whatever BETLAB_FONT_JOBS says."""
-    run = subprocess.run([sys.executable, "-"], input="from betlab_font import build\nprint(build._jobs())\n",
-                         capture_output=True, text=True, env={**os.environ, "BETLAB_FONT_JOBS": "4"}, check=True)
-    assert run.stdout.strip() == "1"
+    kern tables are computed in its own process instead of breaking the pool, whatever BETLAB_FONT_JOBS or the jobs
+    argument says (fill_kern_tables(jobs=4) there starts no pool: _pool would raise)."""
+    script = ("from betlab_font import build\n"
+              "def no_pool(jobs):\n    raise AssertionError(f'pool of {jobs}')\n"
+              "build._pool = no_pool\n"
+              "print(build._jobs(), build._jobs(4))\n"
+              "build.fill_kern_tables(jobs=4)\n")
+    run = subprocess.run([sys.executable, "-"], input=script, capture_output=True, text=True,
+                         env={**os.environ, "BETLAB_FONT_JOBS": "4"}, check=True)
+    assert run.stdout.strip() == "1 1"

@@ -332,11 +332,14 @@ JOBS_ENV = "BETLAB_FONT_JOBS"  # worker processes for fill_kern_tables; 1 = seri
 _FULL_MASTERS = [(S, h, c / 100) for _, h in OPSZ_MASTERS for c in CORNERS for S in WEIGHTS]  # (S, opsz_h, round)
 
 
-def _jobs() -> int:
-    """BETLAB_FONT_JOBS if set; else 1 inside a pytest-xdist worker (its siblings hold the other cores); else the CPUs
-    this process may run on. Always 1 when spawned workers could not start (`_spawnable`)."""
+def _jobs(jobs: int | None = None) -> int:
+    """Worker processes: `jobs` if given; else BETLAB_FONT_JOBS if set; else 1 inside a pytest-xdist worker (its
+    siblings hold the other cores); else the CPUs this process may run on. Always 1 when spawned workers could not
+    start (`_spawnable`)."""
     if not _spawnable():
         return 1
+    if jobs is not None:
+        return max(1, jobs)
     if os.environ.get(JOBS_ENV):
         return max(1, int(os.environ[JOBS_ENV]))
     if os.environ.get("PYTEST_XDIST_WORKER"):
@@ -428,10 +431,10 @@ def _fill_tables(pool: ProcessPoolExecutor) -> None:
 
 
 def fill_kern_tables(jobs: int | None = None) -> None:
-    """Compute the kern tables (and below them the kerning and the metrics at every full master) in `jobs` worker
-    processes (default `_jobs()`) and seed them into this process's caches; what is cached already is not computed
-    again. Serially (jobs 1) it does nothing: the tables are computed here when first asked for."""
-    jobs = _jobs() if jobs is None else jobs
+    """Compute the kern tables (and below them the kerning and the metrics at every full master) in worker processes
+    (`_jobs(jobs)`) and seed them into this process's caches; what is cached already is not computed again. Serially
+    (1 process) it does nothing: the tables are computed here when first asked for."""
+    jobs = _jobs(jobs)
     if jobs <= 1 or all(_kern_tables.cached(h) or all(_corner_raise.cached(h, S) for S in WEIGHTS)
                         for _, h in OPSZ_MASTERS):
         return
