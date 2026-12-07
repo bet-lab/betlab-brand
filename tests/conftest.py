@@ -30,14 +30,14 @@ def built(tmp_path_factory):
     if not os.environ.get("PYTEST_XDIST_WORKER"):  # a plain run: no workers to share with
         return build.build_variable(tmp_path_factory.mktemp("font"))
     from filelock import FileLock
-    shared = tmp_path_factory.getbasetemp().parent / "font"  # the run's base temp, common to its workers
-    done, failed = shared.with_name("font.built"), shared.with_name("font.failed")
-    with FileLock(str(shared) + ".lock"):
+    run = tmp_path_factory.getbasetemp().parent  # the run's base temp, common to its workers
+    done, failed = run / "font.built", run / "font.failed"
+    with FileLock(str(run / "font.lock")):
         if failed.is_file():  # the build failed in another worker: do not run it again in each one
             pytest.fail(f"the font build failed in another worker:\n{failed.read_text()}")
         if not done.is_file():
-            try:
-                path = build.build_variable(shared)
+            try:  # into this worker's own directory: a killed worker's fontmake cannot write into a later build
+                path = build.build_variable(tmp_path_factory.mktemp("font"))
             except Exception as e:
                 failed.write_text(f"{type(e).__name__}: {e}")
                 raise

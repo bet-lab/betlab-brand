@@ -31,7 +31,13 @@ uv run pytest -n auto                       # 서체·내보내기·편집 페�
 scripts/build_site.sh                       # dist/ 와 site/font·site/logo 를 채운다
 ```
 
-서체 빌드는 몇 분 걸린다(대부분 커닝 계산). `scripts/build_site.sh`를 방금 돌렸다면 `BETLAB_FONT_DIR=dist/font uv run pytest -n auto`로 그 빌드를 그대로 시험할 수 있다. 이 checkout의 지금 코드로 만든 빌드일 때만 쓴다.
+서체 빌드는 몇 분 걸리고, 대부분이 커닝 계산이다. 커닝 표를 계산하는 시험(`kern_tables` 표시)은 그 계산을 프로세스마다 새로 하므로, CI처럼 나눠 돌리면 빠르다. `scripts/build_site.sh`를 방금 돌렸다면 서체도 다시 빌드하지 않는다(`BETLAB_FONT_DIR`에는 이 checkout의 지금 코드로 만든 빌드만 준다).
+
+```sh
+scripts/build_site.sh
+BETLAB_FONT_DIR=dist/font uv run pytest -n auto -m "not kern_tables"
+uv run pytest -m kern_tables                # 서체를 직접 빌드해 커닝 표를 한 번만 계산한다
+```
 
 편집 페이지는 HTTP로 띄워야 열린다(`index.html`을 파일로 바로 열면 서체와 harfbuzzjs를 불러오지 못한다).
 
