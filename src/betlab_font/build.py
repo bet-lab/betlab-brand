@@ -334,12 +334,29 @@ _FULL_MASTERS = [(S, h, c / 100) for _, h in OPSZ_MASTERS for c in CORNERS for S
 
 def _jobs() -> int:
     """BETLAB_FONT_JOBS if set; else 1 inside a pytest-xdist worker (its siblings hold the other cores); else the CPUs
-    this process may run on."""
+    this process may run on. Always 1 when spawned workers could not start (`_spawnable`)."""
+    if not _spawnable():
+        return 1
     if os.environ.get(JOBS_ENV):
         return max(1, int(os.environ[JOBS_ENV]))
     if os.environ.get("PYTEST_XDIST_WORKER"):
         return 1
     return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+
+
+def _spawnable() -> bool:
+    """Whether a spawned worker can start: it imports the main module again, by name (python -m) or from its file
+    (multiprocessing.spawn.get_preparation_data); a main read from stdin (python -) has neither. (A script that builds
+    at import, without `if __name__ == "__main__":`, still fails loudly in its workers.)"""
+    main = sys.modules.get("__main__")
+    if getattr(getattr(main, "__spec__", None), "name", None):
+        return True
+    path = getattr(main, "__file__", None)
+    if path is None:  # python -c, an interactive session: nothing to import again
+        return True
+    if not os.path.isabs(path) and multiprocessing.process.ORIGINAL_DIR is not None:
+        path = os.path.join(multiprocessing.process.ORIGINAL_DIR, path)
+    return os.path.isfile(path)
 
 
 def _worker_init() -> None:

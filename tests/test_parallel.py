@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 import pytest
 
 from betlab_font import build, memo
@@ -29,3 +33,11 @@ def test_kern_table_workers(monkeypatch, env, expected):
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     assert build._jobs() == expected
+
+
+def test_a_main_read_from_stdin_builds_in_its_own_process():
+    """Spawned workers import the main module again; a script read from stdin (python -) has no file for them, so the
+    kern tables are computed in its own process instead of breaking the pool, whatever BETLAB_FONT_JOBS says."""
+    run = subprocess.run([sys.executable, "-"], input="from betlab_font import build\nprint(build._jobs())\n",
+                         capture_output=True, text=True, env={**os.environ, "BETLAB_FONT_JOBS": "4"}, check=True)
+    assert run.stdout.strip() == "1"

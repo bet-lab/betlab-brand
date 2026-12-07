@@ -31,7 +31,7 @@ uv run pytest -n auto                       # 서체·내보내기·편집 페�
 scripts/build_site.sh                       # dist/ 와 site/font·site/logo 를 채운다
 ```
 
-서체 빌드의 대부분은 커닝 계산이다. 이 계산은 쓸 수 있는 CPU 수만큼 프로세스를 띄워 나눠 돌고(`BETLAB_FONT_JOBS`로 수를 정한다, `1`이면 한 프로세스에서), pytest-xdist 워커 안에서는 다른 워커와 코어를 다투지 않게 한 프로세스에서 돈다. 프로세스는 spawn으로 띄우므로, 빌드(`build.build_variable`·`write_masters`)를 부르는 스크립트는 `if __name__ == "__main__":` 아래에서 불러야 한다. 결과는 프로세스 수와 무관하게 같다. 커닝 표를 계산하는 시험(`kern_tables` 표시)은 그 계산을 프로세스마다 새로 하므로, CI처럼 나눠 돌리면 빠르다. `scripts/build_site.sh`를 방금 돌렸다면 서체도 다시 빌드하지 않는다(`BETLAB_FONT_DIR`에는 이 checkout의 지금 코드로 만든 빌드만 준다).
+서체 빌드의 대부분은 커닝 계산이다. 이 계산은 쓸 수 있는 CPU 수만큼 프로세스를 띄워 나눠 돌고, pytest-xdist 워커 안에서는 다른 워커와 코어를 다투지 않게 한 프로세스에서 돈다. `BETLAB_FONT_JOBS`를 주면 어디서든 그 수를 쓴다(`1`이면 한 프로세스에서). 프로세스는 spawn으로 띄우므로, 빌드(`build.build_variable`·`write_masters`)를 부르는 스크립트는 `if __name__ == "__main__":` 아래에서 불러야 한다(표준 입력으로 넘긴 스크립트는 한 프로세스에서 돈다). 결과는 프로세스 수와 무관하게 같다. 커닝 표를 계산하는 시험(`kern_tables` 표시)은 그 계산을 프로세스마다 새로 하므로, CI처럼 나눠 돌리면 빠르다. `scripts/build_site.sh`를 방금 돌렸다면 서체도 다시 빌드하지 않는다(`BETLAB_FONT_DIR`에는 이 checkout의 지금 코드로 만든 빌드만 준다).
 
 ```sh
 scripts/build_site.sh
