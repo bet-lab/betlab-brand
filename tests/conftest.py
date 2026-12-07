@@ -1,4 +1,5 @@
 import functools
+import os
 import shutil
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -14,8 +15,26 @@ SITE = Path(__file__).resolve().parents[1] / "site"
 
 @pytest.fixture(scope="session")
 def built(tmp_path_factory):
-    """The variable font, built once per test session: path of the WOFF2 (the TTF sits beside it)."""
-    return build.build_variable(tmp_path_factory.mktemp("font"))
+    """The variable font, built once per test run: path of the WOFF2 (the TTF and the static instance sit beside it).
+
+    BETLAB_FONT_DIR names a directory the same build already wrote (CI runs scripts/build_site.sh first and tests
+    the dist/font it deploys); set it only to a build of this checkout. Without it the font is built here, and the
+    pytest-xdist workers (-n) share one build under a lock instead of building it once each."""
+    if os.environ.get("BETLAB_FONT_DIR"):
+        out = Path(os.environ["BETLAB_FONT_DIR"]).resolve() / f"{build.FILE_STEM}.woff2"
+        missing = [p.name for p in (out, out.with_suffix(".ttf"), out.with_name(f"{build.STATIC_STEM}.ttf"))
+                   if not p.is_file()]
+        assert not missing, f"BETLAB_FONT_DIR lacks {missing}: run scripts/build_font.sh into it first"
+        return out
+    if not os.environ.get("PYTEST_XDIST_WORKER"):  # a plain run: no workers to share with
+        return build.build_variable(tmp_path_factory.mktemp("font"))
+    from filelock import FileLock
+    shared = tmp_path_factory.getbasetemp().parent / "font"  # the run's base temp, common to its workers
+    with FileLock(str(shared) + ".lock"):
+        done = shared / "built"
+        if not done.is_file():
+            done.write_text(str(build.build_variable(shared)))
+        return Path(done.read_text())
 
 
 class _Handler(SimpleHTTPRequestHandler):

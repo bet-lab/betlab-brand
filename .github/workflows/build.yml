@@ -26,8 +26,12 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run playwright install --with-deps chromium webkit
-      - run: uv run pytest
+      # The font is built once (its kerning takes most of the build): the site build writes dist/font, and the
+      # tests run on that same font, the one this job deploys, across the runner's cores.
       - run: scripts/build_site.sh
+      - run: uv run pytest -n auto --dist worksteal
+        env:
+          BETLAB_FONT_DIR: dist/font
       - uses: actions/upload-artifact@v7
         with:
           name: betlab-wordmark

@@ -1,4 +1,5 @@
 import functools
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -338,7 +339,9 @@ def test_static_pins_axes_the_build_does_not_know(built, tmp_path):
 
 
 def test_unique_ids_differ_and_end_with_postscript_name(built, tmp_path):
-    static = build.build_static(built.with_suffix(".ttf"))
+    # build_static writes beside its input: a copy, so the shared build that other tests (and workers) read stays as is
+    vf = shutil.copy(built.with_suffix(".ttf"), tmp_path)
+    static = build.build_static(vf)
     ids = []
     for path in (built.with_suffix(".ttf"), static):
         n = TTFont(path)["name"]
