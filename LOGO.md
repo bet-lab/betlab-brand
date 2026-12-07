@@ -6,6 +6,16 @@ betlab 워드마크와 로고 파일(워드마크 로고 SVG·PNG, 파비콘·�
 
 기본 색은 밝은 바탕에 놓는 먹색(#17181b)과 어두운 바탕에 놓는 흰색(#ffffff) 두 가지다. 편집 페이지에서 고르는 다른 글자색은 같은 워드마크의 변형이다. 로고 파일은 모두 바탕 없이 투명하다.
 
+워드마크와 바탕의 명도 대비는 4.5 : 1 이상이어야 한다. 사진이나 색 바탕 위에서는 워드마크 바로 뒤의 바탕으로 잰다. 워터마크처럼 조용히 두고 싶을 때도 회색이나 반투명으로 옅게 하지 않고 크기를 줄인다.
+
+## 여백과 최소 크기
+
+워드마크 상자는 로고 파일의 테두리다. 높이는 b·l의 꼭대기에서 기준선까지이고, 폭은 양 끝 글자의 옆 간격까지 포함한다.
+
+- 상자 둘레에 워드마크의 x높이(상자 높이의 0.726배)만큼 비운다. 그 안에는 글자·선·다른 표시를 두지 않는다.
+- 화면에서는 상자 높이 12 px, 인쇄에서는 3.5 mm보다 작게 쓰지 않는다.
+- 높이 24 px 이하로 쓸 파일은 편집 페이지의 크기 판에서 「작은 판」을 골라 내려받는다.
+
 ## 써도 되는 경우
 
 - 연구실을 가리키거나 대표하는 자리에 쓸 수 있다: 연구실 홈페이지, 논문, 포스터, 발표 자료, 공동 연구·협력 문서.
@@ -21,4 +31,4 @@ betlab 워드마크와 로고 파일(워드마크 로고 SVG·PNG, 파비콘·�
 
 ## English summary
 
-The betlab wordmark and logo files (logo SVG/PNG, favicon and icon files, and images exported from the editor page) identify the lab and are not open-licensed; all rights reserved. The standard colours are ink #17181b on light grounds and white #ffffff on dark grounds; other colours chosen in the editor are variations, and every logo file has a transparent background. They may be used to refer to or represent the lab (homepage, papers, posters, slides, collaborations), changed only through the options the editor page offers (weight, spacing, corners, e bar, colours, sizes). Do not use them to imply endorsement, inside other organisations' marks, or in distorted or recombined forms. Ask the lab for any other use. The font betlab Sans is separate and licensed under the SIL OFL 1.1 (`OFL.txt`).
+The betlab wordmark and logo files (logo SVG/PNG, favicon and icon files, and images exported from the editor page) identify the lab and are not open-licensed; all rights reserved. The standard colours are ink #17181b on light grounds and white #ffffff on dark grounds; other colours chosen in the editor are variations, and every logo file has a transparent background. Keep a contrast of at least 4.5:1 with the background, and do not fade the wordmark with grey or transparency (make it smaller instead). Keep clear space equal to the wordmark's x-height (0.726 × the box height) around the box, the logo file's frame. Do not use it below 12 px tall on screen or 3.5 mm in print, and take the small cut from the editor for 24 px and below. They may be used to refer to or represent the lab (homepage, papers, posters, slides, collaborations), changed only through the options the editor page offers (weight, spacing, corners, e bar, colours, sizes). Do not use them to imply endorsement, inside other organisations' marks, or in distorted or recombined forms. Ask the lab for any other use. The font betlab Sans is separate and licensed under the SIL OFL 1.1 (`OFL.txt`).
