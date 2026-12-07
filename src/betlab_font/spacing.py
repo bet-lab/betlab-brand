@@ -23,7 +23,7 @@ import numpy as np
 import shapely
 from shapely import affinity
 
-from . import reference, symbols
+from . import memo, reference, symbols
 
 DEPTH = 20  # side-white depth, drawing units (round 5)
 KERN_RATIO = 0.6  # minimum ink distance in the normal cut, as a share of G (round 13)
@@ -110,7 +110,7 @@ def text_metrics(ch: str, S: float, opsz_h: float | None = None, round: float = 
     return dx, dx + x0, lsb + (x1 - x0) + rsb
 
 
-@lru_cache(maxsize=None)
+@memo.cache  # seeded by build.fill_kern_tables
 def metrics(name: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> tuple[float, float, float]:
     """`text_metrics` for a text letter, the wordmark's box spacing for a logo alternate (its oracle ink starts at
     x = 0, so dx = LSB)."""
@@ -171,7 +171,7 @@ def ink_distance(a: str, b: str, S: float, opsz_h: float | None = None, kern: fl
     return pa.distance(affinity.translate(pb, adv + kern, 0))
 
 
-@lru_cache(maxsize=None)
+@memo.cache  # seeded by build.fill_kern_tables
 def kerning(S: float, opsz_h: float | None = None, names: tuple[str, ...] | None = None,
             round: float = 1.0) -> dict[tuple[str, str], float]:
     """{(left, right): kern} for every pair of `pairs(names)` whose inks come closer than min_gap; kern (drawing units,

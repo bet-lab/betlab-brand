@@ -11,8 +11,11 @@ Usage: python -m betlab_font.build OUT_DIR   (writes OUT_DIR/betlabSans-VF.ttf a
 the static default-weight instance OUT_DIR/betlabSans-S54.ttf and .woff2)
 """
 import math
+import multiprocessing
+import os
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from functools import lru_cache
 import tempfile
 from pathlib import Path
@@ -22,7 +25,7 @@ from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, Source
 from fontTools.ttLib import TTFont, woff2
 from fontTools.varLib import instancer
 
-from . import reference, spacing, symbols
+from . import memo, reference, spacing, symbols
 from .export import LOGO_EBAR, LOGO_FS, LOGO_S
 from .contours import ADVANCE_SPACE, NOTDEF_WIDTH, Contour, glyph_contours, notdef
 
@@ -200,10 +203,14 @@ def _is_full_master(S: float, opsz_h: float | None, round: float) -> bool:
             and any(abs(100 * round - c) < 1e-6 for c in CORNERS))
 
 
-@lru_cache(maxsize=None)
+@memo.cache  # seeded by fill_kern_tables
 def kern_pairs() -> tuple[tuple[str, str], ...]:
     """Every pair kerned at some full master (weight x opsz x CRNR; kerning does not follow EBAR). All masters list
     the same pairs, with 0 where a master needs none, so varLib can merge them."""
+    jobs, missing = _jobs(), _kerning_missing()
+    if jobs > 1 and missing:  # the masters' kerning in worker processes (fill_kern_tables)
+        with _pool(min(jobs, len(missing))) as pool:
+            _fill_kerning(pool)
     found = set()
     for S in WEIGHTS:
         for _, opsz_h in OPSZ_MASTERS:
@@ -248,7 +255,7 @@ def _shortfall(a: str, b: str, S: float, opsz_h: float | None, round: float, ker
     return hi - kern
 
 
-@lru_cache(maxsize=None)
+@memo.cache  # seeded by fill_kern_tables
 def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dict[float, float]]:
     """{pair: {weight master: kern}} at one opsz and CRNR master, drawing units: the rule's kern at each weight
     master, raised where the line between two masters falls short at KERN_CHECK."""
@@ -282,25 +289,138 @@ def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dic
 CORNER_SLACK = 0.5  # drawing units
 
 
-@lru_cache(maxsize=None)
+@memo.cache  # seeded by fill_kern_tables
+def _corner_raise(opsz_h: float | None, S: float) -> dict[float, dict[tuple[str, str], float]]:
+    """{round: {pair: kern}} at one opsz and weight master for each corner master: _kern_table's kern, raised where
+    the line between two corner masters falls short at their middle (`_kern_tables`). A pair's kern at one weight
+    depends on nothing at another, so each weight is worked out on its own."""
+    ks = {c / 100: {pair: k[S] for pair, k in _kern_table(opsz_h, c / 100).items()} for c in CORNERS}
+    rounds = sorted(ks)
+    for lo, hi in zip(rounds, rounds[1:]):
+        for (a, b), k_lo in ks[lo].items():
+            k_hi = ks[hi][(a, b)]
+            if not (k_lo or k_hi):
+                continue
+            lack = _shortfall(a, b, S, opsz_h, (lo + hi) / 2, (k_lo + k_hi) / 2)
+            if lack > CORNER_SLACK:
+                ks[lo][(a, b)] = k_lo + lack
+                ks[hi][(a, b)] = k_hi + lack
+    return ks
+
+
+@memo.cache  # filled from _kern_table and _corner_raise, which fill_kern_tables seeds
 def _kern_tables(opsz_h: float | None) -> dict[float, dict[tuple[str, str], dict[float, float]]]:
     """{round: _kern_table} for the corner masters at one opsz master, raised where the line between two corner
     masters falls short at their middle (CRNR 25 and 75), at each weight master: the font interpolates a kern
     linearly along the corner axis too (c~ at S 64, h 16: 2.5 font units short at CRNR 25). Only pairs kerned at
     either corner master are checked (a pair needing kern at neither: none found over S 34..78, every opsz master)."""
+    fill_kern_tables()  # every opsz master's tables in worker processes, when it can
     tables = {c / 100: {pair: dict(ks) for pair, ks in _kern_table(opsz_h, c / 100).items()} for c in CORNERS}
-    rounds = sorted(tables)
-    for lo, hi in zip(rounds, rounds[1:]):
-        for (a, b), k_lo in tables[lo].items():
-            k_hi = tables[hi][(a, b)]
-            for S in WEIGHTS:
-                if not (k_lo[S] or k_hi[S]):
-                    continue
-                lack = _shortfall(a, b, S, opsz_h, (lo + hi) / 2, (k_lo[S] + k_hi[S]) / 2)
-                if lack > CORNER_SLACK:
-                    k_lo[S] += lack
-                    k_hi[S] += lack
+    for S in WEIGHTS:
+        for r, ks in _corner_raise(opsz_h, S).items():
+            for pair, k in ks.items():
+                tables[r][pair][S] = k
     return tables
+
+
+# fill_kern_tables: the kern tables in worker processes. Each step's units are independent (a full master's kerning;
+# an (opsz, CRNR) master's _kern_table; an (opsz, weight) master's _corner_raise), and each runs the same function on
+# the same arguments as a serial build, so the values are the same bit for bit; the workers' results are seeded into
+# this process's caches by their arguments (memo.cache), where kern_pairs, _kern_tables and everything after them read
+# them as if computed here. Nothing depends on the order the units finish in.
+JOBS_ENV = "BETLAB_FONT_JOBS"  # worker processes for fill_kern_tables; 1 = serial, in this process
+_FULL_MASTERS = [(S, h, c / 100) for _, h in OPSZ_MASTERS for c in CORNERS for S in WEIGHTS]  # (S, opsz_h, round)
+
+
+def _jobs() -> int:
+    """BETLAB_FONT_JOBS if set; else 1 inside a pytest-xdist worker (its siblings hold the other cores); else the CPUs
+    this process may run on."""
+    if os.environ.get(JOBS_ENV):
+        return max(1, int(os.environ[JOBS_ENV]))
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        return 1
+    return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+
+
+def _worker_init() -> None:
+    os.environ[JOBS_ENV] = "1"  # a worker never starts workers of its own
+
+
+def _master_kerning(S: float, opsz_h: float | None, round: float):
+    """Worker: the rule's kerning at one full master and every glyph's metrics there (the masters' spacing)."""
+    return spacing.kerning(S, opsz_h, round=round), {n: spacing.metrics(n, S, opsz_h, round) for n in GLYPH_ORDER[2:]}
+
+
+def _cell_kern_table(opsz_h: float | None, round: float, pairs, kernings, metrics):
+    """Worker: _kern_table at one (opsz, CRNR) master, from the kerning and metrics at its weight masters."""
+    kern_pairs.seed(pairs)
+    for S, kern in kernings.items():
+        spacing.kerning.seed(kern, S, opsz_h, round=round)
+    for (name, S), m in metrics.items():
+        spacing.metrics.seed(m, name, S, opsz_h, round)
+    return _kern_table(opsz_h, round)
+
+
+def _cell_corner_raise(opsz_h: float | None, S: float, tables):
+    """Worker: _corner_raise at one (opsz, weight) master, from the _kern_table of each corner master there."""
+    for round, table in tables.items():
+        _kern_table.seed(table, opsz_h, round)
+    return _corner_raise(opsz_h, S)
+
+
+def _pool(jobs: int) -> ProcessPoolExecutor:
+    # spawn on every platform: a forked worker of a process with threads (pytest's page servers) can deadlock
+    return ProcessPoolExecutor(jobs, mp_context=multiprocessing.get_context("spawn"), initializer=_worker_init)
+
+
+def _kerning_missing() -> list[tuple[float, float | None, float]]:
+    return [(S, h, r) for S, h, r in _FULL_MASTERS if not spacing.kerning.cached(S, h, round=r)]
+
+
+def _fill_kerning(pool: ProcessPoolExecutor) -> None:
+    """Seed spacing.kerning and spacing.metrics at every full master (`_master_kerning` in the pool)."""
+    todo = _kerning_missing()
+    for (S, h, r), (kern, metrics) in zip(todo, pool.map(_master_kerning, *zip(*todo))):
+        spacing.kerning.seed(kern, S, h, round=r)
+        for name, m in metrics.items():
+            spacing.metrics.seed(m, name, S, h, r)
+
+
+def _fill_tables(pool: ProcessPoolExecutor) -> None:
+    """Seed _kern_table at every (opsz, CRNR) master and _corner_raise at every (opsz, weight) master; an opsz's corner
+    raises start as soon as its three tables are in."""
+    pairs = kern_pairs()
+    raises = {}
+
+    def raise_corners(h):
+        if all(_kern_table.cached(h, c / 100) for c in CORNERS):
+            ts = {c / 100: _kern_table(h, c / 100) for c in CORNERS}
+            raises.update({(h, S): pool.submit(_cell_corner_raise, h, S, ts) for S in WEIGHTS
+                           if (h, S) not in raises and not _corner_raise.cached(h, S)})
+    tables = {pool.submit(_cell_kern_table, h, r, pairs, {S: spacing.kerning(S, h, round=r) for S in WEIGHTS},
+                          {(n, S): spacing.metrics(n, S, h, r) for S in WEIGHTS for n in GLYPH_ORDER[2:]}): (h, r)
+              for _, h in OPSZ_MASTERS for r in (c / 100 for c in CORNERS) if not _kern_table.cached(h, r)}
+    for _, h in OPSZ_MASTERS:  # an opsz whose tables were all here already
+        raise_corners(h)
+    for future in as_completed(tables):
+        h, r = tables[future]
+        _kern_table.seed(future.result(), h, r)
+        raise_corners(h)
+    for (h, S), future in raises.items():
+        _corner_raise.seed(future.result(), h, S)
+
+
+def fill_kern_tables(jobs: int | None = None) -> None:
+    """Compute the kern tables (and below them the kerning and the metrics at every full master) in `jobs` worker
+    processes (default `_jobs()`) and seed them into this process's caches; what is cached already is not computed
+    again. Serially (jobs 1) it does nothing: the tables are computed here when first asked for."""
+    jobs = _jobs() if jobs is None else jobs
+    if jobs <= 1 or all(_kern_tables.cached(h) or all(_corner_raise.cached(h, S) for S in WEIGHTS)
+                        for _, h in OPSZ_MASTERS):
+        return
+    with _pool(min(jobs, len(_FULL_MASTERS))) as pool:
+        _fill_kerning(pool)
+        _fill_tables(pool)
 
 
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
@@ -348,6 +468,7 @@ def write_masters(out_dir: Path) -> Path:
     """Write every master UFO and the designspace into out_dir; return the designspace path."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    fill_kern_tables()  # most of the build: the masters' kerning and kern tables, in worker processes
     doc = DesignSpaceDocument()
     for tag, name, lo, default, hi in (("wght", "Weight", 10 * WEIGHTS[0], 10 * DEFAULT[0], 10 * WEIGHTS[-1]),
                                        ("opsz", "Optical size", OPSZ_MASTERS[0][0], DEFAULT[1], OPSZ_MASTERS[-1][0]),
