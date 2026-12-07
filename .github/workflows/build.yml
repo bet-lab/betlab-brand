@@ -26,10 +26,11 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: uv run playwright install --with-deps chromium webkit
-      # The font is built once (its kerning takes most of the build): the site build writes dist/font, and the
-      # tests run on that same font, the one this job deploys, across the runner's cores.
+      # The font is built once here (its kerning takes most of the build): the site build writes dist/font, and the
+      # tests run on that same font, the one this job deploys, across the runner's cores. The kern_tables tests run
+      # in the kern-tables job.
       - run: scripts/build_site.sh
-      - run: uv run pytest -n auto --dist worksteal
+      - run: uv run pytest -n auto --dist worksteal -m "not kern_tables"
         env:
           BETLAB_FONT_DIR: dist/font
       - uses: actions/upload-artifact@v7
@@ -45,10 +46,24 @@ jobs:
         with:
           path: site
 
+  # The tests that compute the font's kern tables (build.kern_pairs, build._kern_tables: most of a font build, cached
+  # per process), beside the build job: one process builds the font for them and so computes the tables once, where
+  # each xdist worker that met one would compute them again. With the build job's "not kern_tables" this is every test.
+  kern-tables:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run pytest -m kern_tables
+
   # 오래된 실행은 배포 잡에 들어가기 전에 걸러, 게시하지 않은 실행이 배포 성공으로 남지 않게 한다.
   gate:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, kern-tables]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

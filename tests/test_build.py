@@ -282,6 +282,7 @@ def test_static_skips_axes_the_font_lacks(built, tmp_path):
     assert "fvar" not in static and static.getGlyphOrder() == build.GLYPH_ORDER
 
 
+@pytest.mark.kern_tables
 def test_sources(built):
     """276 sources: the 48 full masters plus the e alone at the rest of E_WEIGHTS x EBAR_SOURCES (the weight masters
     at EBAR -10, -2, 10 and 16), the c alone at C_WEIGHTS (S 72 and the cut's kink) and the cut 2 3 5 ? alone at
@@ -370,6 +371,7 @@ def test_embedding_is_unrestricted(built):  # OS/2.fsType 0 (installable); OFL d
         assert TTFont(path)["OS/2"].fsType == 0, path.name
 
 
+@pytest.mark.kern_tables
 def test_full_master_at_an_intermediate_weight():
     """A full master can still be made at any location: it is the rule's design there, its advances and its kerns the
     rule's own (the variable font interpolates between its masters instead; the min_gap tests bound that)."""
@@ -399,6 +401,7 @@ def test_full_master_at_another_size_and_corner(S, h, crnr):
     assert lines == [f"pos {a} {b} {math.ceil(2 * k - 1e-9)};" for (a, b), k in sorted(rule.items())]
 
 
+@pytest.mark.kern_tables
 def test_master_locations_are_recognised_however_named():
     """The normal cut is the normal cut whether named None or by a height from NORMAL_H up; an unkerned pair at a
     master location is 0."""

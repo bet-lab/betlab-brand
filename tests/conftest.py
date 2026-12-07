@@ -22,7 +22,8 @@ def built(tmp_path_factory):
     pytest-xdist workers (-n) share one build under a lock instead of building it once each."""
     if os.environ.get("BETLAB_FONT_DIR"):
         out = Path(os.environ["BETLAB_FONT_DIR"]).resolve() / f"{build.FILE_STEM}.woff2"
-        missing = [p.name for p in (out, out.with_suffix(".ttf"), out.with_name(f"{build.STATIC_STEM}.ttf"))
+        static = out.with_name(f"{build.STATIC_STEM}.ttf")
+        missing = [p.name for p in (out, out.with_suffix(".ttf"), static, static.with_suffix(".woff2"))
                    if not p.is_file()]
         assert not missing, f"BETLAB_FONT_DIR lacks {missing}: run scripts/build_font.sh into it first"
         return out
@@ -30,10 +31,19 @@ def built(tmp_path_factory):
         return build.build_variable(tmp_path_factory.mktemp("font"))
     from filelock import FileLock
     shared = tmp_path_factory.getbasetemp().parent / "font"  # the run's base temp, common to its workers
+    done, failed = shared.with_name("font.built"), shared.with_name("font.failed")
     with FileLock(str(shared) + ".lock"):
-        done = shared / "built"
+        if failed.is_file():  # the build failed in another worker: do not run it again in each one
+            pytest.fail(f"the font build failed in another worker:\n{failed.read_text()}")
         if not done.is_file():
-            done.write_text(str(build.build_variable(shared)))
+            try:
+                path = build.build_variable(shared)
+            except Exception as e:
+                failed.write_text(f"{type(e).__name__}: {e}")
+                raise
+            tmp = done.with_suffix(".tmp")
+            tmp.write_text(str(path))
+            tmp.replace(done)  # the marker appears whole, after the files
         return Path(done.read_text())
 
 
