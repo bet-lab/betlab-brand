@@ -668,7 +668,7 @@ def _ampersand(k, p):
         k.box(-200, 0, A[0] + 200, FR + 50))
     # The upper counter is the loop's inner circle (owner's choice 2026-12-10). The body's and the leg's inner edges are
     # tangent to that circle at l0 and l1 and cross below it, so the three parts alone leave a V under the counter
-    # (132 degrees inside, 3.8 drawing units out of the circle at S 54). A fourth part fills it: the annular sector
+    # (132 to 133 degrees inside, 3.7 drawing units out of the circle at S 54). A fourth part fills it: the annular sector
     # between the inner circle and t/4 past the centreline, over the gap l1 .. l0 + 2 pi and on into the loop for half
     # the run-on at each side. Its edges other than the inner circle lie inside the other parts' ink: the run-on inside
     # the loop, the gap inside the body and the leg (each point at most 0.75 t past their inner edges). It is 0.75 t
