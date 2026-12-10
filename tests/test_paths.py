@@ -135,8 +135,9 @@ def test_json_states_are_the_fonts_glyphs(built, tmp_path):
     linear interpolation between neighbouring states along the weight (every corner, the normal and the small cuts),
     the corner and the e bar (S 56: -10, -2, 4, 10, 16, the font's e sources). With corner states only at S 32, 56 and
     80 the e was 8.95 font units off at S 64, CRNR 0, and the t 5.72. The font turns the cubics into quadratics and
-    rounds its masters and its compiled variations to whole units, so they are up to 1.25 apart (measured 1.04: the e
-    at S 48, CRNR 0, 0.32 of it from the quadratics; the other letters 0.72)."""
+    rounds its masters and its compiled variations to whole units (at the worst state, the e at S 48, CRNR 0, each
+    step alone moves the outline 0.32, 0.57 and 0.47 font units), so they are up to 1.25 apart (measured 1.04 there;
+    the other letters 0.72)."""
     import json
     data = json.loads(export.write_paths_json(tmp_path).read_text())
     ttf = built.with_suffix(".ttf")
