@@ -22,8 +22,9 @@ default e bar (EBAR 4); spacing does not follow EBAR.
   figure X (the tabular figures and the outer end of the logo word too, not punctuation or symbols) sits under X's
   overhang, e.g. r. 261 font units of ink apart against n. 68 at S 54. With d the pair's ink distance after the
   spacing and the opening kern and d_n that of n + P at the same master, a pair with d > d_n is moved CLOSE_SHARE
-  (half) of the excess closer: kern - 0.5 (d - d_n), never closer than min_gap. The only negative kerns; the glyph
-  after P is not moved.
+  (half) of the excess closer: kern - 0.5 (d - d_n), never closer than min_gap. The only negative kerns. Like any
+  pair kern it shortens X's advance, as the review's simulation did: P and the rest of the line move together, so
+  P and the glyph after it keep their own spacing (no kern between them is added or changed).
 - The logo-spaced alternates (`reference.logo_name`) keep the wordmark's box spacing (`reference.sidebearings`).
 """
 import builtins

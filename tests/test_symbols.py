@@ -252,13 +252,23 @@ def test_ampersand_joins_leave_one_corner_in_the_loop(S, op):
     """The & is three overlapping parts, each rounded on its own; the body and the leg run on along the loop past their
     joins, so no part's rounded end lies on the outline (2026-12-10: ending at the tangent points, their rounded ends
     and the loop's left two cusps of 135..159 degrees on the upper counter at CRNR 100, bumps at 24 px). The upper
-    counter keeps one corner, where the leg's and the body's inner edges cross (48 degrees), the same at every CRNR."""
+    counter keeps one corner, where the leg's and the body's inner edges cross (48 degrees), the same at every CRNR;
+    outside, around the joins, the outline has only the two crotches where the body and the leg leave the loop (the
+    same at every CRNR; the ends of the parts lie on the loop's edge and leave steps under 0.001 drawing units)."""
+    outer = {}
     for r in (0.0, 0.5, 1.0):
         g = reference.glyph("ampersand", S, op, r)
         g = max(g.geoms, key=lambda q: q.area) if hasattr(g, "geoms") else g
         upper = max(g.interiors, key=lambda ring: ring.centroid.y)
         turns = _turns(upper)
         assert len(turns) == 1 and turns[0][2] == pytest.approx(48, abs=1), (r, turns)
+        x0, y0, x1, y1 = upper.bounds
+        near = [(x, y, t) for x, y, t in _turns(g.exterior.simplify(0.01))
+                if x0 - 60 < x < x1 + 60 and y0 - 80 < y < (y0 + y1) / 2]
+        assert len(near) == 2 and all(abs(t) > 85 for _, _, t in near), (r, near)
+        outer[r] = sorted(v for x, y, _ in near for v in (x, y))
+    for r in (0.5, 1.0):
+        assert outer[r] == pytest.approx(outer[0.0], abs=1), outer
 
 
 def test_ampersand_is_flagged_as_overlapping(built):

@@ -157,8 +157,9 @@ def test_sharp_corners_keep_one_px(built, S, h):  # Review Focus 4
 def test_punctuation_closes_after_overhangs(built, wght, opsz, crnr):
     """The closing kerns as HarfBuzz sets them (2026-12-10): . , - after an overhang (r f v 7 k, the tabular 7) sit
     clearly closer than without kerning, the period after the outer b of betlab (a bowl, only a little further than
-    n's stem) closer at all; after n they do not move, and the glyph after the punctuation keeps its place against it
-    (the same as after n: in the small cut a punctuation mark and n may be kerned apart, by their own pair)."""
+    n's stem) closer at all; after n they do not move. The kern is on X's advance (as in the review's simulation), so
+    the glyph after the punctuation moves with it and keeps its place against it: the same as after n (in the small
+    cut a punctuation mark and n may be kerned apart, by their own pair)."""
     ttf = _ttf(built)
     for text, tnum, by in (("r.n", False, 10), ("f,n", False, 10), ("v.n", False, 10), ("7.n", False, 10),
                            ("k-n", False, 10), ("7.n", True, 10), ("betlab.n", False, 0)):

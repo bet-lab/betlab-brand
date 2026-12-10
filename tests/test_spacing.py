@@ -134,8 +134,11 @@ def test_kerning_brings_close_pairs_to_min_gap(S, op):
         assert spacing.closes(a, b), (a, b)
         d = spacing.ink_distance(a, b, S, op, 0.0)  # a closing pair needs no opening (d > d_n > min_gap)
         assert d > d_n[b]
-        got = spacing.ink_distance(a, b, S, op, k)
-        assert k == pytest.approx(-spacing.CLOSE_SHARE * (d - d_n[b]), abs=1e-6) or got == pytest.approx(dmin, abs=0.01)
+        half = -spacing.CLOSE_SHARE * (d - d_n[b])
+        if spacing.ink_distance(a, b, S, op, half) >= dmin:  # always so far: a shift of x shortens a distance by x at
+            assert k == pytest.approx(half, abs=1e-9), (a, b)  # most, so the half leaves (d + d_n) / 2 >= d_n >= dmin
+        else:  # stopped at min_gap
+            assert k > half and spacing.ink_distance(a, b, S, op, k) == pytest.approx(dmin, abs=0.01), (a, b)
     for a, b in spacing.pairs():
         assert spacing.ink_distance(a, b, S, op, kern.get((a, b), 0.0)) >= dmin - 0.01, (a, b)
         if spacing.closes(a, b) and (a, b) not in kern:  # left alone: no further apart than n + P
@@ -153,7 +156,8 @@ def test_closing_only_moves_punctuation_after_letters_and_figures():
 def test_closing_at_the_logo_weight():
     """S 54, the normal cut, CRNR 100, font units: n. (and n-) 66.5 apart; the closing kerns match the review's
     simulation of the rule (r. -100, 7. -98, f. -73, v. -63, k- -53). The ink distances after them are not d - kern
-    where the punctuation slides under an overhang and the nearest ink turns diagonal (f.: the arm at y 150, 212 -> 193)."""
+    where the punctuation slides under an overhang and the nearest ink is no longer beside it (f.: the period goes under
+    the bar, whose underside at y 150 is then nearest, 212 -> 193)."""
     kern = spacing.kerning(54)
     fu = {p: 2 * kern.get(p, 0.0) for p in [("r", "period"), ("seven", "period"), ("f", "period"), ("v", "period"),
                                             ("k", "hyphen"), ("n", "period"), ("n", "hyphen")]}
@@ -162,6 +166,18 @@ def test_closing_at_the_logo_weight():
                                 ("n", "hyphen"): 0.0}, abs=0.5)
     assert 2 * spacing.ink_distance("n", "period", 54) == pytest.approx(66.5, abs=0.5)
     assert 2 * spacing.ink_distance("r", "period", 54, kern=kern[("r", "period")]) == pytest.approx(166.9, abs=0.5)
+
+
+def test_closing_measures_n_with_its_own_kern():
+    """d_n is n + P with n + P's own kern: in the small cut n: is kerned apart (the colon's dots reach the n's
+    shoulder), and the closing pairs before the colon close toward that distance, not toward n: unkerned."""
+    S, op = 54, 11.68
+    kern = spacing.kerning(S, op)
+    assert kern[("n", "colon")] > 1
+    d_n = spacing.ink_distance("n", "colon", S, op, kern[("n", "colon")])
+    assert d_n == pytest.approx(spacing.min_gap(op), abs=0.01)
+    d = spacing.ink_distance("four", "colon", S, op, 0.0)
+    assert kern[("four", "colon")] == pytest.approx(-0.5 * (d - d_n), abs=1e-9)
 
 
 def test_kerning_at_the_logo_weight():
