@@ -3,7 +3,7 @@ against the oracle at every master, one point structure, heights, spacing and th
 import math
 
 import pytest
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 from betlab_font import build, contours, outline, reference, spacing, symbols
 
@@ -70,7 +70,7 @@ HOLES = {"zero": 1, "four": 1, "six": 1, "eight": 2, "nine": 1, "numbersign": 1,
 
 @pytest.mark.parametrize("name", NAMES)
 def test_outer_ccw_counters_cw(name):
-    """Outer contours counter-clockwise, counters clockwise; the & is three overlapping parts without counters of their
+    """Outer contours counter-clockwise, counters clockwise; the & is four overlapping parts without counters of their
     own (its counters are the space the parts leave between them)."""
     signs = [contours.signed_area(c) > 0 for c in contours.glyph_contours(name, 54, None)]
     assert signs.count(False) == HOLES.get(name, 0), signs
@@ -345,22 +345,39 @@ def _turns(ring, min_deg=4.0):
     return out
 
 
+def _main(g):
+    return max(g.geoms, key=lambda q: q.area) if hasattr(g, "geoms") else g
+
+
+def _upper(g):
+    return max((h for h in g.interiors if Polygon(h).area > 1e-6), key=lambda ring: ring.centroid.y)
+
+
+def _three_parts(S, op, r):
+    """The & as its three stroke parts alone (body, loop, leg), each rounded, united: the glyph before its upper
+    counter was filled (2026-12-10)."""
+    _, parts = symbols._make("ampersand", S, op)
+    p = reference.full_params(S, op, r)
+    g = reference._open(parts[0], p)
+    for q in parts[1:3]:
+        g = g.union(reference._open(q, p))
+    return _main(g)
+
+
 @pytest.mark.parametrize("op", [None, 0.73 * 16])
 @pytest.mark.parametrize("S", [32, 44, 54, 64, 72, 80])
-def test_ampersand_joins_leave_one_corner_in_the_loop(S, op):
-    """The & is three overlapping parts, each rounded on its own; the body and the leg run on along the loop past their
+def test_ampersand_joins_leave_no_corner_in_the_loop(S, op):
+    """The & is overlapping parts, each rounded on its own; the body and the leg run on along the loop past their
     joins, so no part's rounded end lies on the outline (2026-12-10: ending at the tangent points, their rounded ends
     and the loop's left two cusps of 135..159 degrees on the upper counter at CRNR 100, bumps at 24 px). The upper
-    counter keeps one corner, where the leg's and the body's inner edges cross (48 degrees), the same at every CRNR;
-    outside, around the joins, the outline has only the two crotches where the body and the leg leave the loop (the
-    same at every CRNR; the ends of the parts lie on the loop's edge and leave steps under 0.001 drawing units)."""
+    counter has no corner at any CRNR (the V where the leg's and the body's inner edges cross is filled: the next
+    test); outside, around the joins, the outline has only the two crotches where the body and the leg leave the loop
+    (the same at every CRNR; the ends of the parts lie on the loop's edge and leave steps under 0.001 drawing units)."""
     outer = {}
     for r in (0.0, 0.5, 1.0):
-        g = reference.glyph("ampersand", S, op, r)
-        g = max(g.geoms, key=lambda q: q.area) if hasattr(g, "geoms") else g
-        upper = max(g.interiors, key=lambda ring: ring.centroid.y)
-        turns = _turns(upper)
-        assert len(turns) == 1 and turns[0][2] == pytest.approx(48, abs=1), (r, turns)
+        g = _main(reference.glyph("ampersand", S, op, r))
+        upper = _upper(g)
+        assert not _turns(upper.simplify(0.01)), (r, _turns(upper.simplify(0.01)))
         x0, y0, x1, y1 = upper.bounds
         near = [(x, y, t) for x, y, t in _turns(g.exterior.simplify(0.01))
                 if x0 - 60 < x < x1 + 60 and y0 - 80 < y < (y0 + y1) / 2]
@@ -369,6 +386,64 @@ def test_ampersand_joins_leave_one_corner_in_the_loop(S, op):
         outer[r] = sorted((x, y) for x, y, _ in near)
     for r in (0.5, 1.0):
         assert all(math.dist(p, q) < 1 for p, q in zip(outer[r], outer[0.0])), outer
+
+
+@pytest.mark.parametrize("op", [None, 0.73 * 16])
+@pytest.mark.parametrize("S", [32, 44, 54, 64, 72, 80])
+def test_ampersand_upper_counter_is_the_loops_inner_circle(S, op):
+    """The & upper counter is the loop's inner circle (owner's choice 2026-12-10): within 0.5 drawing units of it both
+    ways at CRNR 0, 50 and 100. The three stroke parts alone leave a V under it, where the body's and the leg's inner edges,
+    tangent to the circle, cross (48 degrees; 5.3 / 3.8 / 2.7 drawing units out of the circle at S 32 / 54 / 80). The
+    fourth part fills that V and nothing else: the added ink is the area between the two tangents and the circle,
+    ri^2 (tan(g / 2) - g / 2) for the V's turn g, all of it inside the V, and the outline outside (its ring point for
+    point, so the spacing and the kerning, which read it, the kerning simplified, stay as they were) and the lower
+    counter are the three parts'. The comparison isolates the fill: it holds whatever the three stroke parts are."""
+    Cu, ru, t = symbols.amp_loop(S)
+    ri = ru - t / 2
+    circle = Point(Cu).buffer(ri, quad_segs=256).exterior
+    for r in (0.0, 0.5, 1.0):
+        g = _main(reference.glyph("ampersand", S, op, r))
+        assert _upper(g).hausdorff_distance(circle) <= 0.5, r
+        old = _three_parts(S, op, r)
+        (v,) = _turns(_upper(old))  # the V: the three parts' only corner on the upper counter
+        gap = math.radians(abs(v[2]))
+        assert math.dist(v[:2], Cu) == pytest.approx(ri / math.cos(gap / 2), abs=0.05)
+        added = g.difference(old)
+        assert added.area == pytest.approx(ri ** 2 * (math.tan(gap / 2) - gap / 2), rel=0.02), r
+        # outside the V only hairline slivers between two samplings of the circle (0.001 drawing units square)
+        assert added.difference(Point(v[:2]).buffer(ri * math.tan(gap / 2) + 0.1)).area < 0.01, r
+        assert old.difference(g).area < 0.01, r
+        # the outer ring point for point: the kerning simplifies it, and a re-started ring moved q&'s kern by a unit
+        assert list(g.exterior.coords) == list(old.exterior.coords), r
+        lower = min(g.interiors, key=lambda ring: ring.centroid.y)
+        assert lower.hausdorff_distance(min(old.interiors, key=lambda ring: ring.centroid.y)) < 0.01, r
+
+
+@pytest.mark.parametrize("S,r", [(33, 7e-15), (32.25, 1e-15), (32, 7e-15), (47.5, 3e-15)])  # 47.5: a speck hole highest
+def test_ampersand_counter_fill_survives_specks(S, r):
+    """A corner radius of a few 1e-15 leaves specks of 1e-28 drawing units square after the opening, as parts or as
+    holes, on main too (Codex review 2026-12-10): the oracle still adds the fill to the one outline, the two real
+    counters stay, and the upper one is the inner circle."""
+    g = reference.glyph("ampersand", S, None, r)
+    assert g.is_valid and g.geom_type == "Polygon"
+    assert len([h for h in g.interiors if Polygon(h).area > 1e-6]) == 2
+    Cu, ru, t = symbols.amp_loop(S)
+    assert _upper(g).hausdorff_distance(Point(Cu).buffer(ru - t / 2, quad_segs=256).exterior) <= 0.5
+
+
+@pytest.mark.parametrize("crnr", [0, 100])
+@pytest.mark.parametrize("fs", [16, 56])
+@pytest.mark.parametrize("S", [32, 54, 80])
+def test_compiled_ampersand_upper_counter_is_round(built, S, fs, crnr):
+    """In the compiled font the & upper counter stays within 1 drawing unit of the loop's inner circle both ways (the
+    glyf table's rounding and the curves included; the unfilled V reached 2.7 .. 5.3 out of it)."""
+    inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
+    op = None if fs >= reference.NORMAL_FS else 0.73 * fs
+    Cu, ru, t = symbols.amp_loop(S)
+    x0 = reference.glyph("ampersand", S, op, crnr / 100).bounds[0]  # outline_of moves the ink to x = 0
+    circle = Point(Cu[0] - x0, Cu[1]).buffer(ru - t / 2, quad_segs=256).exterior
+    upper = _upper(_main(outline_of(inst, "ampersand", unscale=2.0)))
+    assert upper.hausdorff_distance(circle) <= 1.0
 
 
 def test_ampersand_is_flagged_as_overlapping(built):

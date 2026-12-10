@@ -197,20 +197,55 @@ def _circle_fillet(center: Point, R: float, y: float, c: float, above: bool) -> 
     return o, (o[0], y), (center[0] + (o[0] - center[0]) * k, center[1] + (o[1] - center[1]) * k)
 
 
-def _e(p: dict) -> list[Contour]:
-    """Ring (outer circle, elliptical counter) + bar; below the bar the right half is open and the lower stroke runs
-    out as a level arm from the ring's bottom to x = 2 Rr, cut vertically.
+E_CURL_PIECES = 1  # cubics per arc of the e's curled stroke (its sweep phi runs 0.11..67.2 degrees over the masters:
+# down to 0.11 where the small cut's 1 px floor leaves it nearly level, S 80, EBAR -10 at h 11.68)
 
-    The upper counter is a hole. The lower counter opens to the right above the arm, so its edge belongs to the
-    outer contour: bar underside -> fillet onto the outer circle -> round the circle to its bottom -> arm bottom ->
-    the arm end's two fillets -> arm top -> the counter ellipse from its bottom back to the bar underside. The arm's
-    top is the ellipse's bottom tangent (both at y = e_tb), so the arm meets the counter without a corner, as its
-    bottom meets the outer circle. The structure does not depend on the weight, size, corner rounding or bar height.
+
+def _cut_fillets(centre: Point, a_end: float, r_out: float, r_in: float, c: float, offset: float = 0.0) -> tuple:
+    """Fillets of radius c at the two corners of a stroke end cut straight across a stroke between the circles
+    r_in < r_out about `centre`. Built in the cut's own frame: x along the direction a_end (degrees), y its
+    counter-clockwise normal, the cut the level line y = offset with the ink below it and the stroke on the side
+    x > 0. A cut along the radius at angle a_end is offset 0; the vertical cut x = centre + d of a stroke below the
+    centre is a_end -90, offset d. Returns ((fillet centre, point on the cut, point on the circle) on the outer circle,
+    the same on the inner circle)."""
+    a = math.radians(a_end)
+    u, n = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+
+    def back(q: Point) -> Point:
+        return (centre[0] + q[0] * u[0] + q[1] * n[0], centre[1] + q[0] * u[1] + q[1] * n[1])
+    outer = _circle_fillet((0.0, 0.0), r_out, offset, c, above=False)
+    inner = _circle_fillet_out((0.0, 0.0), r_in, offset, c, above=False)
+    return tuple(map(back, outer)), tuple(map(back, inner))
+
+
+def _e(p: dict) -> list[Contour]:
+    """Ring (outer circle, elliptical counter) + bar; below the bar the right half is open and the lower stroke curls
+    up from the ring's bottom to x = 2 Rr, its end cut square to the stroke or vertically, as reference.E_END_CUT
+    says (reference._curl).
+
+    The upper counter is a hole. The lower counter opens to the right above the curl, so its edge belongs to the
+    outer contour: bar underside -> fillet onto the outer circle -> round the circle to its bottom -> the curl's outer
+    edge -> the end's two fillets and the cut between them -> the curl's inner edge -> the counter ellipse from its
+    bottom back to the bar underside. The curl's outer edge leaves the circle's bottom level, as its inner edge meets
+    the ellipse's bottom, so neither junction has a corner. The curl's sweep and radii change with every location;
+    its arcs keep E_CURL_PIECES cubics each, so the structure does not depend on the weight, size, corner rounding or
+    bar height.
     """
     S, R, c = p["S"], p["Rr"], p["corner"]
     C = (R, R)
     rx, ry = R - S, R - p["e_tb"]
-    T = p["e_tb"]
+    q = reference._curl(p)
+    T, rho, Cc = q["T"], q["rho"], q["centre"]
+    r_out, r_in = rho + T / 2, rho - T / 2
+    if reference.E_END_CUT == "vertical":  # the line x = 2 Rr, Rr right of the centreline circle's centre
+        fillets = _cut_fillets(Cc, -90.0, r_out, r_in, c, offset=R)
+    else:  # along the radius at the end
+        fillets = _cut_fillets(Cc, -90 + math.degrees(q["phi"]), r_out, r_in, c)
+    (o_o, line_o, circ_o), (o_i, line_i, circ_i) = fillets
+    a_o, a_i = _deg(circ_o, Cc), _deg(circ_i, Cc)
+    _check_fits(0.0, a_o + 90, "e curl outer edge")
+    _check_fits(0.0, a_i + 90, "e curl inner edge")
+    _check_fits(math.dist(Cc, line_i), math.dist(Cc, line_o), "e curl end cut")
     y_top, y_bot = R - p["bar"][0], R - p["bar"][1]  # bar top and underside (bar is y-down in params)
 
     def ellipse_deg_at(y: float, right: bool) -> float:
@@ -235,9 +270,11 @@ def _e(p: dict) -> list[Contour]:
     else:
         outer.curve_to(on_circle1, on_circle1, on_circle1).arc(C, R, a1, 90, pieces=1)
     outer = (outer.arc(C, R, 90, 180).arc(C, R, 180, 270)
-             .round_corner((2 * R, 0), (2 * R, T), c)
-             .round_corner((2 * R, T), (R, T), c)
-             .line_to((R, T))
+             .arc(Cc, r_out, -90, a_o, end=circ_o, pieces=E_CURL_PIECES)
+             .arc_to(line_o, o_o, pieces=1)
+             .line_to(line_i)
+             .arc_to(circ_i, o_i, pieces=1)
+             .arc(Cc, r_in, a_i, -90, end=(R, T), pieces=E_CURL_PIECES)
              .arc(C, rx, -90, t_end, ry=ry, end=start, pieces=2)
              .close())
 
