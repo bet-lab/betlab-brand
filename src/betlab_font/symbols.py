@@ -37,6 +37,7 @@ PCTW = 385.0  # % as wide as the m
 ATR, ATT = 385.0 / 2, FR  # @ as wide as the m, top on the round figure height
 QK = 0.27  # ? bowl radius: QK * FR + S / 4 (ink width 205)
 BRACEK = 0.485  # { } arm and nib: BRACEK * (R - 27 + 0.5) (ink width 172)
+AMP_LAP = 1.0  # & body and leg run on along the loop for this many stroke thicknesses (centreline), past their joins
 
 # name: character
 FIGURES = dict(zero="0", one="1", two="2", three="3", four="4", five="5", six="6", seven="7", eight="8", nine="9")
@@ -616,12 +617,17 @@ def _ampersand(k, p):
     l0, l1 = _ang(p_u, Cu), _ang(q, Cu)
     while l1 < l0:
         l1 += 2 * math.pi
-    segs = [("line", _ext(A, ta, 40), ta), ("arc", Cb, rb, a0, a1), ("line", p_b, _ext(p_u, p_b, 1.0))]
+    # the stroke crosses itself: drawn as overlapping contours, each part keeps its point structure at every weight.
+    # Each part is rounded on its own (`oracle`, the contours' fillets), so a part must not end where the stroke runs
+    # on: the body and the leg run on along the loop for AMP_LAP (2026-12-10; ending at the tangent points, the four
+    # rounded ends there left bumps on the upper counter and outside it). Their ends and the loop's lie inside ink.
+    lap = AMP_LAP * t / ru
+    segs = [("line", _ext(A, ta, 40), ta), ("arc", Cb, rb, a0, a1), ("line", p_b, p_u), ("arc", Cu, ru, l0, l0 + lap)]
     body = k.path_stroke(segs, t).intersection(
         k.box(-200, -200, A[0] + 200, A[1]).union(k.box(-200, A[1] - 1, A[0] - t, FR + 50)))
     loop = k.path_stroke([("arc", Cu, ru, l0, l1)], t)
-    leg = k.stroke([_ext(q, Pe, 1.0), _ext(Pe, q, 100)], t).intersection(k.box(-200, 0, A[0] + 200, FR + 50))
-    # the stroke crosses itself: drawn as overlapping contours, each part keeps its point structure at every weight
+    leg = k.path_stroke([("arc", Cu, ru, l1 - lap, l1), ("line", q, _ext(Pe, q, 100))], t).intersection(
+        k.box(-200, 0, A[0] + 200, FR + 50))
     return [body, loop, leg]
 
 
