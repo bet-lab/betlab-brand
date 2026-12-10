@@ -705,16 +705,24 @@ def overlapping(name: str) -> bool:
     return len(_make(base(name), 54.0, None)[1]) > 1
 
 
+def _one_part(g, error):
+    """The one polygon of g, specks dropped (under 1e-6 drawing units square: a corner radius of a few 1e-15 leaves
+    some of 1e-28 after the opening); more than one real part raises ValueError(error)."""
+    parts = [r for r in getattr(g, "geoms", [g]) if r.area > 1e-6]
+    if len(parts) != 1:
+        raise ValueError(error)
+    return parts[0]
+
+
 def _fill_counter(g, q):
     """g with the part q, which lies inside g's outline and joins its ink, added: only the counters change, the outer
     ring keeps its points and their order. The kerning measures that ring simplified (`spacing._placed`), and a ring
     re-noded by a union starts elsewhere and simplifies a little differently: it moved a kern across a rounding edge
     (q& at S 32, h 16, CRNR 0 by a font unit) though the outline was the same."""
+    g = _one_part(g, "a counter's fill needs one outline around it")
     if not Polygon(g.exterior).covers(q):
         raise ValueError("a counter's fill reaches out of the outline")
-    u = g.union(q)
-    if u.geom_type != "Polygon":
-        raise ValueError("a counter's fill must join the ink around it")
+    u = _one_part(g.union(q), "a counter's fill must join the ink around it")
     out = Polygon(g.exterior.coords, [r.coords for r in u.interiors])
     if not out.is_valid:
         raise ValueError("a counter's fill leaves an invalid glyph")

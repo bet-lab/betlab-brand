@@ -251,7 +251,7 @@ def _main(g):
 
 
 def _upper(g):
-    return max(g.interiors, key=lambda ring: ring.centroid.y)
+    return max((h for h in g.interiors if Polygon(h).area > 1e-6), key=lambda ring: ring.centroid.y)
 
 
 def _three_parts(S, op, r):
@@ -318,6 +318,18 @@ def test_ampersand_upper_counter_is_the_loops_inner_circle(S, op):
         assert list(g.exterior.coords) == list(old.exterior.coords), r
         lower = min(g.interiors, key=lambda ring: ring.centroid.y)
         assert lower.hausdorff_distance(min(old.interiors, key=lambda ring: ring.centroid.y)) < 0.01, r
+
+
+@pytest.mark.parametrize("S,r", [(33, 7e-15), (32.25, 1e-15), (32, 7e-15)])
+def test_ampersand_counter_fill_survives_specks(S, r):
+    """A corner radius of a few 1e-15 leaves specks of 1e-28 drawing units square after the opening, as parts or as
+    holes, on main too (Codex review 2026-12-10): the oracle still adds the fill to the one outline, the two real
+    counters stay, and the upper one is the inner circle."""
+    g = reference.glyph("ampersand", S, None, r)
+    assert g.is_valid and g.geom_type == "Polygon"
+    assert len([h for h in g.interiors if Polygon(h).area > 1e-6]) == 2
+    Cu, ru, t = symbols.amp_loop(S)
+    assert _upper(g).hausdorff_distance(Point(Cu).buffer(ru - t / 2, quad_segs=256).exterior) <= 0.5
 
 
 @pytest.mark.parametrize("crnr", [0, 100])
