@@ -590,17 +590,24 @@ def _dollar(k, p):
     return g.union(k.box(w / 2 - bw / 2, Fh - 1, w / 2 + bw / 2, Fh + e)).union(k.box(w / 2 - bw / 2, -e, w / 2 + bw / 2, 1))
 
 
+def amp_loop(S):
+    """The & upper loop at weight S: (centre, centreline radius, stroke thickness); its inner circle (radius r - t / 2)
+    is the upper counter."""
+    t = ref.K_SZ * Hh(S)
+    rbo, ruo = 0.29 * FF + t / 4, 0.22 * FF + t / 4
+    return (rbo + 0.04 * FF, FR - ruo), ruo - t / 2, t
+
+
 def _ampersand(k, p):
     """The standard & (skeleton measured on Futura, Avenir, Helvetica) in circles and straights, one stroke 0.85 H:
     arm tip -> into the lower bowl's right side -> round the bottom and the left -> the inner common tangent up to the
-    upper loop -> round the loop -> the leg from its lower left to the bottom right. Every join tangent, ends level."""
-    S = p["S"]
-    t = ref.K_SZ * Hh(S)
+    upper loop -> round the loop -> the leg from its lower left to the bottom right. Every join tangent, ends level.
+    The upper counter is the loop's inner circle (owner's choice 2026-12-10)."""
+    Cu, ru, t = amp_loop(p["S"])
     cap = FF
-    rbo, ruo = 0.29 * cap + t / 4, 0.22 * cap + t / 4
-    rb, ru = rbo - t / 2, ruo - t / 2
+    rbo = 0.29 * cap + t / 4
+    rb = rbo - t / 2
     Cb = (rbo, rbo)
-    Cu = (rbo + 0.04 * cap, FR - ruo)
     W = 0.92 * cap
     p_u, p_b = _internal_tangent(Cu, ru, Cb, rb, +1)
     if p_u[0] < Cu[0]:
@@ -628,7 +635,17 @@ def _ampersand(k, p):
     loop = k.path_stroke([("arc", Cu, ru, l0, l1)], t)
     leg = k.path_stroke([("arc", Cu, ru, l1 - lap, l1), ("line", q, _ext(Pe, q, 100))], t).intersection(
         k.box(-200, 0, A[0] + 200, FR + 50))
-    return [body, loop, leg]
+    # The upper counter is the loop's inner circle (owner's choice 2026-12-10). The body's and the leg's inner edges are
+    # tangent to that circle at l0 and l1 and cross below it, so the three parts alone leave a V under the counter
+    # (132 degrees inside, 3.8 drawing units out of the circle at S 54). A fourth part fills it: the annular sector
+    # between the inner circle and t/4 past the centreline, over the gap l1 .. l0 + 2 pi and on into the loop for half
+    # the run-on at each side. Its edges other than the inner circle lie inside the other parts' ink: the run-on inside
+    # the loop, the gap inside the body and the leg (each point at most 0.75 t past their inner edges). It is 0.75 t
+    # wide, more than twice the corner radius, so rounding it leaves the circle whole; its rounded corners on the circle
+    # lie under the loop. It is no fillet: the counter keeps the construction's own circle, with no new radius.
+    run = lap / 2
+    fill = k.pie(Cu, ru + t / 4, l1 - run, l0 + 2 * math.pi + run).difference(k.disc(Cu, ru - t / 2))
+    return [body, loop, leg, fill]
 
 
 def _at(k, p):
