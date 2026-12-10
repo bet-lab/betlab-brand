@@ -153,6 +153,10 @@ def test_closing_only_moves_punctuation_after_letters_and_figures():
     assert not spacing.closes("seven.tf", "comma") and not spacing.closes("one.tf", "period")  # tnum columns stay in line
     assert not spacing.closes("parenright", "period") and not spacing.closes("period", "period")
     assert not spacing.closes("r", "parenright") and not spacing.closes("period", "r") and not spacing.closes("r", "v")
+    # … ’ ” are the period's dots and the comma raised; the opening ‘ “ go before a word, not after a letter
+    assert spacing.closes("r", "ellipsis") and spacing.closes("t", "quoteright") and spacing.closes("f", "quotedblright")
+    assert not spacing.closes("r", "quoteleft") and not spacing.closes("f", "quotedblleft")
+    assert not spacing.closes("seven.tf", "ellipsis") and not spacing.closes("six.tf", "quoteright")
     kern = spacing.kerning(54)
     assert all(spacing.closes(a, b) for (a, b), k in kern.items() if k < 0)
     # a tabular figure keeps its opening kern before punctuation (the light small cut, square corners: 0: opens)

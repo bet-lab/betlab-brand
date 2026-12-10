@@ -178,6 +178,25 @@ def test_punctuation_closes_after_overhangs(built, wght, opsz, crnr):
         assert kerned[0][0].endswith(symbols.TABULAR) and kerned[1][1] >= plain[1][1], (text, kerned, plain)
 
 
+@pytest.mark.parametrize("wght,opsz,crnr", [(540, 56, 100), (320, 16, 0), (800, 24 / 0.73, 50), (440, 20, 25)])
+def test_ellipsis_closes_as_the_period(built, wght, opsz, crnr):
+    """… is the period's dots (2026-12-10): after every letter and proportional figure, and after the outer b of betlab,
+    HarfBuzz sets it as far in as the period. After a tabular figure it does not move in either."""
+    ttf = _ttf(built)
+
+    def kern(text, feats=None):
+        kerned = shape(ttf, text, wght, opsz, crnr, features=feats)
+        plain = shape(ttf, text, wght, opsz, crnr, features={**(feats or {}), "kern": False})
+        return (kerned[-1][1] - kerned[-2][1]) - (plain[-1][1] - plain[-2][1])
+
+    for x in "abcdefghijklmnopqrstuvwxyz0123456789":
+        assert kern(x + "…") == kern(x + "."), x
+    assert kern("betlab…") == kern("betlab.") < 0
+    assert kern("r…") < -10 and kern("7…") < -10
+    for x in "0123456789":
+        assert kern(x + "…", {"tnum": True}) >= 0, x
+
+
 @pytest.mark.kern_tables
 def test_kerning_feature_lists_the_same_pairs_at_every_master():
     pairs = build.kern_pairs()
