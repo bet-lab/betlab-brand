@@ -21,6 +21,9 @@ def test_axes_and_glyphs(built):
     figures = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
     assert f.getGlyphOrder() == build.GLYPH_ORDER == [".notdef", "space", *"abcdefghijklmnopqrstuvwxyz", *figures,
                                                       *sorted(symbols.PUNCT, key=lambda n: ord(symbols.PUNCT[n])),
+                                                      "degree", "periodcentered", "multiply", "endash", "emdash",
+                                                      "quoteleft", "quoteright", "quotedblleft", "quotedblright",
+                                                      "ellipsis",
                                                       *(n + ".tf" for n in figures),
                                                       "a.logo", "b.logo", "e.logo", "l.logo", "t.logo"]
 
@@ -30,7 +33,8 @@ def test_names_and_cmap(built):
     assert f["name"].getDebugName(1) == "betlab Sans"
     assert f.getBestCmap() == {0x20: "space", **{ord(ch): ch for ch in "abcdefghijklmnopqrstuvwxyz"},
                                **{ord(c): n for n, c in symbols.CHARS.items()}}
-    assert set(f.getBestCmap()) == set(range(0x20, 0x7F)) - set(range(0x41, 0x5B))  # printable ASCII but A-Z
+    typographic = {0xB0, 0xB7, 0xD7, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026}  # ° · × – — ‘ ’ “ ” …
+    assert set(f.getBestCmap()) == set(range(0x20, 0x7F)) - set(range(0x41, 0x5B)) | typographic  # ASCII but A-Z
     assert f["head"].unitsPerEm == 1000 and f["OS/2"].sxHeight == 530
     assert (f["hhea"].ascent, f["hhea"].descent, f["hhea"].lineGap) == (730, -265, 0)
     os2 = f["OS/2"]

@@ -38,6 +38,11 @@ ATR, ATT = 385.0 / 2, FR  # @ as wide as the m, top on the round figure height
 QK = 0.27  # ? bowl radius: QK * FR + S / 4 (ink width 205)
 BRACEK = 0.485  # { } arm and nib: BRACEK * (R - 27 + 0.5) (ink width 172)
 AMP_LAP = 1.0  # & body and leg run on along the loop for this many stroke thicknesses (centreline), past their joins
+# The typographic punctuation (owner review 2026-12-10, drawn at S 54 in the normal cut; the rules carry it over the
+# axes, docs/.../figures-punctuation "문장부호 10자"):
+EMW = 2 * WM + 40  # the em dash: two operators and 40 (528); the en dash is one operator (WM)
+ELLIPSIS = 40 / 54  # the ellipsis's gap between its dots as a share of S: the reviewed 40 at S 54
+DEG_RC = 70 - 0.4 * 54  # the degree ring's centreline radius: S 54's (outer 70, stroke 0.8 H); the stroke grows both ways
 
 # name: character
 FIGURES = dict(zero="0", one="1", two="2", three="3", four="4", five="5", six="6", seven="7", eight="8", nine="9")
@@ -46,8 +51,10 @@ PUNCT = dict(exclam="!", quotedbl='"', numbersign="#", dollar="$", percent="%", 
              colon=":", semicolon=";", less="<", equal="=", greater=">", question="?", at="@", bracketleft="[",
              backslash="\\", bracketright="]", asciicircum="^", underscore="_", grave="`", braceleft="{", bar="|",
              braceright="}", asciitilde="~")
-CHARS = {**FIGURES, **PUNCT}
-NAMES = list(FIGURES) + sorted(PUNCT, key=lambda n: ord(PUNCT[n]))  # the font's order: figures, then by code point
+TYPO = dict(degree="°", periodcentered="·", multiply="×", endash="–", emdash="—",
+            quoteleft="‘", quoteright="’", quotedblleft="“", quotedblright="”", ellipsis="…")
+CHARS = {**FIGURES, **PUNCT, **TYPO}
+NAMES = list(FIGURES) + sorted({**PUNCT, **TYPO}, key=lambda n: ord(CHARS[n]))  # figures, then by code point
 ROUND_TOP = {"zero", "two", "three", "eight", "nine"}  # stand at FR; the others at FF
 CUT = ("two", "three", "five", "question")  # bowls cut level like the c (cut_off)
 TABULAR = ".tf"  # suffix of the tabular figures (tnum)
@@ -654,6 +661,90 @@ def _at(k, p):
     return a.union(k.path_stroke(segs, S))
 
 
+# ---------------------------------------------------------------- typographic punctuation
+def _quote(k, S, left, x=0.0):
+    """The comma raised until its top is on the ascender (’); left mirrors it (‘): the comma is a parallelogram, so a
+    turn by 180 degrees would give the same shape. Returns (glyph, ink width)."""
+    w = S + 0.30 * (S + COMMA)  # the comma's ink width
+    k.tf = (-1, 1, x + w, H - S) if left else (1, 1, x, H - S)
+    g = _comma_shape(k, S)[0]
+    k.tf = (1, 1, 0.0, 0.0)
+    return g, w
+
+
+def _quoteright(k, p):
+    return _quote(k, p["S"], False)[0]
+
+
+def _quoteleft(k, p):
+    return _quote(k, p["S"], True)[0]
+
+
+QUOTE_INSET = math.sqrt(1 + 0.30 ** 2) + 0.30 - 1  # cot(a / 2) - 1, a the comma's acute corners (73.3 degrees)
+
+
+def _quotes(k, p, left):
+    """Two of them, their rounded inks 0.8 S apart, as the "'s stems: the comma's acute corners round QUOTE_INSET c in
+    from its sharp ink box on each side (c the corner radius), so the sharp boxes stand 0.8 S - 2 QUOTE_INSET c apart.
+    Linear between the masters (on_masters): c is a min() of S. The slanted sides leave more white than the boxes
+    (1.55 px at S 32, h 11.68), so the small cut needs no widening."""
+    S, rnd = p["S"], p["round"]
+    gap = on_masters(lambda s, h: 0.8 * s - 2 * QUOTE_INSET * ref.full_params(s, h, rnd)["corner"], S, p["opsz_h"])
+    g, w = _quote(k, S, left)
+    return g.union(_quote(k, S, left, w + gap)[0])
+
+
+def _quotedblright(k, p):
+    return _quotes(k, p, False)
+
+
+def _quotedblleft(k, p):
+    return _quotes(k, p, True)
+
+
+def _endash(k, p):
+    T = T_(p["S"])
+    return k.box(0, A - T / 2, WM, A + T / 2)
+
+
+def _emdash(k, p):
+    T = T_(p["S"])
+    return k.box(0, A - T / 2, EMW, A + T / 2)
+
+
+def _ellipsis(k, p):
+    """Three of the period's dots, ELLIPSIS S apart; the small cut keeps 1.3 px between them (small_white)."""
+    S = p["S"]
+    gap = on_masters(lambda s, h: max(ELLIPSIS * s, small_white(h)), S, p["opsz_h"])
+    return _dot(k, S).union(_dot(k, S, S + gap)).union(_dot(k, S, 2 * (S + gap)))
+
+
+def _periodcentered(k, p):
+    S = p["S"]
+    return _dot(k, S, 0, A - S / 2)
+
+
+def _multiply(k, p):
+    """The + turned 45 degrees (counter-clockwise) about its centre: its bar (T) runs up to the right, its stem (S)
+    down to the right."""
+    S, T, w = p["S"], T_(p["S"]), WM
+    c, s = math.cos(math.pi / 4), math.sin(math.pi / 4)
+    x0 = (w + S) / 2 * c  # the stem's ends reach furthest out (S > T)
+
+    def turned(x0_, y0_, x1_, y1_):  # a box about the centre, turned
+        return k.poly([(x0 + c * x - s * y, A + s * x + c * y) for x, y in
+                       ((x0_, y0_), (x1_, y0_), (x1_, y1_), (x0_, y1_))])
+    return turned(-w / 2, -T / 2, w / 2, T / 2).union(turned(-S / 2, -w / 2, S / 2, w / 2))
+
+
+def _degree(k, p):
+    """A ring of stroke 0.8 H on the centreline radius DEG_RC (S 54: outer radius 70), its top on the round figure
+    height."""
+    t = 0.8 * Hh(p["S"])
+    ro = DEG_RC + t / 2
+    return k.ring((ro, FR - ro), ro, ro - t)
+
+
 _BUILD = dict(zero=_zero, one=_one, two=_two, three=_three, four=_four, five=_five, six=_six, seven=_seven,
               eight=_eight, nine=_nine, period=_period, colon=_colon, comma=_comma, semicolon=_semicolon,
               exclam=_exclam, question=_question, quotesingle=_quotesingle, quotedbl=_quotedbl, grave=_grave,
@@ -661,7 +752,9 @@ _BUILD = dict(zero=_zero, one=_one, two=_two, three=_three, four=_four, five=_fi
               asciicircum=_asciicircum, asciitilde=_asciitilde, slash=_slash, backslash=_backslash, bar=_bar,
               parenleft=_parenleft, parenright=_parenright, bracketleft=_bracketleft, bracketright=_bracketright,
               braceleft=_braceleft, braceright=_braceright, asterisk=_asterisk, numbersign=_numbersign,
-              percent=_percent, dollar=_dollar, ampersand=_ampersand, at=_at)
+              percent=_percent, dollar=_dollar, ampersand=_ampersand, at=_at, quoteright=_quoteright,
+              quoteleft=_quoteleft, quotedblright=_quotedblright, quotedblleft=_quotedblleft, endash=_endash,
+              emdash=_emdash, ellipsis=_ellipsis, periodcentered=_periodcentered, multiply=_multiply, degree=_degree)
 assert set(_BUILD) == set(CHARS)
 
 
@@ -670,10 +763,11 @@ def base(name: str) -> str:
     return name.removesuffix(TABULAR)
 
 
-def _make(name, S, opsz_h):
-    """(kit, parts): a glyph is one part or several overlapping ones (the & crosses itself)."""
+def _make(name, S, opsz_h, round=1.0):
+    """(kit, parts): a glyph is one part or several overlapping ones (the & crosses itself). `round` is the corner
+    rounding, which only “ ” place their parts by."""
     k = Kit()
-    g = _BUILD[base(name)](k, dict(S=S, opsz_h=opsz_h))
+    g = _BUILD[base(name)](k, dict(S=S, opsz_h=opsz_h, round=round))
     return k, (g if isinstance(g, list) else [g])
 
 
@@ -687,7 +781,7 @@ def oracle(name: str, S: float, opsz_h: float | None = None, round: float = 1.0)
     """The glyph as a dense polygon, its convex corners rounded by the corner radius (the lowercase oracle's way); the
     parts of an overlapping glyph each rounded, then united."""
     p = ref.full_params(S, opsz_h, round)
-    _, parts = _make(name, S, opsz_h)
+    _, parts = _make(name, S, opsz_h, round)
     g = ref._open(parts[0], p)
     for q in parts[1:]:
         g = g.union(ref._open(q, p))
@@ -705,7 +799,7 @@ def _canonical(name: str):
 def contours(name: str, S: float, opsz_h: float | None = None, round: float = 1.0):
     """Bezier contours with one point structure at every master (an overlapping glyph's parts one after another)."""
     p = ref.full_params(S, opsz_h, round)
-    k, parts = _make(name, S, opsz_h)
+    k, parts = _make(name, S, opsz_h, round)
     out = []
     for g, pieces in zip(parts, _canonical(base(name))):
         out += k.outline(g, p["corner"], pieces)[0]
