@@ -13,7 +13,7 @@ from shapely.ops import unary_union
 
 H = 365
 _P0 = dict(S=64, R=132.5, Rr=137, H=H, G=26, bar=(-25, 31), slot=18, tbar=(150, 215), tw_extra=0.5,
-           lw=None, x0=0, e_tb=None, a_S=None, corner=0)
+           lw=None, x0=0, e_tb=None, a_S=None, corner=0, px=0.0)
 _K = dict(bar=56 / 64, slot=0.36, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
 
 
@@ -35,7 +35,7 @@ def _hthick(S: float) -> float:
 
 
 def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> dict:
-    """Ratio-defined parameters (keys S, bar, slot, e_tb, lw, corner, tbar, G).
+    """Ratio-defined parameters (keys S, bar, slot, e_tb, lw, corner, tbar, G, px).
 
     PoC image coordinates, y down: `bar` = (top, bottom) offsets from the e circle centre
     (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
@@ -43,6 +43,9 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: floa
     rule, see the note on SMALL_H) and G >= 1.3 px on screen; between SMALL_H and NORMAL_H (40.88, font-size 56) the transition, the slot linear in
     h from its SMALL_H value down to the normal 0.36 S (never below) and G as at SMALL_H; None or
     >= NORMAL_H the normal cut.
+    `px` is one screen px in drawing units (H / h) up to SMALL_H, where the e's gap keeps it as a floor (e_curl), and
+    0 above: from h 24 up 1 px (15.2 at most) stays under the gap's cap (17.6 at least, S 80, EBAR -10), so the floor
+    never holds there and the transition keeps the normal cut's e.
     `round` scales the corner radius: 1 = the full fillets (the font's CRNR 100), 0 = sharp corners.
     `ebar` moves the e bar centre up by that many drawing units (the font's EBAR; negative = down), after its
     offset below the circle centre. The defaults reproduce the original formula exactly (the font's default is
@@ -50,15 +53,17 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: floa
     """
     k = _K; Hh = _hthick(S)
     bar_t = k["bar"] * Hh; off = k["bar_off"] * Hh - ebar
-    slot = k["slot"] * S; G = 26
+    slot = k["slot"] * S; G = 26; px = 0.0
     if opsz_h and opsz_h < NORMAL_H:
         h = min(opsz_h, SMALL_H)
         small_slot = max(slot, 1.3 * H / h); G = max(G, 1.3 * H / h)
         t = max(opsz_h - SMALL_H, 0) / (NORMAL_H - SMALL_H)
         slot = max(slot, (1 - t) * small_slot + t * slot)
+        if opsz_h <= SMALL_H:
+            px = H / opsz_h
     c = round * min(k["corner"] * S, 0.45 * bar_t, 0.45 * slot + 6)
     return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh,
-                lw=k["lw"] * S, corner=c, tbar=(150, 150 + 65 / 64 * Hh), G=G)
+                lw=k["lw"] * S, corner=c, tbar=(150, 150 + 65 / 64 * Hh), G=G, px=px)
 
 
 def e_levels(S: float, ebar: float = 0.0) -> tuple[float, float]:
@@ -83,7 +88,8 @@ def _b(x0, p):
     return box(x0, 0, x0 + S, cy).union(outer.difference(inner)), 2 * R
 
 
-E_GAP_CAP = 2 / 3  # the e's gap never takes more than this share of the lower counter's height (see e_curl)
+E_GAP_CAP = 2 / 3  # the e's gap takes at most this share of the lower counter's height (see e_curl) ...
+E_GAP_MAX = 0.995  # ... but for the small cut's 1 px floor, which may take up to this share (the stroke still rises)
 
 # How the e's curled end is cut; the oracle (_curl, _curl_band, e_gap_white) and the font outline (contours._e) both
 # read this one switch. "square" (owner decision 2026-12-10, "2·자름"): along the radius, square to the rising stroke.
@@ -107,7 +113,12 @@ def _curl(p: dict) -> dict:
     under the bar; the rising stroke's cut lowers its inner corner by (T/2)(1 - cos phi) more (e_gap_white). gap = G
     (the letter gap, which the small cut widens) but at most E_GAP_CAP of the lower counter's height (bar underside -
     T), which keeps the stroke rising where a low bar, a heavy weight and the small cut's wide G meet (S 80, EBAR -10
-    at h 11.68: G alone would put the end below the start).
+    at h 11.68: G alone would put the end below the start). In the small cut the gap keeps 1 px (p["px"]) over that
+    cap, as every white does (checks.verdict), up to E_GAP_MAX of the counter: the stroke then rises less than a third
+    of the counter, under 0.5 px at those sizes, and the e nears the old level arm, which kept the whole counter. Only
+    where the counter itself is barely 1 px (EBAR -10 from S 72.25 at the smallest size) does the gap fall under it;
+    E_GAP_MAX puts that past the e source at S 72 (build.E_WEIGHTS), so the font's e between S 64 and 72 keeps the
+    floor. e_gap_term names the term that holds.
 
     E_END_CUT "vertical" instead cuts the end on x = 2 Rr with its inner corner the gap below the bar: the inner edge
     (radius rho - T/2) passes through (2 Rr, bar underside - gap).
@@ -119,7 +130,7 @@ def _curl(p: dict) -> dict:
     T = p["e_tb"] or p["S"]
     y_bot = Rr - p["bar"][1]
     counter = y_bot - T
-    gap = min(p["G"], E_GAP_CAP * counter)
+    gap = min(p["G"], max(E_GAP_CAP * counter, min(p["px"], E_GAP_MAX * counter)))
     h = counter - gap
     if E_END_CUT == "vertical":
         rho = (Rr * Rr + h * h) / (2 * h) + T / 2  # the inner edge through (2 Rr, T + h)
@@ -146,6 +157,17 @@ def e_curl(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> dict:
     """The e's curled lower stroke at weight S, optical size opsz_h and EBAR `ebar` (see _curl); it does not depend on
     the corner rounding."""
     return _curl(full_params(S, opsz_h, 1.0, ebar))
+
+
+def e_gap_term(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> str:
+    """Which term of the e's gap holds (see _curl): "G" (the letter gap), "cap" (E_GAP_CAP of the lower counter),
+    "px" (the small cut's 1 px floor) or "max" (E_GAP_MAX of the counter, the floor's limit). The gap folds where
+    the term changes, a crease no interpolation between the font's sources follows."""
+    p = full_params(S, opsz_h, 1.0, ebar)
+    counter = _P0["Rr"] - p["bar"][1] - (p["e_tb"] or p["S"])
+    terms = {"G": p["G"], "cap": E_GAP_CAP * counter, "px": p["px"], "max": E_GAP_MAX * counter}
+    gap = _curl(p)["gap"]
+    return next(k for k in ("G", "cap", "px", "max") if abs(terms[k] - gap) < 1e-9)
 
 
 def e_gap_white(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> float:

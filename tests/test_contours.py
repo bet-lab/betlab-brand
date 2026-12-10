@@ -169,12 +169,13 @@ def test_e_end_cut_switch(monkeypatch, S, op, r):
 
 def test_e_follows_the_letter_gap_below_h18():
     """The e's gap is the letter gap G: the same e at h 24 as in the normal cut; at the small masters (G > 26) only
-    the curl moves, to the gap min(G, 2/3 of the lower counter)."""
+    the curl moves, to the gap min(G, max(2/3 of the lower counter, min(1 px, 0.995 of it)))."""
     for S in build.WEIGHTS:
         assert contours.glyph_contours("e", S, 24, 1.0, 4.0) == contours.glyph_contours("e", S, None, 1.0, 4.0)
         for op in (0.73 * 16, 16):
             q, G = reference.e_curl(S, op, 4.0), reference.params(S, op)["G"]
-            assert G > 26 and q["gap"] == pytest.approx(min(G, 2 / 3 * q["counter"]))
+            floor = min(365 / op, reference.E_GAP_MAX * q["counter"])
+            assert G > 26 and q["gap"] == pytest.approx(min(G, max(2 / 3 * q["counter"], floor)))
             assert contours.glyph_contours("e", S, op, 1.0, 4.0) != contours.glyph_contours("e", S, None, 1.0, 4.0)
 
 

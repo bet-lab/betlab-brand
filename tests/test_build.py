@@ -103,10 +103,9 @@ def _opsz(h: float) -> float:
 @pytest.mark.parametrize("S", GRID_S)
 def test_small_sizes_keep_white_open(built, S, h):
     """Spec check on the built font: up to h 41 (small cut and transition) the e's gap (below the bar, above the
-    curl's end) and every letter gap are >= 1 px at the default EBAR. Tightest: S 80 at h 12, 1.005 px (the oracle's
-    sharp-cornered gap is 0.91 px at h 12 itself, test_reference.E_GAP_UNDER_1PX; the font at h 12 sits between its
-    h 11.68 and h 16 masters, whose wider G it blends). With the old slot's jump to the normal cut above h 24 the slot
-    was 0.74 px at h 30 (S 32)."""
+    curl's end) and every letter gap are >= 1 px at the default EBAR (the e's gap keeps 1 px over its 2/3 cap in the
+    small cut, reference.e_curl). With the old slot's jump to the normal cut above h 24 the slot was 0.74 px at h 30
+    (S 32)."""
     inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h))
     px = h / 730  # px per font unit at wordmark height h
     assert e_slot(inst) * px >= 1.0
@@ -235,27 +234,24 @@ class _GlyphSetFont:
         return self.gs
 
 
-def _capped(S, opsz_h, ebar):
-    """Whether the e's gap is held by its cap (2/3 of the lower counter, reference.E_GAP_CAP) rather than G."""
-    return reference.e_curl(S, opsz_h, ebar)["gap"] < reference.params(S, opsz_h)["G"] - 1e-9
-
-
 def _across_the_cap(S, opsz_h, ebar):
-    """Whether (S, EBAR) lies in a cell of the e's source grid (E_WEIGHTS x EBAR_SOURCES) that the cap's crease
-    crosses: the gap is min(G, cap), a fold no interpolation between the cell's corners follows."""
+    """Whether (S, EBAR) lies in a cell of the e's source grid (E_WEIGHTS x EBAR_SOURCES) that a crease of the gap
+    crosses: the gap is min(G, max(cap, min(1 px, max))) (reference.e_gap_term), folds no interpolation between the
+    cell's corners follows."""
     ws, es = sorted(set(build.E_WEIGHTS) | set(build.WEIGHTS)), sorted(build.EBAR_SOURCES)
     i = min(max(bisect.bisect_right(ws, S), 1), len(ws) - 1)
     j = min(max(bisect.bisect_right(es, ebar), 1), len(es) - 1)
-    corners = {_capped(s, opsz_h, b) for s in ws[i - 1:i + 1] for b in es[j - 1:j + 1]}
-    return len(corners | {_capped(S, opsz_h, ebar)}) > 1
+    corners = {reference.e_gap_term(s, opsz_h, b) for s in ws[i - 1:i + 1] for b in es[j - 1:j + 1]}
+    return len(corners | {reference.e_gap_term(S, opsz_h, ebar)}) > 1
 
 
 @pytest.mark.parametrize("fs", [fs for fs, _ in build.OPSZ_MASTERS])
 def test_e_follows_reference_along_ebar(built, fs):
     """The e against the oracle over S 32..80, CRNR 0/50/100 and EBAR -10..16 at each opsz master: within 1 drawing
-    unit (measured 0.87: scripts/measure_e_sources.py gives 0.42 before the glyf table rounds to whole font units),
-    but for the grid cells the gap cap's crease crosses (_across_the_cap), within 2.5 (measured 2.11: S 60, CRNR 0,
-    EBAR -8 at h 16, 0.09 px there; in the normal cut 1.34 on this grid, 1.63 at S 66.5, EBAR -6.25 between its samples)."""
+    unit (measured 0.77: scripts/measure_e_sources.py gives 0.42 before the glyf table rounds to whole font units),
+    but for the grid cells a crease of the gap crosses (_across_the_cap), within 2.5 (measured 1.83 on this grid: S 53,
+    CRNR 0, EBAR -2 at h 11.68; 2.11 at S 60.25, CRNR 0, EBAR -7.75 at h 16 between its samples, 0.09 px there; in the
+    normal cut 1.34 on this grid, 1.63 at S 66.5, EBAR -6.25)."""
     ttf = built.with_suffix(".ttf")
     op = dict(build.OPSZ_MASTERS)[fs]
     worst = {False: (0.0, None), True: (0.0, None)}
@@ -292,14 +288,15 @@ def test_e_is_the_same_from_h_24(built):
     does not change with the size. The font blends its h 16 and h 24 masters linearly in font-size, so its e is the
     normal cut's only from the h 24 master up (at h 18.25 it is still up to 3.02 drawing units off the oracle:
     test_e_between_the_opsz_masters): font-size 32.88 (the h 24 master), 41 and 56 within 1 font unit of each other,
-    only its place in the advance moves (the glyf table rounds the points after that fractional shift). At the smallest master G is 40.6 and
-    the curl ends lower, but at S 80, where the cap holds the gap at 26.9 there (and 26 in the normal cut)."""
+    only its place in the advance moves (the glyf table rounds the points after that fractional shift). At the smallest master the gap is
+    wider and the curl ends lower: G 40.6, and at S 80, where the 2/3 cap would hold it at 26.9, the 1 px floor 31.25
+    (26 in the normal cut)."""
     ttf = built.with_suffix(".ttf")
     for S in (32, 54, 80):
         shapes = [outline_of(instance(ttf, 10 * S, fs), "e") for fs in (24 / 0.73, 41, 56)]
         assert all(shape.boundary.hausdorff_distance(shapes[-1].boundary) <= 1.0 for shape in shapes)
         small = outline_of(instance(ttf, 10 * S, 16), "e").boundary.hausdorff_distance(shapes[-1].boundary)
-        assert small > 4.0 if S < 80 else small <= 4.0, (S, small)
+        assert small > 4.0, (S, small)
 
 
 def test_ebar_changes_only_e(built):
@@ -319,17 +316,11 @@ def test_ebar_changes_only_e(built):
 @pytest.mark.parametrize("h", [12, 16, 24, 30, 36])
 @pytest.mark.parametrize("S", [S for S in GRID_S if S <= 70])
 def test_small_sizes_keep_white_open_at_ebar_ends(built, S, h, ebar):
-    """The e's gap stays open (>= 1 px) at the EBAR ends up to S 70, the editor's heaviest weight, but for a low bar
-    at the smallest sizes: the curl rises by the lower counter less the gap, and the gap is at most 2/3 of the counter
-    (reference.E_GAP_CAP, owner decision 2026-12-10), so at EBAR -10 it is under 1 px at h 12 from S 59
-    (test_reference.E_GAP_UNDER_1PX): 0.90 px at S 64. (At the default EBAR test_small_sizes_keep_white_open covers
-    S 72 and 80.)"""
+    """The e's gap stays open (>= 1 px) at the EBAR ends up to S 70, the editor's heaviest weight: in the small cut it
+    keeps 1 px over its 2/3 cap (reference.e_curl), which alone would leave 0.90 px at S 64, EBAR -10, h 12. (At the
+    default EBAR test_small_sizes_keep_white_open covers S 72 and 80.)"""
     inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h), 100, ebar)
-    px = e_slot(inst) * h / 730
-    if (S, h, ebar) == (64, 12, -10):
-        assert 0.85 <= px < 1.0 and reference.e_gap_white(S, h, ebar) * h / 365 < 1.0
-    else:
-        assert px >= 1.0
+    assert e_slot(inst) * h / 730 >= 1.0
 
 
 def test_static_skips_axes_the_font_lacks(built, tmp_path):

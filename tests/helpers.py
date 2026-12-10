@@ -8,7 +8,7 @@ from fontTools.pens.recordingPen import replayRecording
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from shapely import affinity
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
 from betlab_font import build, reference
@@ -168,8 +168,7 @@ def reference_gaps(S: float, opsz_h: float | None = None, text: str = "betlab") 
 
 
 def e_slot(font: TTFont) -> float:
-    """The e's gap (font units): the white between the bar's underside and the highest point of the curled lower
-    stroke's end, measured straight up from that point (slot_of)."""
+    """The e's gap (font units): the shortest white from the curled lower stroke's end to the bar above it (slot_of)."""
     return slot_of(_ink(font, "e"))
 
 
@@ -188,23 +187,24 @@ def slot_of(ink: Polygon) -> float:
     """The e's gap (as in `e_slot`) of an e given as its ink, y up, in any units and placed anywhere.
 
     Right of the ring's centre and below its middle the ink holds the curled stroke (from the baseline) and, when the
-    bar sits low, the bar and the circle above the gap; the curl is the part that reaches the bottom. The bar's
-    underside is level, so the shortest white from the curl to the bar runs straight up from the curl's highest
-    point; a probe there must cross white only up to the bar, so a closed gap cannot pass."""
+    bar sits low, the bar and the circle above the gap; the curl is the part that reaches the bottom. The gap is the
+    shortest white from the curl to the ink above its highest point (the bar, and the ring beyond the bar's end):
+    straight up to the bar's level underside where the end lies under the bar. Where the end reaches past the bar's
+    end (sharp corners and a nearly level end, when the small cut's 1 px floor holds the gap: S 80, EBAR -10 at
+    h 11.68), it runs diagonally to the bar's corner, wider than the drop to the bar's level (reference.e_gap_white),
+    where a probe straight up would miss the bar and meet the ring's top. A closed gap measures 0 and cannot pass."""
     x0, y0, x1, y1 = ink.bounds
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     parts = ink.intersection(box(cx + 0.01 * (x1 - x0), y0 - 1, x1 + 1, cy))
     curl = min(getattr(parts, "geoms", [parts]), key=lambda g: g.bounds[1])
     assert curl.bounds[1] <= y0 + 0.01 * (y1 - y0), f"no stroke along the bottom right of the ring: {curl.bounds}"
     top = curl.bounds[3]
-    xs = [x for x, y in curl.exterior.coords if y >= top - 1e-9]
-    xm = sum(xs) / len(xs)
     eps = 1e-6 * (y1 - y0)
-    hit = ink.intersection(LineString([(xm, top + eps), (xm, y1 + 1)]))
-    assert not hit.is_empty, f"nothing above the curl's top at x = {xm}"
-    under = hit.bounds[1]
-    assert under > top + eps, f"the gap is closed at x = {xm}"
-    return under - top
+    above = ink.intersection(box(cx + 0.01 * (x1 - x0), top + eps, x1 + 1, y1 + 1))
+    assert not above.is_empty, f"nothing above the curl's top at y = {top}"
+    gap = curl.distance(above)
+    assert gap > 2 * eps, f"the gap is closed at y = {top}"
+    return gap
 
 
 def reference_ink(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> Polygon:

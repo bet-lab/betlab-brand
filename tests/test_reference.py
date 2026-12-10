@@ -53,29 +53,52 @@ def test_e_curl_meets_the_ring_level():
 
 
 def test_e_gap_cap():
-    """The gap is G but at most 2/3 of the lower counter (E_GAP_CAP), so the stroke always rises by a third of the
-    counter at least: G alone would bend it down at S 80, EBAR -10 in the small cut (rise -14.2 at h 11.68). In the
-    normal cut the cap takes over only at a low bar: from about S 63 at EBAR -10 (S 64: 24.67), at S 80 from EBAR
-    about 2.6, never at EBAR 4."""
+    """The gap is G but at most 2/3 of the lower counter (E_GAP_CAP), so the stroke rises by a third of the counter
+    at least: G alone would bend it down at S 80, EBAR -10 in the small cut (rise -14.2 at h 11.68). In the normal
+    cut the cap takes over only at a low bar: from about S 63 at EBAR -10 (S 64: 24.67), at S 80 from EBAR about 2.6,
+    never at EBAR 4. In the small cut the gap keeps 1 px over the cap, up to E_GAP_MAX (0.995) of the counter
+    (test_e_gap_keeps_1px_in_the_small_cut)."""
     q = R.e_curl(80, 0.73 * 16, -10)
     G = R.params(80, 0.73 * 16)["G"]
     assert q["counter"] - G == pytest.approx(-14.2, abs=0.05)
-    assert q["gap"] == pytest.approx(2 / 3 * q["counter"]) and q["h"] == pytest.approx(q["counter"] / 3)
+    assert q["gap"] == pytest.approx(R.E_GAP_MAX * q["counter"]) and R.e_gap_term(80, 0.73 * 16, -10) == "max"
+    assert q["h"] == pytest.approx(0.13, abs=0.01)
+    q = R.e_curl(64, 16, -10)
+    assert R.e_gap_term(64, 16, -10) == "cap" and q["gap"] == pytest.approx(2 / 3 * q["counter"])
     assert R.e_curl(64, None, -10)["gap"] == pytest.approx(24.67, abs=0.01)
     for S in range(32, 81):
         assert R.e_curl(S, None, 4)["gap"] == 26
     assert R.e_curl(80, None, 2)["gap"] < 26 < R.e_curl(80, None, 3)["gap"] + 1e-9
 
 
+def test_e_gap_keeps_1px_in_the_small_cut():
+    """Up to h 24 the gap keeps 1 px (params px, H / h) where the 2/3 cap would take it under: from S 57 at EBAR -10,
+    S 62.75 at EBAR -2 and S 70.25 at EBAR 4 at h 11.68; at h 16 only at EBAR -10 from S 68.25; at most up to h 20.75
+    (S 80, EBAR -10, where 1 px meets the cap 17.59). The floor takes at most E_GAP_MAX of the counter, which it
+    reaches at EBAR -10 from S 72.25 at h 11.68 (S 73.5 at h 12): past the e source at S 72, so the font's e between
+    S 64 and 72 keeps the floor. Above h 24 it is 0 and never holds; the normal cut has no floor."""
+    def first(h, ebar, term):
+        return next((S / 4 for S in range(128, 321) if R.e_gap_term(S / 4, h, ebar) == term), None)
+    assert [first(0.73 * 16, e, "px") for e in (-10, -2, 4, 10, 16)] == [57.0, 62.75, 70.25, 79.25, None]
+    assert [first(16, e, "px") for e in (-10, -2, 4)] == [68.25, None, None]
+    assert first(0.73 * 16, -10, "max") == 72.25 and first(12, -10, "max") == 73.5
+    assert R.e_gap_term(80, 20.7, -10) == "px" and R.e_gap_term(80, 20.8, -10) == "cap"
+    for h in (24, 30, None):
+        assert all(R.e_gap_term(S, h, -10) in ("G", "cap") for S in range(32, 81))
+    assert R.params(54, 24)["px"] == pytest.approx(365 / 24) and R.params(54, 24.01)["px"] == 0
+
+
 def test_e_follows_opsz_only_through_the_gap():
     """The e's gap is the letter gap G, which the small cut widens below h 18.25 (1.3 px); above that the e is the
-    same at every size, and below it only the curl changes."""
+    same at every size, and below it only the curl changes. (At a low bar the 1 px floor holds a heavy e's gap up to
+    h 20.75: test_e_gap_keeps_1px_in_the_small_cut.)"""
     for S in (32, 54, 80):
         for op in (18.25, 24, 30):
             assert R.glyph("e", S, op, ebar=4).symmetric_difference(R.glyph("e", S, None, ebar=4)).area < 1e-6
         for op in (11.68, 16):
             q, G = R.e_curl(S, op, 4), R.params(S, op)["G"]
-            assert G > 26 and q["gap"] == pytest.approx(min(G, 2 / 3 * q["counter"]))
+            floor = min(365 / op, R.E_GAP_MAX * q["counter"])
+            assert G > 26 and q["gap"] == pytest.approx(min(G, max(2 / 3 * q["counter"], floor)))
             assert R.glyph("e", S, op, ebar=4).symmetric_difference(R.glyph("e", S, None, ebar=4)).area > 1
 
 
@@ -89,9 +112,6 @@ def test_small_size_widens_slot_and_gap():
 
 
 GRID_H = [12, 16, 24, 26, 30, 36, 40, 40.88, 41, 48, None]
-# (S, h, EBAR) of the grids below where the e's gap is under 1 px (owner decision 2026-12-10: the curl rises by the
-# lower counter less the gap, at least a third of it): a heavy weight, a low bar and the smallest sizes.
-E_GAP_UNDER_1PX = {(80, 12, 4), (64, 12, -10), (70, 12, -10), (70, 16, -10)}
 
 
 @pytest.mark.parametrize("S", [32, 40, 48, 56, 64, 72, 80])
@@ -99,10 +119,9 @@ E_GAP_UNDER_1PX = {(80, 12, 4), (64, 12, -10), (70, 12, -10), (70, 16, -10)}
 def test_grid_passes(S, h):
     """Every white space >= 1 px at h px drawn with the cut for h (transition included); counters at large sizes.
     At the product's e bar (EBAR 4, build.EBAR_DEFAULT), passed explicitly: verdict's own default is the original
-    bar (0). One exception, E_GAP_UNDER_1PX: the e's curl needs a third of the lower counter to rise, so at S 80
-    the gap above its end is 0.91 px at h 12 (the old level arm left the whole counter, 1.33 px)."""
-    expected = [f"e 틈 {R.e_gap_white(S, h, B.EBAR_DEFAULT) * h / 365:.1f}px"] if (S, h, B.EBAR_DEFAULT) in E_GAP_UNDER_1PX else []
-    assert C.verdict(S, h, opsz_h=h, ebar=B.EBAR_DEFAULT) == expected
+    bar (0). The e's gap keeps 1 px over its 2/3 cap in the small cut (test_e_gap_keeps_1px_in_the_small_cut): at
+    S 80 the 2/3 cap alone would leave 0.91 px at h 12."""
+    assert C.verdict(S, h, opsz_h=h, ebar=B.EBAR_DEFAULT) == []
 
 
 def test_normal_cut_from_font_size_56():
@@ -155,21 +174,23 @@ def test_new_arguments_default_to_todays_values():
 @pytest.mark.parametrize("S", [32, 40, 48, 54, 56, 64, 70])
 @pytest.mark.parametrize("h", [12, 16, 24, 30, 36, 48, None])
 def test_grid_passes_at_ebar_ends(S, h, ebar):
-    """Up to S 70 (the editor's heaviest weight) every EBAR value passes the legibility checks, but for the e's gap
-    at the low end in the smallest sizes (E_GAP_UNDER_1PX: at EBAR -10 from S 59 at h 12, S 69 at h 16)."""
-    expected = [f"e 틈 {R.e_gap_white(S, h, ebar) * h / 365:.1f}px"] if (S, h, ebar) in E_GAP_UNDER_1PX else []
-    assert C.verdict(S, h, h, ebar) == expected
+    """Up to S 70 (the editor's heaviest weight) every EBAR value passes the legibility checks, the e's gap included:
+    the 2/3 cap alone would leave it under 1 px at EBAR -10 from S 59 at h 12 and S 69 at h 16, which the small
+    cut's 1 px floor keeps open."""
+    assert C.verdict(S, h, h, ebar) == []
 
 
-def test_e_gap_under_1px_only_at_a_low_bar_or_S_over_72():
-    """Where the e's gap falls under 1 px (sharp corners, the smallest white of the CRNR axis): at the font's smallest
-    size (h 11.68) from S 58 at EBAR -10, S 64 at EBAR -2 and S 72 at the default EBAR 4; at h 16 only from S 69 at
-    EBAR -10. With the old level arm the white was the whole lower counter (under 1 px only at S 77+ at EBAR -10)."""
+def test_e_gap_under_1px_only_above_S70_at_a_low_bar():
+    """Where the e's gap falls under 1 px (sharp corners, the smallest white of the CRNR axis): only where the lower
+    counter itself is barely 1 px, at EBAR -10 from S 72.25 at the font's smallest size (h 11.68) and from S 73.5 at
+    h 12, where the 1 px floor reaches E_GAP_MAX of the counter (0.84 px at S 80, h 11.68). The old level arm, which
+    kept the whole counter, was under 1 px from S 77 there."""
     def lightest(h, ebar):
-        return min((S / 2 for S in range(64, 161) if R.e_gap_white(S / 2, h, ebar) * h / 365 < 1.0), default=None)
-    assert [lightest(0.73 * 16, e) for e in (-10, -2, 4, 16)] == [58.0, 64.0, 72.0, None]
-    assert [lightest(16, e) for e in (-10, -2, 4)] == [69.0, None, None]
-    assert all(R.e_gap_white(S / 2, h, 4) * h / 365 >= 1.0 for S in range(88, 141) for h in (0.73 * 16, 12, 16, 24))
+        return min((S / 4 for S in range(128, 321) if R.e_gap_white(S / 4, h, ebar) * h / 365 < 1.0), default=None)
+    assert [lightest(0.73 * 16, e) for e in (-10, -2, 4, 16)] == [72.25, None, None, None]
+    assert [lightest(h, -10) for h in (12, 16, 18.25, 24)] == [73.5, None, None, None]
+    assert R.e_gap_white(80, 0.73 * 16, -10) * 0.73 * 16 / 365 == pytest.approx(0.84, abs=0.005)
+    assert all(R.e_gap_white(S / 2, h, 4) * h / 365 >= 1.0 for S in range(64, 161) for h in (0.73 * 16, 12, 16, 24))
 
 
 def test_ebar_range_is_inside_the_envelope_up_to_S70():

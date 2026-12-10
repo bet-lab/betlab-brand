@@ -4,8 +4,9 @@ Each candidate is the full masters (build.WEIGHTS x build.CORNERS at EBAR_DEFAUL
 EBAR_SOURCES x CORNERS, at one opsz master at a time (the e depends on the optical size through its gap, the letter
 gap G, below h 18.25). The e is interpolated with varLib's own VariationModel (on unrounded drawing-unit points) and
 compared with reference.glyph by Hausdorff distance over S 32..80, CRNR 0/50/100 and EBAR -10..16. The worst is
-reported apart for the grid cells the gap cap's crease crosses: the gap is min(G, 2/3 of the lower counter)
-(reference.E_GAP_CAP), a fold that no interpolation between a cell's corners follows.
+reported apart for the grid cells a crease of the gap crosses: the gap is min(G, max(2/3 of the lower counter,
+min(1 px in the small cut, 0.995 of the counter))) (reference.e_gap_term names the term that holds), folds that no
+interpolation between a cell's corners follows.
 
 Usage: uv run python scripts/measure_e_sources.py
 """
@@ -45,21 +46,17 @@ def _contours(points, like):
     return out
 
 
-def _capped(S, opsz_h, ebar):
-    return reference.e_curl(S, opsz_h, ebar)["gap"] < reference.params(S, opsz_h)["G"] - 1e-9
-
-
 def _across(S, opsz_h, ebar, weights, ebars):
-    """Whether (S, ebar) lies in a source-grid cell whose corners (or itself) fall on both sides of the cap's crease."""
+    """Whether (S, ebar) lies in a source-grid cell whose corners (or itself) fall on two sides of a gap crease."""
     i = min(max(bisect.bisect_right(weights, S), 1), len(weights) - 1)
     j = min(max(bisect.bisect_right(ebars, ebar), 1), len(ebars) - 1)
-    states = {_capped(s, opsz_h, b) for s in weights[i - 1:i + 1] for b in ebars[j - 1:j + 1]}
-    return len(states | {_capped(S, opsz_h, ebar)}) > 1
+    states = {reference.e_gap_term(s, opsz_h, b) for s in weights[i - 1:i + 1] for b in ebars[j - 1:j + 1]}
+    return len(states | {reference.e_gap_term(S, opsz_h, ebar)}) > 1
 
 
 def worst(e_weights, ebar_sources, opsz_h=None, weights=range(32, 81, 2), crnrs=(0, 50, 100),
           ebars=range(-10, 17, 2)):
-    """((away, at), (across, at), sources per opsz): the worst Hausdorff away from and across the cap's crease."""
+    """((away, at), (across, at), sources per opsz): the worst Hausdorff away from and across the gap's creases."""
     sources = {(S, c, build.EBAR_DEFAULT) for S in build.WEIGHTS for c in build.CORNERS}
     sources |= {(S, c, e) for S in e_weights for c in build.CORNERS for e in ebar_sources}
     sources = sorted(sources)
@@ -82,4 +79,4 @@ if __name__ == "__main__":
         for _, opsz_h in build.OPSZ_MASTERS:
             (d, at), (dx, atx), n = worst(e_weights, (-10, -2, 4, 10, 16), opsz_h)
             print(f"E_WEIGHTS {e_weights} at h {opsz_h}: {n} sources per opsz; worst {d:.3f} at S/CRNR/EBAR {at}, "
-                  f"in cells across the cap's crease {dx:.3f} at {atx}", flush=True)
+                  f"in cells across the gap's creases {dx:.3f} at {atx}", flush=True)

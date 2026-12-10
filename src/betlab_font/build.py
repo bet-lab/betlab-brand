@@ -83,8 +83,9 @@ CORNER_DEFAULT = 100
 # (owner decision 2026-12-05). The range keeps checks.verdict's large-size counters passing up to S 70, the
 # editor's heaviest weight (checks.ebar_room: at S 70 there is 11.38 of room down and 17.65 up). Heavier, the font
 # still draws it, but at S 72 EBAR -10 closes the lower opening below 0.45 S, and from about S 71.5 EBAR 16 the
-# upper counter. At the smallest sizes the low end costs the e's gap (reference._curl): from S 58 at EBAR -10 its
-# white falls below 1 px at h 11.68 (checks.verdict).
+# upper counter. At the smallest sizes the low end narrows the e's gap (reference._curl): its 2/3 cap gives way to the
+# small cut's 1 px floor (checks.verdict), which holds up to S 70; heavier at EBAR -10 the lower counter itself is
+# barely 1 px and the gap falls under it from S 72.25 at h 11.68 (0.84 px at S 80).
 EBAR_TAG, EBAR_NAME = "EBAR", "E Bar"
 EBAR_RANGE = (-10, 16)
 EBAR_DEFAULT = 4
@@ -96,8 +97,9 @@ EBAR_DEFAULT = 4
 # (scripts/measure_e_sources.py: Hausdorff, varLib's own model on unrounded points) over S 32..80, CRNR 0/50/100 and
 # EBAR -10..16 at each opsz master: with the weight masters alone the curl's end is 1.5 drawing units off (S 56,
 # CRNR 0, EBAR 6); with e-only weights every 8 (S 40, 56, 72 added) 0.42 (S 60, CRNR 0, EBAR 14). The one exception
-# is the crease where the gap's cap (reference.E_GAP_CAP) takes over from G: a crease no grid follows, so the cells
-# across it are up to 2.1 off (S 60.25, CRNR 0, EBAR -7.75 at h 16; 1.48 in the normal cut, S 66.5, EBAR -6.25). (The e with the old slot needed
+# is the gap's creases, where its term changes (reference.e_gap_term: G, the 2/3 cap, the small cut's 1 px floor):
+# creases no grid follows, so the cells across them are up to 2.1 off (S 60.25, CRNR 0, EBAR -7.75 at h 16; 2.04 at
+# the floor's crease at h 11.68; 1.48 in the normal cut, S 66.5, EBAR -6.25). (The e with the old slot needed
 # e-only opsz locations at h 18, 20 and 22 and sources on the slot's branch curve: 894 sources then.)
 E_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)
 EBAR_SOURCES = (-10, -2, 4, 10, 16)
