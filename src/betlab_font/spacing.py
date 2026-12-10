@@ -18,7 +18,8 @@ default e bar (EBAR 4); spacing does not follow EBAR.
   centred.
 - Glyphs are placed by the band's ink extremes; ink outside the band (descender tails) may reach past them.
 - Kerning opens: a pair whose inks come closer than `min_gap` is moved apart until they are exactly that far.
-- Kerning closes (owner decision 2026-12-10): low and middle punctuation P (CLOSE_BEFORE: . , : ; -) after a letter or
+- Kerning closes (owner decision 2026-12-10): low and middle punctuation P (CLOSE_BEFORE: . , : ; -, and … ’ ” whose
+  shapes are the period's dots and the comma raised; not the opening ‘ “, which go before a word) after a letter or
   proportional figure X (the outer end of the logo word too; not a tabular figure, whose column stays aligned, nor
   punctuation or symbols) sits under X's overhang, e.g. r. 267 font units of ink apart against n. 66.5 at S 54. With d
   the pair's ink distance after the spacing and the opening kern and d_n that of n + P at the same master, a pair with
@@ -39,7 +40,8 @@ from . import memo, reference, symbols
 DEPTH = 20  # side-white depth, drawing units (round 5)
 ALPHA = 0.6  # share of a lowercase side's own white the fit follows; the rest is the alphabet's mean (2026-12-10)
 KERN_RATIO = 0.6  # minimum ink distance in the normal cut, as a share of G (round 13)
-CLOSE_BEFORE = ("period", "comma", "colon", "semicolon", "hyphen")  # punctuation the closing kern moves (2026-12-10)
+CLOSE_BEFORE = ("period", "comma", "colon", "semicolon", "hyphen",  # punctuation the closing kern moves (2026-12-10)
+                "ellipsis", "quoteright", "quotedblright")  # the period's dots and the comma raised (2026-12-10)
 CLOSE_SHARE = 0.5  # share of the excess over n + P the closing kern takes away (2026-12-10)
 SMALL_PX = 1.3  # minimum ink distance in the small cut, px on screen (the small cut's rule for its other white)
 EBAR = 4  # the e bar spacing is measured at: the font's default (build.EBAR_DEFAULT)

@@ -178,6 +178,38 @@ def test_punctuation_closes_after_overhangs(built, wght, opsz, crnr):
         assert kerned[0][0].endswith(symbols.TABULAR) and kerned[1][1] >= plain[1][1], (text, kerned, plain)
 
 
+@pytest.mark.parametrize("wght,opsz,crnr", [(540, 56, 100), (320, 16, 0), (800, 24 / 0.73, 50), (440, 20, 25)])
+def test_ellipsis_closes_as_the_period(built, wght, opsz, crnr):
+    """… is the period's dots (2026-12-10): after every letter and proportional figure, and after the outer b of betlab,
+    HarfBuzz sets it as far in as the period. After a tabular figure it does not move in either."""
+    ttf = _ttf(built)
+
+    def kern(text, feats=None):
+        kerned = shape(ttf, text, wght, opsz, crnr, features=feats)
+        plain = shape(ttf, text, wght, opsz, crnr, features={**(feats or {}), "kern": False})
+        return (kerned[-1][1] - kerned[-2][1]) - (plain[-1][1] - plain[-2][1])
+
+    for x in "abcdefghijklmnopqrstuvwxyz0123456789":
+        assert kern(x + "…") == kern(x + "."), x
+    assert kern("betlab…") == kern("betlab.") < 0
+    assert kern("r…") < -10 and kern("7…") < -10
+    for x in "0123456789":
+        assert shape(ttf, x + "…", wght, opsz, crnr, features={"tnum": True})[0][0].endswith(symbols.TABULAR), x
+        assert kern(x + "…", {"tnum": True}) >= 0, x
+
+
+def test_closing_quote_closes_after_a_bold_six(built):
+    """’ ” take the closing kern too (2026-12-10). Their reference n’ is among the widest, so few pairs move: after the
+    bold 6 they do (wght 800, opsz 56, CRNR 0), not after the tabular 6."""
+    ttf = _ttf(built)
+    for q in "’”":
+        for feats, closes in (({}, True), ({"tnum": True}, False)):
+            kerned = shape(ttf, "6" + q, 800, 56, 0, features=feats)
+            plain = shape(ttf, "6" + q, 800, 56, 0, features={**feats, "kern": False})
+            k = kerned[1][1] - plain[1][1]
+            assert (k < 0) == closes, (q, feats, k)
+
+
 @pytest.mark.kern_tables
 def test_kerning_feature_lists_the_same_pairs_at_every_master():
     pairs = build.kern_pairs()
