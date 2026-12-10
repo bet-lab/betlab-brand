@@ -20,7 +20,7 @@ default e bar (EBAR 4); spacing does not follow EBAR.
 - Kerning opens: a pair whose inks come closer than `min_gap` is moved apart until they are exactly that far.
 - Kerning closes (owner decision 2026-12-10): low and middle punctuation P (CLOSE_BEFORE: . , : ; -) after a letter or
   figure X (the tabular figures and the outer end of the logo word too, not punctuation or symbols) sits under X's
-  overhang, e.g. r. 261 font units of ink apart against n. 68 at S 54. With d the pair's ink distance after the
+  overhang, e.g. r. 267 font units of ink apart against n. 66.5 at S 54. With d the pair's ink distance after the
   spacing and the opening kern and d_n that of n + P at the same master, a pair with d > d_n is moved CLOSE_SHARE
   (half) of the excess closer: kern - 0.5 (d - d_n), never closer than min_gap. The only negative kerns. Like any
   pair kern it shortens X's advance, as the review's simulation did: P and the rest of the line move together, so

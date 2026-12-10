@@ -265,10 +265,11 @@ def test_ampersand_joins_leave_one_corner_in_the_loop(S, op):
         x0, y0, x1, y1 = upper.bounds
         near = [(x, y, t) for x, y, t in _turns(g.exterior.simplify(0.01))
                 if x0 - 60 < x < x1 + 60 and y0 - 80 < y < (y0 + y1) / 2]
-        assert len(near) == 2 and all(abs(t) > 85 for _, _, t in near), (r, near)
-        outer[r] = sorted(v for x, y, _ in near for v in (x, y))
+        inward = -1 if g.exterior.is_ccw else 1  # a concave corner turns away from the ink's side
+        assert len(near) == 2 and all(inward * t > 85 for _, _, t in near), (r, near)
+        outer[r] = sorted((x, y) for x, y, _ in near)
     for r in (0.5, 1.0):
-        assert outer[r] == pytest.approx(outer[0.0], abs=1), outer
+        assert all(math.dist(p, q) < 1 for p, q in zip(outer[r], outer[0.0])), outer
 
 
 def test_ampersand_is_flagged_as_overlapping(built):

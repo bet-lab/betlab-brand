@@ -134,7 +134,7 @@ def test_kerning_brings_close_pairs_to_min_gap(S, op):
         assert spacing.closes(a, b), (a, b)
         d = spacing.ink_distance(a, b, S, op, 0.0)  # a closing pair needs no opening (d > d_n > min_gap)
         assert d > d_n[b]
-        half = -spacing.CLOSE_SHARE * (d - d_n[b])
+        half = -0.5 * (d - d_n[b])  # the owner's half, not read back from the code
         if spacing.ink_distance(a, b, S, op, half) >= dmin:  # always so far: a shift of x shortens a distance by x at
             assert k == pytest.approx(half, abs=1e-9), (a, b)  # most, so the half leaves (d + d_n) / 2 >= d_n >= dmin
         else:  # stopped at min_gap
