@@ -146,10 +146,10 @@ def metrics(name: str, S: float, opsz_h: float | None = None, round: float = 1.0
 
 def min_gap(opsz_h: float | None = None) -> float:
     """dmin, drawing units: KERN_RATIO * G (15.6) in the normal cut. In the small cut (h <= SMALL_H) 0.6 G would be
-    0.78 px, under 1 px, so it is SMALL_PX (1.3 px) there, the small cut's rule for the letter gaps (the e's gap has
-    its own 1 px floor where its lower counter allows, reference.e_curl); through the transition it runs linearly in h
-    (the font interpolates linearly in opsz between its h 24 and normal masters) from the h 24 value down to the
-    normal one."""
+    1.03 px at h 24 and 0.78 px where G is held at 1.3 px (below h 18.25), so SMALL_PX (1.3 px) controls throughout
+    the small cut, its rule for the letter gaps (the e's gap has its own 1 px floor where its lower counter allows,
+    reference.e_curl); through the transition it runs linearly in h (the font interpolates linearly in opsz between
+    its h 24 and normal masters) from the h 24 value down to the normal one."""
     normal = KERN_RATIO * 26
     if opsz_h is None or opsz_h >= reference.NORMAL_H:
         return normal

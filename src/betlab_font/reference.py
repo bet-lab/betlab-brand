@@ -44,12 +44,14 @@ TBAR_OLD = 65 / 64
 
 
 # Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the letter
-# gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut. `slot` is the old e's slot rule (0.36 S,
-# owner decision 2026-12-05; it was 1.3 px in the small cut and shrank linearly in h through the transition): the e
-# itself now opens to its curled lower stroke, whose end stays the letter gap G below the bar, at most E_GAP_CAP of the
-# lower counter and, in the small cut, at least 1 px where the counter allows (up to E_GAP_MAX of it; e_curl), and no
-# longer uses it; the c is opened at the old e's lower terminal height of the normal cut, and the corner radius keeps
-# its cap.
+# gaps >= 1.3 px on screen (G = max(26, 1.3 px), wider than 26 below h 18.25); from NORMAL_H (font-size 56) it is the
+# normal cut. `slot` is the old e's slot rule (0.36 S, owner decision 2026-12-05; in the small cut at least 1.3 px, and
+# through the transition it ran linearly in h from its h 24 value down to 0.36 S, so it shrank only where that floor
+# had widened it). The e no longer uses it: the e's construction gap below the bar (the end's centreline, _curl) is G,
+# at most E_GAP_CAP of the lower counter, and in the small cut at least 1 px over that cap, up to E_GAP_MAX of the
+# counter (S 80, h 16, EBAR -10: the cap 0.77 px, the gap 1.00 px); the visible gap at the square-cut tip is a little
+# less (e_gap_white). The c is opened at the old e's lower terminal height of the normal cut, and the corner radius
+# keeps its cap.
 SMALL_H = 24
 NORMAL_FS = 56
 NORMAL_H = 0.73 * NORMAL_FS  # 40.88
