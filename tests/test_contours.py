@@ -250,12 +250,13 @@ def test_round_letters_overshoot_both_ways_at_every_master(S, op, r):
 @pytest.mark.parametrize("r", ROUNDS)
 @pytest.mark.parametrize("op", [op for _, op in build.OPSZ_MASTERS])
 def test_overshoot_at_the_sparse_sources(op, r):
-    """The c-only sources (build.C_WEIGHTS) and the e at every EBAR source keep the same O."""
+    """The c-only sources (build.C_WEIGHTS, emitted at the default EBAR) and the e at every EBAR source keep the
+    same O."""
     for S in build.C_WEIGHTS:
-        _, y0, _, y1 = contours.to_polygon(contours.glyph_contours("c", S, op, r)).bounds
+        _, y0, _, y1 = contours.to_polygon(contours.glyph_contours("c", S, op, r, build.EBAR_DEFAULT)).bounds
         assert (y0, y1) == pytest.approx((-O, reference.X + O), abs=1e-6), S
     for S in build.E_WEIGHTS:
-        for ebar in (-10, -2, 4, 10, 16):
+        for ebar in build.EBAR_SOURCES:
             _, y0, _, y1 = contours.to_polygon(contours.glyph_contours("e", S, op, r, ebar)).bounds
             assert (y0, y1) == pytest.approx((-O, reference.X + O), abs=1e-6), (S, ebar)
 

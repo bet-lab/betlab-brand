@@ -140,6 +140,15 @@ def _bar_centre(mask, x: int) -> float:
     return (runs[1][0] + runs[1][1]) / 2
 
 
+def _lowest_ink(mask, path_d: str) -> int:
+    """Lowest inked pixel row (px from the top) in the columns under one exported letter path."""
+    import numpy as np
+
+    x0, _, x1, _ = _ink(path_d).bounds
+    rows = np.nonzero(mask[:, round(x0 * 200 / 730):round(x1 * 200 / 730)].any(axis=1))[0]
+    return int(rows.max())
+
+
 @pytest.mark.parametrize("engine", ENGINES)
 def test_ebar_preview_matches_export(page_for, built, engine):
     """At EBAR -10, 4 and 16 the export (harfbuzz) is the Python wordmark_svg at that ebar, and the preview (CSS
@@ -163,9 +172,15 @@ def test_ebar_preview_matches_export(page_for, built, engine):
         shots[eb] = (p, _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svg, "text"]))))
     x0, _, x1, _ = _ink(ET.fromstring(svgs[4]).findall(f"{SVG}path")[1].get("d")).bounds
     x = round((x0 + x1) / 2 * 200 / 730)  # the e's centre column, px
+    letters = {ch: ET.fromstring(svgs[4]).findall(f"{SVG}path")[i].get("d") for ch, i in (("b", 0), ("e", 1), ("a", 4))}
     bars = {}
     for eb, (p, text) in shots.items():
         drawn = {e2: _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svgs[e2], "svg"]))) for e2 in svgs}
+        # both captures reach below the baseline (row 200): the e's and a's round bottoms dip 9 font units (2.5 px)
+        # under it, under the b's flat foot, so neither image is cut at the 730-unit box
+        for mask in (text, drawn[eb]):
+            low = {ch: _lowest_ink(mask, d) for ch, d in letters.items()}
+            assert low["e"] >= 200 and low["a"] >= 200 and min(low["e"], low["a"]) > low["b"], (eb, low)
         bars[eb] = _bar_centre(text, x)
         assert bars[eb] == pytest.approx(_bar_centre(drawn[eb], x), abs=1.0), eb
         diff = {e2: int((text ^ m).sum()) for e2, m in drawn.items()}
