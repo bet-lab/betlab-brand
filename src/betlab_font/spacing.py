@@ -6,14 +6,25 @@ default e bar (EBAR 4); spacing does not follow EBAR.
 
 - Side white w(d) of a glyph: in each of the 265 rows of the x-height band (y = i + 0.5), the distance from the
   band's outermost ink on that side to the row's ink, cut at d; the mean over the rows (a row without ink counts d).
-- Each text glyph gets SB = h - w(DEPTH) on each side, so every pair has the white 2h. h is half the mean white of
+- Each lowercase letter gets SB = h - ALPHA w(DEPTH) - (1 - ALPHA) w_mean on each side (owner decision 2026-12-10:
+  the white is fitted 60 %; before, all of it, SB = h - w(DEPTH), which counted the white in the n's shoulder and set
+  the straight stems apart unevenly: nu 57, nn 70, un 83 font units at S 54). w_mean is the mean w(DEPTH) of the 52
+  sides of a..z at the same master (weight, cut and CRNR), so the mean sidebearing, the text's density, stays
+  h - w_mean as before. A pair's white is 2h + (1 - ALPHA)(wr_a + wl_b - 2 w_mean). h is half the mean white of
   betlab's five pairs (be, et, tl, la, ab) under the logo spacing; the small cut adds (G - 26) / 2.
 - Figures and symbols (docs/superpowers/specs/2026-12-06-betlab-sans-figures-punctuation-design.md) measure the white
   over their own band (a figure 0 .. its height, a symbol its ink's height) and keep SB >= h / 2, so a side with much
   white (1, 4, 7, brackets) is not pulled in. The tabular figures (tnum) share the widest figure's advance, ink
   centred.
 - Glyphs are placed by the band's ink extremes; ink outside the band (descender tails) may reach past them.
-- Kerning: a pair whose inks come closer than `min_gap` is moved apart until they are exactly that far.
+- Kerning opens: a pair whose inks come closer than `min_gap` is moved apart until they are exactly that far.
+- Kerning closes (owner decision 2026-12-10): low and middle punctuation P (CLOSE_BEFORE: . , : ; -) after a letter or
+  proportional figure X (the outer end of the logo word too; not a tabular figure, whose column stays aligned, nor
+  punctuation or symbols) sits under X's overhang, e.g. r. 267 font units of ink apart against n. 66.5 at S 54. With d
+  the pair's ink distance after the spacing and the opening kern and d_n that of n + P at the same master, a pair with
+  d > d_n is moved CLOSE_SHARE (half) of the excess closer: kern - 0.5 (d - d_n), never closer than min_gap. The only
+  negative kerns. Like any pair kern it shortens X's advance, as the review's simulation did: P and the rest of the
+  line move together, so P and the glyph after it keep their own spacing (no kern between them is added or changed).
 - The logo-spaced alternates (`reference.logo_name`) keep the wordmark's box spacing (`reference.sidebearings`).
 """
 import builtins
@@ -26,7 +37,10 @@ from shapely import affinity
 from . import memo, reference, symbols
 
 DEPTH = 20  # side-white depth, drawing units (round 5)
+ALPHA = 0.6  # share of a lowercase side's own white the fit follows; the rest is the alphabet's mean (2026-12-10)
 KERN_RATIO = 0.6  # minimum ink distance in the normal cut, as a share of G (round 13)
+CLOSE_BEFORE = ("period", "comma", "colon", "semicolon", "hyphen")  # punctuation the closing kern moves (2026-12-10)
+CLOSE_SHARE = 0.5  # share of the excess over n + P the closing kern takes away (2026-12-10)
 SMALL_PX = 1.3  # minimum ink distance in the small cut, px on screen (the small cut's rule for its other white)
 EBAR = 4  # the e bar spacing is measured at: the font's default (build.EBAR_DEFAULT)
 X_HEIGHT = 265
@@ -91,6 +105,13 @@ QUANTUM = 0.5  # one font unit (FONT_SCALE 2), drawing units
 
 
 @lru_cache(maxsize=None)
+def mean_white(S: float, opsz_h: float | None = None, round: float = 1.0) -> float:
+    """w_mean: the mean side white w(DEPTH) of the 52 sides of the lowercase a..z at this master."""
+    sides = [w for ch in reference.LETTERS for w in _white(ch, S, opsz_h, round)[:2]]
+    return sum(sides) / len(sides)
+
+
+@lru_cache(maxsize=None)
 def text_metrics(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0) -> tuple[float, float, float]:
     """(dx, LSB, advance) of text letter `ch`: draw the oracle outline shifted right by dx; LSB is measured to the
     band ink. dx is a whole number of font units (QUANTUM), so the font's rounding to whole units treats the outline
@@ -103,9 +124,11 @@ def text_metrics(ch: str, S: float, opsz_h: float | None = None, round: float = 
         dx = QUANTUM * builtins.round(((adv - (x1 - x0)) / 2 - x0) / QUANTUM)
         return dx, dx + x0, adv
     wl, wr, x0, x1 = _white(ch, S, opsz_h, round)
-    lsb, rsb = h - wl, h - wr
-    if ch not in reference.LETTERS:  # figures and symbols: no side closer than h / 2
-        lsb, rsb = max(lsb, h / 2), max(rsb, h / 2)
+    if ch in reference.LETTERS:  # the white fitted ALPHA of the way, the rest the alphabet's mean
+        rest = (1 - ALPHA) * mean_white(S, opsz_h, round)
+        lsb, rsb = h - ALPHA * wl - rest, h - ALPHA * wr - rest
+    else:  # figures and symbols: the whole white, no side closer than h / 2
+        lsb, rsb = max(h - wl, h / 2), max(h - wr, h / 2)
     dx = QUANTUM * builtins.round((lsb - x0) / QUANTUM)  # `round` here is the corner rounding
     return dx, dx + x0, lsb + (x1 - x0) + rsb
 
@@ -171,25 +194,72 @@ def ink_distance(a: str, b: str, S: float, opsz_h: float | None = None, kern: fl
     return pa.distance(affinity.translate(pb, adv + kern, 0))
 
 
+def _opening(a: str, b: str, S: float, opsz_h: float | None, round: float) -> float:
+    """The opening kern of a pair (drawing units, >= 0): 0 if its inks are min_gap apart already, else what moves the
+    right glyph away until they are exactly that far."""
+    target = min_gap(opsz_h)
+    pa, adv = _placed(a, S, opsz_h, round)
+    pb, _ = _placed(b, S, opsz_h, round)
+    if pb.bounds[0] + adv - pa.bounds[2] >= target or ink_distance(a, b, S, opsz_h, 0.0, round) >= target:
+        return 0.0
+    lo, hi = 0.0, 4 * reference.full_params(S, opsz_h)["G"]
+    for _ in range(16):  # to 4 G / 2^16 (< 0.003): the font rounds kerns up to whole units (0.5 drawing units)
+        mid = (lo + hi) / 2
+        if ink_distance(a, b, S, opsz_h, mid, round) >= target:
+            hi = mid
+        else:
+            lo = mid
+    return hi
+
+
+def closes(a: str, b: str) -> bool:
+    """Whether the closing kern can move the pair: punctuation of CLOSE_BEFORE after a letter or a proportional figure
+    (a logo alternate too). Not after a tabular figure: tnum keeps the decimal points of a column in line."""
+    if a.endswith(symbols.TABULAR):
+        return False
+    left = symbols.base(a.removesuffix(reference.LOGO_SUFFIX))
+    return b in CLOSE_BEFORE and (left in reference.LETTERS or left in symbols.FIGURES)
+
+
+def closing(a: str, b: str, S: float, opsz_h: float | None, kern: float, d_n: float, round: float = 1.0) -> float:
+    """The pair's kern after the closing rule, from its opening kern `kern` and d_n (the ink distance of n + b): the
+    excess of its ink distance over d_n taken away by CLOSE_SHARE, stopped at min_gap."""
+    d = ink_distance(a, b, S, opsz_h, kern, round)
+    if d <= d_n:
+        return kern
+    target = min_gap(opsz_h)
+    k = kern - CLOSE_SHARE * (d - d_n)
+    if ink_distance(a, b, S, opsz_h, k, round) >= target:
+        return k
+    lo, hi = k, kern  # at `kern` the inks are min_gap apart or more (the opening kern's rule)
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        if ink_distance(a, b, S, opsz_h, mid, round) >= target:
+            hi = mid
+        else:
+            lo = mid
+    return hi
+
+
 @memo.cache  # seeded by build.fill_kern_tables
 def kerning(S: float, opsz_h: float | None = None, names: tuple[str, ...] | None = None,
             round: float = 1.0) -> dict[tuple[str, str], float]:
-    """{(left, right): kern} for every pair of `pairs(names)` whose inks come closer than min_gap; kern (drawing units,
-    > 0) moves the right glyph away until they are min_gap apart."""
-    target = min_gap(opsz_h)
-    G = reference.full_params(S, opsz_h)["G"]
+    """{(left, right): kern} (drawing units) for every pair of `pairs(names)` the rule moves: kern > 0 moves the right
+    glyph away until a pair closer than min_gap is exactly that far (opening); kern < 0 moves the punctuation of
+    `closes` pairs toward the letter or figure (closing, measured after the opening)."""
     out = {}
     for a, b in pairs(names):
-        pa, adv = _placed(a, S, opsz_h, round)
-        pb, _ = _placed(b, S, opsz_h, round)
-        if pb.bounds[0] + adv - pa.bounds[2] >= target or ink_distance(a, b, S, opsz_h, 0.0, round) >= target:
+        k = _opening(a, b, S, opsz_h, round)
+        if k:
+            out[(a, b)] = k
+    d_n = {}  # n + P at this master, with its own kern
+    for a, b in pairs(names):
+        if not closes(a, b):
             continue
-        lo, hi = 0.0, 4 * G
-        for _ in range(16):  # to 4 G / 2^16 (< 0.003): the font rounds kerns up to whole units (0.5 drawing units)
-            mid = (lo + hi) / 2
-            if ink_distance(a, b, S, opsz_h, mid, round) >= target:
-                hi = mid
-            else:
-                lo = mid
-        out[(a, b)] = hi
+        if b not in d_n:
+            k_n = out[("n", b)] if ("n", b) in out else _opening("n", b, S, opsz_h, round)
+            d_n[b] = ink_distance("n", b, S, opsz_h, k_n, round)
+        k = closing(a, b, S, opsz_h, out.get((a, b), 0.0), d_n[b], round)
+        if k != out.get((a, b), 0.0):
+            out[(a, b)] = k
     return out

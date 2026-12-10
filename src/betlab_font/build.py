@@ -268,7 +268,9 @@ def _shortfall(a: str, b: str, S: float, opsz_h: float | None, round: float, ker
 @memo.cache  # seeded by fill_kern_tables
 def _kern_table(opsz_h: float | None, round: float) -> dict[tuple[str, str], dict[float, float]]:
     """{pair: {weight master: kern}} at one opsz and CRNR master, drawing units: the rule's kern at each weight
-    master, raised where the line between two masters falls short at KERN_CHECK."""
+    master, raised where the line between two masters falls short of min_gap at KERN_CHECK. A closing kern (< 0) is
+    checked the same way (it is nonzero, so at the quarters): the line between its masters is raised only if it would
+    bring the pair closer than min_gap; between the masters it closes by the line, not by the rule's half excess."""
     table = {pair: {S: spacing.kerning(S, opsz_h, round=round).get(pair, 0.0) for S in WEIGHTS} for pair in kern_pairs()}
     for (a, b), k in table.items():
         for lo, hi in zip(WEIGHTS, WEIGHTS[1:]):
@@ -454,7 +456,8 @@ def fill_kern_tables(jobs: int | None = None) -> None:
 
 
 def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.0) -> int:
-    """Kern of the pair, font units, rounded up so the inks stay at least min_gap apart. At the font's full master
+    """Kern of the pair, font units, rounded up so the inks stay at least min_gap apart (a closing kern, < 0, rounds
+    toward 0: it closes up to a font unit less). At the font's full master
     locations the kern table's value (the rule, raised so the font's interpolation between the masters keeps
     min_gap); a full master made anywhere else (e.g. for a static instance) is the rule's own design for that
     location: the rule's kern, as its metrics are the rule's (`master`). It is not the variable font's interpolated
@@ -470,7 +473,8 @@ def kern_value(a: str, b: str, S: float, opsz_h: float | None, round: float = 1.
 
 def features(S: float, opsz_h: float | None, round: float = 1.0) -> str:
     """Feature file of the full master at weight S and optical size opsz_h: calt sets the sequence LOGO_TEXT with
-    the logo alternates; kern moves the pairs of kern_pairs() apart by kern_value."""
+    the logo alternates; kern moves the pairs of kern_pairs() by kern_value (apart, or the punctuation of a closing
+    pair toward its letter or figure)."""
     sub = " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT)
     # an occurrence that shares its first b with the one before ("betlabetlab") starts after a substituted b.logo
     chained = logo_name(LOGO_TEXT[0]) + " " + " ".join(f"{ch}' lookup LOGO" for ch in LOGO_TEXT[1:])

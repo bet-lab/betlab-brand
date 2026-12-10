@@ -153,6 +153,31 @@ def test_sharp_corners_keep_one_px(built, S, h):  # Review Focus 4
     assert not short, short
 
 
+@pytest.mark.parametrize("wght,opsz,crnr", [(540, 56, 100), (320, 16, 0), (800, 24 / 0.73, 50), (440, 20, 25)])
+def test_punctuation_closes_after_overhangs(built, wght, opsz, crnr):
+    """The closing kerns as HarfBuzz sets them (2026-12-10): . , - after an overhang (r f v 7 k) sit clearly closer
+    than without kerning, the period after the outer b of betlab (a bowl, only a little further than
+    n's stem) closer at all; after n they do not move. The kern is on X's advance (as in the review's simulation), so
+    the glyph after the punctuation moves with it and keeps its place against it: the same as after n (in the small
+    cut a punctuation mark and n may be kerned apart, by their own pair)."""
+    ttf = _ttf(built)
+    for text, by in (("r.n", 10), ("f,n", 10), ("v.n", 10), ("7.n", 10), ("k-n", 10), ("betlab.n", 0)):
+        kerned = shape(ttf, text, wght, opsz, crnr)
+        plain = shape(ttf, text, wght, opsz, crnr, features={"kern": False})
+        after_n = shape(ttf, "n" + text[-2:], wght, opsz, crnr)
+        i = len(text) - 2  # the punctuation
+        assert kerned[i][1] - kerned[i - 1][1] < plain[i][1] - plain[i - 1][1] - by, (text, kerned, plain)
+        assert kerned[i + 1][1] - kerned[i][1] == after_n[2][1] - after_n[1][1], text
+    for text in ("n.", "n-", "n,"):
+        kerned, plain = shape(ttf, text, wght, opsz, crnr), shape(ttf, text, wght, opsz, crnr, features={"kern": False})
+        assert kerned[1][1] == plain[1][1], text
+    tnum = {"tnum": True}  # a tabular column: nothing pulls the decimal point toward a tabular figure
+    for text in ("7.4", "7,4", "9.4", "4.4"):
+        kerned = shape(ttf, text, wght, opsz, crnr, features=tnum)
+        plain = shape(ttf, text, wght, opsz, crnr, features={**tnum, "kern": False})
+        assert kerned[0][0].endswith(symbols.TABULAR) and kerned[1][1] >= plain[1][1], (text, kerned, plain)
+
+
 @pytest.mark.kern_tables
 def test_kerning_feature_lists_the_same_pairs_at_every_master():
     pairs = build.kern_pairs()

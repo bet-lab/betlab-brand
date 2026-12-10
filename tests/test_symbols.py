@@ -231,6 +231,47 @@ def test_tnum_sets_the_tabular_figures(built):
         assert len({adv for _, _, adv in got}) == 1, (wght, opsz, crnr, [adv for _, _, adv in got])
 
 
+def _turns(ring, min_deg=4.0):
+    """(x, y, turn in degrees) at the polygon ring's vertices that turn more than min_deg (zero-length steps skipped)."""
+    pts = list(ring.coords)[:-1]
+    out = []
+    for i in range(len(pts)):
+        a, b, c = pts[i - 1], pts[i], pts[(i + 1) % len(pts)]
+        if math.dist(a, b) < 1e-6 or math.dist(b, c) < 1e-6:
+            continue
+        t1, t2 = math.atan2(b[1] - a[1], b[0] - a[0]), math.atan2(c[1] - b[1], c[0] - b[0])
+        turn = math.degrees((t2 - t1 + math.pi) % (2 * math.pi) - math.pi)
+        if abs(turn) > min_deg:
+            out.append((b[0], b[1], turn))
+    return out
+
+
+@pytest.mark.parametrize("op", [None, 0.73 * 16])
+@pytest.mark.parametrize("S", [32, 44, 54, 64, 72, 80])
+def test_ampersand_joins_leave_one_corner_in_the_loop(S, op):
+    """The & is three overlapping parts, each rounded on its own; the body and the leg run on along the loop past their
+    joins, so no part's rounded end lies on the outline (2026-12-10: ending at the tangent points, their rounded ends
+    and the loop's left two cusps of 135..159 degrees on the upper counter at CRNR 100, bumps at 24 px). The upper
+    counter keeps one corner, where the leg's and the body's inner edges cross (48 degrees), the same at every CRNR;
+    outside, around the joins, the outline has only the two crotches where the body and the leg leave the loop (the
+    same at every CRNR; the ends of the parts lie on the loop's edge and leave steps under 0.001 drawing units)."""
+    outer = {}
+    for r in (0.0, 0.5, 1.0):
+        g = reference.glyph("ampersand", S, op, r)
+        g = max(g.geoms, key=lambda q: q.area) if hasattr(g, "geoms") else g
+        upper = max(g.interiors, key=lambda ring: ring.centroid.y)
+        turns = _turns(upper)
+        assert len(turns) == 1 and turns[0][2] == pytest.approx(48, abs=1), (r, turns)
+        x0, y0, x1, y1 = upper.bounds
+        near = [(x, y, t) for x, y, t in _turns(g.exterior.simplify(0.01))
+                if x0 - 60 < x < x1 + 60 and y0 - 80 < y < (y0 + y1) / 2]
+        inward = -1 if g.exterior.is_ccw else 1  # a concave corner turns away from the ink's side
+        assert len(near) == 2 and all(inward * t > 85 for _, _, t in near), (r, near)
+        outer[r] = sorted((x, y) for x, y, _ in near)
+    for r in (0.5, 1.0):
+        assert all(math.dist(p, q) < 1 for p, q in zip(outer[r], outer[0.0])), outer
+
+
 def test_ampersand_is_flagged_as_overlapping(built):
     from fontTools.ttLib import TTFont
     from fontTools.ttLib.tables._g_l_y_f import flagOverlapSimple
