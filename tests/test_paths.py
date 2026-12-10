@@ -79,6 +79,7 @@ def test_paths_json_state_contract(tmp_path):
     import json
     data = json.loads(export.write_paths_json(tmp_path).read_text())
     assert data["upm"] == 1000 and data["ascender"] == 730
+    assert data["descender"] == -9  # the round e, a dip 9 under the baseline (2026-12-10)
     assert "spacing" in data and "interpolation" in data
     expected = (
         {(S, 56, 100, 4) for S in (32, 48, 56, 64, 72, 80)}

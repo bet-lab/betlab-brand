@@ -248,6 +248,19 @@ def test_round_letters_overshoot_both_ways_at_every_master(S, op, r):
 
 
 @pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("op", [op for _, op in build.OPSZ_MASTERS])
+def test_overshoot_at_the_sparse_sources(op, r):
+    """The c-only sources (build.C_WEIGHTS) and the e at every EBAR source keep the same O."""
+    for S in build.C_WEIGHTS:
+        _, y0, _, y1 = contours.to_polygon(contours.glyph_contours("c", S, op, r)).bounds
+        assert (y0, y1) == pytest.approx((-O, reference.X + O), abs=1e-6), S
+    for S in build.E_WEIGHTS:
+        for ebar in (-10, -2, 4, 10, 16):
+            _, y0, _, y1 = contours.to_polygon(contours.glyph_contours("e", S, op, r, ebar)).bounds
+            assert (y0, y1) == pytest.approx((-O, reference.X + O), abs=1e-6), (S, ebar)
+
+
+@pytest.mark.parametrize("r", ROUNDS)
 @pytest.mark.parametrize("S,op", LOC)
 def test_straight_ends_stay_on_the_baseline(S, op, r):
     """The a's stem foot and the letters without a round bottom (b d n u l t ...) end on the baseline."""
@@ -267,7 +280,7 @@ def test_t_and_f_bars_are_t_thick(S, r):
     p = reference.full_params(S, None, r)
     T, H = p["e_tb"], reference._hthick(S)
     assert T == pytest.approx(59 / 64 * H)
-    for ch, top in (("t", 365 - 150), ("f", 150 + reference.TBAR_OLD * H)):
+    for ch, top in (("t", 365 - 150), ("f", 150 + 65 / 64 * H)):  # the f's old top edge, from the old t bar
         g = contours.to_polygon(contours.glyph_contours(ch, S, None, r))
         x = g.bounds[2] - p["corner"] - 0.5  # the bar's right end, clear of its fillets
         ys = [y for y in (top - T - 0.01, top - T + 0.01, top - 0.01, top + 0.01)]

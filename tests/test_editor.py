@@ -97,6 +97,9 @@ def test_ebar_reaches_preview_export_url_and_link(page_for, engine):
 
 _OVERLAY = """async ([svg, mode]) => {
     const prev = document.querySelector('.preview');
+    // the preview box is the 730-unit wordmark box; the SVG frame adds the round letters' undershoot below it, which
+    // the preview's text draws below the box: both images are compared over the whole frame
+    const frame = Number(svg.match(/viewBox="[^"]* ([0-9.]+)"/)[1]);
     document.querySelectorAll('.parity').forEach((n) => n.remove());
     prev.style.color = mode === 'text' ? '#000' : 'transparent';
     if (mode === 'svg') {
@@ -105,15 +108,13 @@ _OVERLAY = """async ([svg, mode]) => {
         img.className = 'parity';
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replaceAll('#17181b', '#000'));
         await img.decode();
-        // the preview box is the 730-unit wordmark box; the SVG frame adds the round letters' undershoot below it
-        const frame = Number(svg.match(/viewBox="[^"]* ([\d.]+)"/)[1]);
         Object.assign(img.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px',
                                    height: (r.height * frame / 730) + 'px' });
         document.body.append(img);
     }
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const r = prev.getBoundingClientRect();
-    return { x: r.left, y: r.top, width: r.width, height: r.height };
+    return { x: r.left, y: r.top, width: r.width, height: r.height * frame / 730 };
 }"""
 
 

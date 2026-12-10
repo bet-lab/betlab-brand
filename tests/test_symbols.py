@@ -299,3 +299,8 @@ def test_round_figures_and_symbols_overshoot_both_ways(S, op, r):
         _, y0, _, y1 = contours.to_polygon(symbols.contours(name, S, op, r)).bounds
         assert (y0, y1) == pytest.approx((lo, 340 + O), abs=0.02), name
     assert contours.to_polygon(symbols.contours("at", S, op, r)).bounds[3] == pytest.approx(340 + O, abs=0.02)
+    # only the round parts move: the &'s arm tip keeps 0.48 F and its leg's end stays on the baseline
+    amp = contours.to_polygon(symbols.contours("ampersand", S, op, r))
+    W = 0.92 * 340
+    _, y0, _, y1 = amp.intersection(Polygon([(0.85 * W, -50), (W + 50, -50), (W + 50, 400), (0.85 * W, 400)])).bounds
+    assert (y0, y1) == pytest.approx((0.0, 0.48 * 340), abs=0.02)

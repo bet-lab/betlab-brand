@@ -622,8 +622,8 @@ def _ampersand(k, p):
     """The standard & (skeleton measured on Futura, Avenir, Helvetica) in circles and straights, one stroke 0.85 H:
     arm tip -> into the lower bowl's right side -> round the bottom and the left -> the inner common tangent up to the
     upper loop -> round the loop -> the leg from its lower left to the bottom right. Every join tangent, ends level.
-    The bowl's bottom and the loop's top pass the baseline and the figure height by O (the arm's tip goes down with the
-    bowl); the leg's end stays on the baseline."""
+    The bowl's bottom and the loop's top pass the baseline and the figure height by O; the arm's tip (0.48 F) and the
+    leg's end (on the baseline) keep their heights, only the round parts move."""
     S = p["S"]
     t = ref.K_SZ * Hh(S)
     cap = FF
@@ -639,7 +639,7 @@ def _ampersand(k, p):
     q = _tangent(Pe, Cu, ru, +1)
     if q[0] > Cu[0]:
         q = _tangent(Pe, Cu, ru, -1)
-    A = (0.90 * W, 0.48 * cap - O)
+    A = (0.90 * W, 0.48 * cap)
     ta = min((_tangent(A, Cb, rb, s) for s in (-1, +1)), key=lambda pt: pt[1])
     a0, a1 = _ang(ta, Cb), _ang(p_b, Cb)
     while a1 > a0:
