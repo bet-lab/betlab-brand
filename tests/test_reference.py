@@ -15,18 +15,19 @@ def test_values_at_S64():
 
 def test_new_e_arm_and_slot():
     """The lower stroke leaves the ring's bottom (x = Rr) as a level arm of thickness T = e_tb out to x = 2 Rr (274),
-    cut vertically; the right gap runs from the arm's top to the bar's underside: 65 at S 54, EBAR 4 (spec)."""
-    p = R.full_params(54)
+    cut vertically; the right gap runs from the arm's top to the bar's underside: 65 at S 54, EBAR 4 (spec). The whole e
+    sits O (4.5) under the baseline (2026-12-10), so the arm spans -O .. e_tb - O."""
+    p, O = R.full_params(54), R.O
     top, under = R.e_levels(54, 4)
     assert top - under == pytest.approx(R.params(54)["bar"][1] - R.params(54)["bar"][0])
     e = R.glyph("e", 54, ebar=4, round=0)
-    assert e.bounds[2] == pytest.approx(274) and e.bounds[1] == pytest.approx(0, abs=1e-6)
-    assert under - p["e_tb"] == pytest.approx(65, abs=0.5)
-    assert C.white_features(54, None, 4)["e 틈"] == pytest.approx(under - p["e_tb"])
+    assert e.bounds[2] == pytest.approx(274) and e.bounds[1] == pytest.approx(-O, abs=1e-6)
+    assert under - (p["e_tb"] - O) == pytest.approx(65, abs=0.5)
+    assert C.white_features(54, None, 4)["e 틈"] == pytest.approx(under - (p["e_tb"] - O))
     # the arm: ink along the bottom from the ring's bottom to the right end, white just above it under the bar
     from shapely.geometry import Point
     for x in (140, 200, 270):
-        assert e.contains(Point(x, p["e_tb"] / 2)) and not e.contains(Point(x, p["e_tb"] + 1))
+        assert e.contains(Point(x, p["e_tb"] / 2 - O)) and not e.contains(Point(x, p["e_tb"] - O + 1))
 
 
 def test_e_does_not_follow_opsz():

@@ -209,9 +209,11 @@ def slot_of(ink: Polygon, value) -> float:
         xm = (e[0] + e[1]) / 2
         return ink_at(xm, e[2] + 1), ink_at(xm, e[2] - 1)
 
-    # lines with ink above and white below: the bar's underside, and the level arm's bottom on the baseline
+    # lines with ink above and white below: the bar's underside, and the level arm's bottom at the e's foot (the whole
+    # e dips the undershoot below the baseline, 2026-12-10)
     unders = sorted((e for e in flat if side(e) == (True, False)), key=lambda e: e[2])
-    assert len(unders) == 2 and abs(unders[0][2]) <= 1, f"expected the arm bottom and the bar underside, found {unders}"
+    assert len(unders) == 2 and abs(unders[0][2] - ink.bounds[1]) <= 1, \
+        f"expected the arm bottom and the bar underside, found {unders}"
     under = unders[-1]
     bottoms = [e for e in flat if side(e) == (False, True) and e[2] < under[2]]
     assert bottoms, f"no slot bottom below the bar underside among {flat}"

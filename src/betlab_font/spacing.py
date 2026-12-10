@@ -56,13 +56,14 @@ def _rows(band: tuple[float, float]):
 
 
 def band(name: str, poly) -> tuple[float, float] | None:
-    """The rows a glyph's side white is measured over: None for the letters (the x-height band), 0 .. the figure's
-    height for a figure, the ink's height for a symbol."""
+    """The rows a glyph's side white is measured over: None for the letters (the x-height band), the figure's band for a
+    figure (symbols.fig_band: 0 or -O .. 340 or 340 + O, round bottoms and tops passing the lines), the ink's height
+    for a symbol."""
     if name in reference.LETTERS:
         return None
     b = symbols.base(name)
     if b in symbols.FIGURES:
-        return (0.0, symbols.fig_height(b))
+        return symbols.fig_band(b)
     return (builtins.round(poly.bounds[1], 3), builtins.round(poly.bounds[3], 3))
 
 

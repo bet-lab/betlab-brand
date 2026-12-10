@@ -107,7 +107,7 @@ h1 {
 
 /* The wordmark box: font-size = h / 0.73, the box 0.73 em tall (the ascender, 730 units). The line height is the
    font's own line box (ascender 730 + descender 265 units), so the baseline sits 0.73 em down with no half-leading;
-   the descender part hangs below the box (betlab has none). calt sets "betlab" with the logo alternates; Chromium
+   the descender part hangs below the box (betlab's round e and a dip 9 units into it). calt sets "betlab" with the logo alternates; Chromium
    turns it off under letter-spacing unless it is asked for. */
 .preview, .sample-word {
   font-family: "betlab Sans";

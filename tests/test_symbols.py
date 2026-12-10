@@ -79,10 +79,14 @@ def test_outer_ccw_counters_cw(name):
 
 @pytest.mark.parametrize("name", list(symbols.FIGURES))
 def test_figure_heights(name):
-    """Flat tops at 340, round tops at 349 (the o's overshoot), every figure on the baseline."""
+    """Flat ends on 0 and 340; a round top rises O (4.5) above 340 and a round bottom dips O under the baseline, half
+    the o's overshoot each way (2026-12-10)."""
     x0, y0, x1, y1 = reference.glyph(name, 54, None, 1.0).bounds
-    assert y0 == pytest.approx(0, abs=0.01)
-    assert y1 == pytest.approx(symbols.fig_height(name), abs=0.05)
+    lo, hi = symbols.fig_band(name)
+    assert lo == (-reference.O if name in symbols.ROUND_BOTTOM else 0.0)
+    assert hi == (340 + reference.O if name in symbols.ROUND_TOP else 340.0) == symbols.fig_height(name)
+    assert y0 == pytest.approx(lo, abs=0.01)
+    assert y1 == pytest.approx(hi, abs=0.05)
 
 
 def test_mid_line_symbols_share_one_middle_line():
@@ -152,7 +156,7 @@ def test_tabular_figures_do_not_kern_together():
 def test_band_of_figures_and_symbols():
     poly = reference.glyph("comma", 54)
     assert spacing.band("a", poly) is None
-    assert spacing.band("seven", poly) == (0.0, 340.0) and spacing.band("eight.tf", poly) == (0.0, 349.0)
+    assert spacing.band("seven", poly) == (0.0, 340.0) and spacing.band("eight.tf", poly) == (-4.5, 344.5)
     assert spacing.band("comma", poly) == (round(poly.bounds[1], 3), round(poly.bounds[3], 3))
 
 
@@ -279,3 +283,19 @@ def test_ampersand_is_flagged_as_overlapping(built):
         assert TTFont(path)["glyf"]["ampersand"].flags[0] & flagOverlapSimple
     # the variable font flags the & alone (the static instance gets the flag on every glyph from the instancer)
     assert not TTFont(built.with_suffix(".ttf"))["glyf"]["eight"].flags[0] & flagOverlapSimple
+
+
+@pytest.mark.parametrize("r", [0.0, 0.5, 1.0])
+@pytest.mark.parametrize("S", sorted(set(build.WEIGHTS + build.CUT_WEIGHTS)))  # + the S 56 cut sources
+@pytest.mark.parametrize("op", [op for _, op in build.OPSZ_MASTERS])
+def test_round_figures_and_symbols_overshoot_both_ways(S, op, r):
+    """At every master: the figures fill their band (a round top O over 340, a round bottom O under the baseline,
+    2026-12-10); % and & reach both, ? and @ the round top (the @ hangs under the baseline anyway)."""
+    O = reference.O
+    for name in list(symbols.FIGURES) + [n + symbols.TABULAR for n in symbols.FIGURES]:
+        _, y0, _, y1 = contours.to_polygon(symbols.contours(name, S, op, r)).bounds
+        assert (y0, y1) == pytest.approx(symbols.fig_band(symbols.base(name)), abs=0.02), name
+    for name, lo in (("percent", -O), ("ampersand", -O), ("question", 0.0)):
+        _, y0, _, y1 = contours.to_polygon(symbols.contours(name, S, op, r)).bounds
+        assert (y0, y1) == pytest.approx((lo, 340 + O), abs=0.02), name
+    assert contours.to_polygon(symbols.contours("at", S, op, r)).bounds[3] == pytest.approx(340 + O, abs=0.02)

@@ -105,7 +105,10 @@ _OVERLAY = """async ([svg, mode]) => {
         img.className = 'parity';
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replaceAll('#17181b', '#000'));
         await img.decode();
-        Object.assign(img.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', height: r.height + 'px' });
+        // the preview box is the 730-unit wordmark box; the SVG frame adds the round letters' undershoot below it
+        const frame = Number(svg.match(/viewBox="[^"]* ([\d.]+)"/)[1]);
+        Object.assign(img.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px',
+                                   height: (r.height * frame / 730) + 'px' });
         document.body.append(img);
     }
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
@@ -211,7 +214,7 @@ def test_exported_svg_matches_the_python_convention(page_for, built, ls, cr):
     svg = page_for("chromium", f"?w=56&fg=17181b&bg=101114&ls={ls}&cr={cr}").evaluate("betlab.exportSVG()")
     root = ET.fromstring(svg)
     x, y, w, h = [float(v) for v in root.get("viewBox").split()]
-    assert (x, y, h) == (0, 0, 730)
+    assert (x, y, h) == (0, 0, export.FRAME)  # the 730 box + the e, a undershoot (9), like wordmark_svg
     paths = root.findall(f"{SVG}path")
     assert paths and all(p.get("d") and p.get("fill") == "#17181b" for p in paths)
     reference = export.wordmark_svg(56, 56, font=built.with_suffix(".ttf"), tracking=ls, corner=cr)

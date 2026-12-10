@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from betlab_font import export
+from betlab_font import export, reference
 
 SVG = "{http://www.w3.org/2000/svg}"
 GOLDEN = Path(__file__).resolve().parent / "golden" / "logo-hashes.json"
@@ -27,7 +27,8 @@ def test_svg_is_the_wordmark_box_without_background(built):
     svg = _svg(built, 56, 56)
     root = ET.fromstring(svg)
     x, y, w, h = _view_box(svg)
-    assert (x, y, h) == (0, 0, 730) and w > 730
+    assert (x, y, h) == (0, 0, export.FRAME) == (0, 0, 739) and w > 739  # the 730 box + the e, a undershoot (9)
+    assert export.UNDER == 2 * reference.O
     assert svg.count("<path") >= 1 and "<rect" not in svg
     assert root.find(f"{SVG}path").get("fill") == "#17181b"
 
@@ -225,8 +226,9 @@ def test_logo_files_match_the_golden_hashes(built, tmp_path):
 
 
 def test_logo_b_t_l_a_paths_are_unchanged(built):
-    """b, t, l and a in the light logo SVG keep the exact path data of the five-letter font (golden "glyph_paths",
-    made from commit 1668a18 before the e change): only the e of the logo changed (owner decision 2026-12-05)."""
+    """b, t, l and a in the light logo SVG keep their exact path data (golden "glyph_paths"): b and l from the
+    five-letter font (commit 1668a18, before the e change of 2026-12-05); t and a since the owner decisions of
+    2026-12-10 (the t bar T = 0.92 H, the a bowl's undershoot), which changed only them and the e."""
     golden = json.loads(GOLDEN.read_text())["glyph_paths"]
     paths = [p.get("d") for p in ET.fromstring(_svg(built, export.LOGO_S, export.LOGO_FS)).iter(f"{SVG}path")]
     assert len(paths) == 6

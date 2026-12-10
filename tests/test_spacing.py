@@ -18,8 +18,10 @@ def test_side_white_of_a_bar_and_a_disc():
 
 def test_half_gap_from_the_logo_pairs():
     """h = half the mean white of betlab's five pairs under the logo spacing, measured with today's logo e (EBAR 4):
-    20.82 at S 54 (the specimens' 21.11 was measured with the old e at EBAR 0). The small cut adds (G - 26) / 2."""
-    assert spacing.half_gap(54) == pytest.approx(20.82, abs=0.01)
+    20.93 at S 54 (the specimens' 21.11 was measured with the old e at EBAR 0; 20.82 before the e and a dipped O under
+    the baseline on 2026-12-10, which centres their rounds on the measured x-height band). The small cut adds
+    (G - 26) / 2."""
+    assert spacing.half_gap(54) == pytest.approx(20.93, abs=0.01)
     G = R.full_params(54, 11.68)["G"]
     assert spacing.half_gap(54, 11.68) == pytest.approx(spacing.half_gap(54) + (G - 26) / 2)
     assert spacing.half_gap(54, 30) == pytest.approx(spacing.half_gap(54))  # G is 26 again from h 18.25
@@ -162,13 +164,14 @@ def test_closing_only_moves_punctuation_after_letters_and_figures():
 
 def test_closing_at_the_logo_weight():
     """S 54, the normal cut, CRNR 100, font units: n. (and n-) 66.5 apart; the closing kerns match the review's
-    simulation of the rule (r. -100, 7. -98, f. -73, v. -63, k- -53). The ink distances after them are not d - kern
-    where the punctuation slides under an overhang and the nearest ink is no longer beside it (f.: the period goes under
-    the bar, whose underside at y 150 is then nearest, 212 -> 193)."""
+    simulation of the rule (r. -100, 7. -98, v. -63, k- -53; f. -73 there, -77 since the f bar's underside rose to
+    y 155 with the bar thickness T on 2026-12-10). The ink distances after them are not d - kern where the punctuation
+    slides under an overhang and the nearest ink is no longer beside it (f.: the period goes under the bar, whose
+    underside is then nearest, 221 -> 190)."""
     kern = spacing.kerning(54)
     fu = {p: 2 * kern.get(p, 0.0) for p in [("r", "period"), ("seven", "period"), ("f", "period"), ("v", "period"),
                                             ("k", "hyphen"), ("n", "period"), ("n", "hyphen")]}
-    assert fu == pytest.approx({("r", "period"): -100.4, ("seven", "period"): -98.4, ("f", "period"): -72.8,
+    assert fu == pytest.approx({("r", "period"): -100.4, ("seven", "period"): -98.4, ("f", "period"): -77.1,
                                 ("v", "period"): -63.4, ("k", "hyphen"): -53.0, ("n", "period"): 0.0,
                                 ("n", "hyphen"): 0.0}, abs=0.5)
     assert 2 * spacing.ink_distance("n", "period", 54) == pytest.approx(66.5, abs=0.5)
@@ -188,17 +191,18 @@ def test_closing_measures_n_with_its_own_kern():
 
 
 def test_kerning_at_the_logo_weight():
-    """At S 54 in the normal cut the rule moves 17 letter pairs apart: j after a descender, and diagonals whose top
-    corners nearly meet. Under the full white fit it was 41 (the specimens had 39 with their slightly looser h); the
+    """At S 54 in the normal cut the rule moves 14 letter pairs apart: j after a descender, and diagonals whose top
+    corners nearly meet (17 before 2026-12-10: h grew 0.1 with the e and a undershoot and r w, w x, x x, each under
+    half a font unit, dropped out). Under the full white fit it was 41 (the specimens had 39 with their slightly looser h); the
     partial fit (2026-12-10) gives the diagonal and open sides more room (k right 8.5 -> 14.5 font units) and the
     straight sides less (j left), so fewer diagonals need kerning and the j's kerns grow (j j 106 -> 119 font units).
-    Nothing among b e t l a; in the small cut the 1.3 px rule also moves the round pairs (b-e 6.75 at h 11.68, 9.58
-    under the full fit)."""
+    Nothing among b e t l a; in the small cut the 1.3 px rule also moves the round pairs (b-e 6.61 at h 11.68, 6.75
+    before 2026-12-10, 9.58 under the full fit)."""
     kern = spacing.kerning(54, names=LETTER_NAMES)
-    assert len(kern) == 17
+    assert len(kern) == 14
     assert {("g", "j"), ("q", "j"), ("y", "j"), ("j", "j"), ("v", "v"), ("k", "v"), ("r", "v")} <= set(kern)
     assert not any(a in "betla" and b in "betla" for a, b in kern)
-    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(6.75, abs=0.05)
+    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(6.61, abs=0.05)
 
 
 def test_logo_glyphs_keep_the_logo_spacing():

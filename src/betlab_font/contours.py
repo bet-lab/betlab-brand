@@ -250,19 +250,32 @@ def _e(p: dict) -> list[Contour]:
     return [outer, upper]
 
 
+def _bowl_to_baseline(pen: Pen, C: Point, R: float) -> Pen:
+    """From the right extreme of the circle (C, R) counter-clockwise over the top and the left to its bottom (O below
+    the baseline) and on to where it rises through the baseline (a sharp concave corner: the straight bottom of the a
+    or g goes on from there). The last piece's sweep (about 14.7 degrees) is the same at every master."""
+    x = C[0] + math.sqrt(R * R - C[1] * C[1])
+    return pen.arc(C, R, 0, 270, pieces=3).arc(C, R, 270, 360 + _deg((x, 0.0), C), end=(x, 0.0), pieces=1)
+
+
 def _a(p: dict) -> list[Contour]:
-    """Teardrop ring: outer circle and counter, each squared off in the bottom-right quadrant."""
+    """Teardrop ring: outer circle and counter, each squared off in the bottom-right quadrant. The bowl is centred on
+    the x-height's middle (reference._a): its round bottom passes the baseline by O, its straight bottom stays on it
+    (the outer meets it at a concave corner, the counter, S higher, at a convex one with a fillet)."""
     S, R, c = p["S"], p["Rr"], p["corner"]
     r = R - S
-    outer = (Pen((2 * R, R))
-             .arc((R, R), R, 0, 270, pieces=3)
-             .round_corner((2 * R, 0), (2 * R, R), c)
-             .line_to((2 * R, R))
+    C = (R, R - reference.O)
+    outer = (_bowl_to_baseline(Pen((2 * R, C[1])), C, R)
+             .round_corner((2 * R, 0), (2 * R, C[1]), c)
+             .line_to((2 * R, C[1]))
              .close())
-    counter = (Pen((R + r, R))
-               .line_to((R + r, R - r))  # the counter's square corner stays sharp (concave in the ink)
-               .line_to((R, R - r))
-               .arc((R, R), r, -90, -360, pieces=3)
+    o, on_line, on_circle = _circle_fillet_out(C, r, S, c, above=False)
+    counter = (Pen((R + r, C[1]))
+               .line_to((R + r, S))  # the counter's square corner stays sharp (concave in the ink)
+               .line_to(on_line)
+               .arc_to(on_circle, o, pieces=1)  # where the round bottom leaves the straight one (convex in the ink)
+               .arc(C, r, _deg(on_circle, C), -90, end=(R, C[1] - r), pieces=1)
+               .arc(C, r, -90, -360, pieces=3)
                .close())
     return [outer, counter]
 
@@ -465,9 +478,10 @@ def _q(p: dict) -> list[Contour]:
 def _g(p: dict) -> list[Contour]:
     """a's bowl with the long foot in place of its square bottom-right corner; a's counter."""
     S, R, c = p["S"], p["Rr"], p["corner"]
-    outer = Pen((2 * R, R)).arc((R, R), R, 0, 270, pieces=3)
+    C = (R, R - reference.O)  # a's bowl: its round bottom passes the baseline by O, the foot stays on it
+    outer = _bowl_to_baseline(Pen((2 * R, C[1])), C, R)
     _foot_path(outer, 2 * R - _D, S, reference.FOOT_ARM * 2 * R, c)
-    outer = outer.line_to((2 * R, R)).close()
+    outer = outer.line_to((2 * R, C[1])).close()
     return [outer, _a(p)[1]]
 
 
@@ -501,7 +515,7 @@ def _j(p: dict) -> list[Contour]:
 
 
 def _f(p: dict) -> list[Contour]:
-    return _mapped(_t(p), lambda q: (q[0], _A - q[1]), True)
+    return _mapped(_t(dict(p, tbar=p["fbar"])), lambda q: (q[0], _A - q[1]), True)
 
 
 def _r(p: dict) -> list[Contour]:
@@ -752,7 +766,10 @@ def glyph_contours(ch: str, S: float, opsz_h: float | None = None, round: float 
     symbols (glyph names, `symbols.NAMES`, and the tabular figures) come from `symbols` and do not follow `ebar`."""
     if ch not in _GLYPH:
         return symbols.contours(ch, S, opsz_h, round)
-    return _GLYPH[ch](dict(full_params(S, opsz_h, round, ebar), opsz_h=opsz_h))
+    out = _GLYPH[ch](dict(full_params(S, opsz_h, round, ebar), opsz_h=opsz_h))
+    if ch in reference.DROPPED:  # a ring letter built on the baseline, drawn O lower (reference._drop)
+        out = _mapped(out, lambda q: (q[0], q[1] - reference.O), False)
+    return out
 
 
 def signature(contours: list[Contour]) -> tuple:

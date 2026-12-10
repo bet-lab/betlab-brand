@@ -103,21 +103,24 @@ def test_e_slot_open(S, op):  # 틈이 열려 있어야 e가 o로 닫혀 보이�
     g = contours.to_polygon(contours.glyph_contours("e", S, op))
     p = reference.full_params(S, op)
     top, under = reference.e_levels(S)
-    y_mid = (under + p["e_tb"]) / 2  # 팔 윗변과 가로줄 아랫변 사이 틈의 가운데
+    O = reference.O  # 2026-12-10: the whole e sits O lower, the arm from -O to e_tb - O
+    y_mid = (under + p["e_tb"] - O) / 2  # 팔 윗변과 가로줄 아랫변 사이 틈의 가운데
     assert not g.contains(Point(137 + 0.9 * 137, y_mid))
-    assert g.contains(Point(137 + 0.9 * 137, p["e_tb"] / 2))  # 팔은 오른쪽 끝 가까이까지 잉크
+    assert g.contains(Point(137 + 0.9 * 137, p["e_tb"] / 2 - O))  # 팔은 오른쪽 끝 가까이까지 잉크
 
 
 @pytest.mark.parametrize("S", [32, 54, 80])
 @pytest.mark.parametrize("r", ROUNDS)
 def test_e_arm_end_is_vertical(S, r):
     """The arm ends at x = 2 Rr (274) with a vertical cut: with sharp corners the right edge runs the arm's whole
-    thickness, with fillets the straight part between them."""
+    thickness, with fillets the straight part between them. The arm lies O under the baseline with the rest of the e
+    (2026-12-10): -O .. e_tb - O."""
     poly = contours.to_polygon(contours.glyph_contours("e", S, None, r, 4.0))
-    p = reference.full_params(S, None, r)
+    p, O = reference.full_params(S, None, r), reference.O
     edge = [y for x, y in poly.exterior.coords if x > 274 - 1e-6 and y < p["e_tb"] + 1]  # not the circle's extreme
     assert max(x for x, _ in poly.exterior.coords) == pytest.approx(274)
-    assert min(edge) == pytest.approx(p["corner"], abs=1e-6) and max(edge) == pytest.approx(p["e_tb"] - p["corner"], abs=1e-6)
+    assert min(edge) == pytest.approx(p["corner"] - O, abs=1e-6)
+    assert max(edge) == pytest.approx(p["e_tb"] - p["corner"] - O, abs=1e-6)
 
 
 def test_e_is_the_same_at_every_size():
@@ -220,3 +223,52 @@ def test_ebar_leaves_b_t_l_a_alone(ch):
         for r in ROUNDS:
             base = contours.glyph_contours(ch, S, op, r)
             assert all(contours.glyph_contours(ch, S, op, r, e) == base for e in EBARS)
+
+
+# Overshoot both ways (owner decision 2026-12-10, review option B): a round stroke that passes the x-height or the
+# figure line by O (4.5 drawing units, 9 font units) passes the baseline by O as well; straight ends, stems and bars
+# stay on the lines. The same O at every weight, optical size and corner master.
+O = reference.O
+ROUND_LETTERS = {"o": (-O, reference.X + O), "c": (-O, reference.X + O), "e": (-O, reference.X + O),
+                 "a": (-O, reference.X + O)}
+
+
+@pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("S,op", LOC)
+def test_round_letters_overshoot_both_ways_at_every_master(S, op, r):
+    assert O == pytest.approx(4.5)
+    for ch, (lo, hi) in ROUND_LETTERS.items():
+        _, y0, _, y1 = contours.to_polygon(contours.glyph_contours(ch, S, op, r, 4.0)).bounds
+        assert (y0, y1) == pytest.approx((lo, hi), abs=1e-6), ch
+    # the g: its bowl (the a's) dips O under the baseline above the foot, and rises O over the x-height
+    g = contours.to_polygon(contours.glyph_contours("g", S, op, r))
+    assert g.bounds[3] == pytest.approx(reference.X + O, abs=1e-6)
+    bowl = g.intersection(Polygon([(0, -O - 2), (reference._P0["Rr"], -O - 2), (reference._P0["Rr"], 100), (0, 100)]))
+    assert bowl.bounds[1] == pytest.approx(-O, abs=1e-6)
+
+
+@pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("S,op", LOC)
+def test_straight_ends_stay_on_the_baseline(S, op, r):
+    """The a's stem foot and the letters without a round bottom (b d n u l t ...) end on the baseline."""
+    Rr = reference._P0["Rr"]
+    a = contours.to_polygon(contours.glyph_contours("a", S, op, r))
+    foot = a.intersection(Polygon([(2 * Rr - S / 2, -10), (2 * Rr, -10), (2 * Rr, 10), (2 * Rr - S / 2, 10)]))
+    assert foot.bounds[1] == pytest.approx(0, abs=1e-6)
+    for ch in "bdhiklmnrtuvwxz":
+        assert contours.to_polygon(contours.glyph_contours(ch, S, op, r)).bounds[1] == pytest.approx(0, abs=1e-6), ch
+
+
+@pytest.mark.parametrize("S", build.WEIGHTS)
+@pytest.mark.parametrize("r", ROUNDS)
+def test_t_and_f_bars_are_t_thick(S, r):
+    """The t and f bars are T = e_tb (0.92 H) thick like the other horizontals (2026-12-10; before 65/64 H). The t keeps
+    its bar's top edge (215 = 365 - 150), the f the edge that was its top before (150 + 65/64 H)."""
+    p = reference.full_params(S, None, r)
+    T, H = p["e_tb"], reference._hthick(S)
+    assert T == pytest.approx(59 / 64 * H)
+    for ch, top in (("t", 365 - 150), ("f", 150 + reference.TBAR_OLD * H)):
+        g = contours.to_polygon(contours.glyph_contours(ch, S, None, r))
+        x = g.bounds[2] - p["corner"] - 0.5  # the bar's right end, clear of its fillets
+        ys = [y for y in (top - T - 0.01, top - T + 0.01, top - 0.01, top + 0.01)]
+        assert [g.contains(Point(x, y)) for y in ys] == [False, True, True, False], ch
