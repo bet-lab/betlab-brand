@@ -713,9 +713,15 @@ def _emdash(k, p):
 
 
 def _ellipsis(k, p):
-    """Three of the period's dots, ELLIPSIS S apart; the small cut keeps 1.3 px between them (small_white)."""
+    """Three of the period's dots, ELLIPSIS S apart. The small cut keeps 1.3 px between them (small_white), that floor
+    raised to the next whole font unit: S at the masters is whole font units too, so the glyf table's rounding moves
+    both edges of a gap alike and the compiled gap keeps the floor (unraised, 40.625 at h 11.68 compiled to 1.296 px)."""
+    from .build import FONT_SCALE
+
+    def gap_at(s, h):
+        return max(ELLIPSIS * s, math.ceil(small_white(h) * FONT_SCALE - 1e-9) / FONT_SCALE)
     S = p["S"]
-    gap = on_masters(lambda s, h: max(ELLIPSIS * s, small_white(h)), S, p["opsz_h"])
+    gap = on_masters(gap_at, S, p["opsz_h"])
     return _dot(k, S).union(_dot(k, S, S + gap)).union(_dot(k, S, 2 * (S + gap)))
 
 

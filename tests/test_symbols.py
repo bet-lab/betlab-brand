@@ -215,7 +215,8 @@ def test_quotes_are_the_comma_on_the_ascender(S):
             a, b = _parts(name, S, None, r)
             assert b.bounds[0] - a.bounds[2] == pytest.approx(0.8 * S, abs=0.05), (name, r)
             one = reference.glyph(single, S, None, r)
-            assert a.symmetric_difference(affinity.translate(one, a.bounds[0] - one.bounds[0], 0)).area < 1e-3
+            for part in (a, b):  # each of the two is the single quote, at its height
+                assert part.symmetric_difference(affinity.translate(one, part.bounds[0] - one.bounds[0], 0)).area < 1e-3
 
 
 @pytest.mark.parametrize("S", [32, 54, 80])
@@ -230,8 +231,15 @@ def test_dashes_dots_times_and_degree(S):
         assert (x1 - x0, y1 - y0, (y0 + y1) / 2) == pytest.approx((w, T, A), abs=1e-6), name
     x0, y0, x1, y1 = reference.glyph("periodcentered", S, None, 0.0).bounds
     assert (x1 - x0, y1 - y0, (y0 + y1) / 2) == pytest.approx((S, S, A), abs=1e-6)
+    for r in (0.0, 1.0):  # · and each dot of … are the period's dot, rounded alike
+        period = reference.glyph("period", S, None, r)
+        dots = _parts("ellipsis", S, None, r) + [reference.glyph("periodcentered", S, None, r)]
+        assert len(dots) == 4
+        for q in dots:
+            moved = affinity.translate(period, q.bounds[0] - period.bounds[0], q.bounds[1] - period.bounds[1])
+            assert q.symmetric_difference(moved).area < 1e-6 * period.area, r
     dots = _parts("ellipsis", S, None, 0.0)
-    assert len(dots) == 3 and all(q.bounds[1] == pytest.approx(0, abs=1e-6) for q in dots)
+    assert all(q.bounds[1] == pytest.approx(0, abs=1e-6) for q in dots)
     assert [b.bounds[0] - a.bounds[2] for a, b in zip(dots, dots[1:])] == pytest.approx([40 / 54 * S] * 2, abs=1e-6)
     plus, times = reference.glyph("plus", S, None, 1.0), reference.glyph("multiply", S, None, 1.0)
     turned = affinity.rotate(plus, 45, origin=plus.centroid)
@@ -276,10 +284,11 @@ BARS = ("hyphen", "endash", "emdash")
 def test_compiled_symbols_follow_the_oracle(built, S, fs, crnr):
     """At and between the masters every figure and symbol of the compiled font stays within 1 drawing unit of the
     oracle (Hausdorff, the glyf table's rounding included; measured up to 0.80: ^ at S 80, h 11.68) and area IoU >=
-    0.985, as the lowercase. One exception: the hyphen and the dashes (– —, the same bar T thick on the same line), so
-    thin at S 32 (T 29.5) that the rounding of their top and bottom edges alone (each up to 0.25 drawing units) costs
-    them 1.7 % of their area, pass on the mean offset instead (symmetric difference / perimeter <= 0.25, which that
-    rounding cannot pass: measured 0.21, – 0.23, — 0.24). No other glyph falls under 0.985 (lowest 0.988: % at S 32)."""
+    0.985, as the lowercase. One exception: at S 32 the hyphen and the dashes (– —, the same bar T thick on the same
+    line) are so thin (T 29.5) that the rounding of their top and bottom edges alone (each up to 0.25 drawing units)
+    costs them 1.7 % of their area (IoU 0.983); there they pass on the mean offset instead (symmetric difference /
+    perimeter <= 0.25, which that rounding cannot pass: measured 0.21, – 0.23, — 0.24). From S 40 on they keep 0.985,
+    and no other glyph falls under it (lowest 0.988: % at S 32)."""
     inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
     op = None if fs >= reference.NORMAL_FS else 0.73 * fs
     bad = []
@@ -287,10 +296,22 @@ def test_compiled_symbols_follow_the_oracle(built, S, fs, crnr):
         ours, ref = outline_of(inst, name, unscale=2.0), reference_ink(name, S, op, crnr / 100, E)
         d, iou = ours.boundary.hausdorff_distance(ref.boundary), area_iou(ours, ref)
         offset = ours.symmetric_difference(ref).area / ref.boundary.length
-        rounding_only = name in BARS and offset <= 0.25  # the bars alone; every other glyph keeps IoU >= 0.985
+        rounding_only = name in BARS and S == build.WEIGHTS[0] and offset <= 0.25  # the thinnest bars alone
         if d > 1.0 or (iou < 0.985 and not rounding_only):
             bad.append((name, round(d, 2), round(iou, 4), round(offset, 3)))
     assert not bad, bad
+
+
+@pytest.mark.parametrize("crnr", [0, 100])
+@pytest.mark.parametrize("fs,h", [(fs, h) for fs, h in build.OPSZ_MASTERS if h is not None])
+@pytest.mark.parametrize("S", build.WEIGHTS)
+def test_compiled_ellipsis_keeps_the_small_cut_white(built, S, fs, h, crnr):
+    """The compiled … keeps 1.3 px between its dots at every small master, the glyf table's rounding included (its
+    floor sits on whole font units, symbols._ellipsis; unraised it compiled to 1.296 px at S 32, h 11.68)."""
+    ink = outline_of(instance(built.with_suffix(".ttf"), S * 10, fs, crnr), "ellipsis", unscale=2.0)
+    dots = sorted(sorted(ink.geoms, key=lambda q: q.area)[-3:], key=lambda q: q.bounds[0])  # the hair loops aside
+    gaps = [(b.bounds[0] - a.bounds[2]) * h / reference.H for a, b in zip(dots, dots[1:])]
+    assert min(gaps) >= 1.3 - 1e-9, gaps
 
 
 def test_tnum_sets_the_tabular_figures(built):

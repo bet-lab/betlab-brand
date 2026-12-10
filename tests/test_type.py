@@ -89,6 +89,7 @@ def test_set_lists_the_letters_in_the_font(page_for, built):
     assert p.evaluate("document.getElementById('set').textContent") == " ".join(letters)
     words = p.evaluate("[...document.querySelectorAll('#words p')].map(e => e.textContent)")
     assert words and all(set(w) <= set(letters) | {" "} for w in words)
+    assert set("’‘”“–—…·×°") <= set("".join(words))  # a sample sets the ten punctuation marks of 2026-12-10
 
 
 def _width(p):
