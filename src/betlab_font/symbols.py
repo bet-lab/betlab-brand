@@ -13,6 +13,7 @@ import math
 from functools import lru_cache
 
 from shapely import affinity
+from shapely.geometry import Polygon
 
 from . import reference as ref
 from .outline import Kit, centreline, loop_bounds, path_loop, stroke_loop
@@ -641,8 +642,12 @@ def _ampersand(k, p):
     # between the inner circle and t/4 past the centreline, over the gap l1 .. l0 + 2 pi and on into the loop for half
     # the run-on at each side. Its edges other than the inner circle lie inside the other parts' ink: the run-on inside
     # the loop, the gap inside the body and the leg (each point at most 0.75 t past their inner edges). It is 0.75 t
-    # wide, more than twice the corner radius, so rounding it leaves the circle whole; its rounded corners on the circle
-    # lie under the loop. It is no fillet: the counter keeps the construction's own circle, with no new radius.
+    # wide, more than twice the corner radius, so its own fillets do not meet and rounding leaves the circle whole
+    # across the gap. Its two rounded corners on the circle lie under the body's and the leg's run-ons, which keep the
+    # circle through l0 and l1: at S 80, CRNR 100 the fill's fillet takes the last 21 degrees of the circle before the
+    # fill's end and the loop's rounded end the first 21 past l0 (or before l1), so half the run-on (29 degrees) leaves
+    # 12 degrees between them that only the run-ons cover. It is no fillet: the counter keeps the construction's own
+    # circle, with no new radius. COUNTER_FILLS marks it (the oracle adds it without touching the outline).
     run = lap / 2
     fill = k.pie(Cu, ru + t / 4, l1 - run, l0 + 2 * math.pi + run).difference(k.disc(Cu, ru - t / 2))
     return [body, loop, leg, fill]
@@ -680,6 +685,7 @@ _BUILD = dict(zero=_zero, one=_one, two=_two, three=_three, four=_four, five=_fi
               braceleft=_braceleft, braceright=_braceright, asterisk=_asterisk, numbersign=_numbersign,
               percent=_percent, dollar=_dollar, ampersand=_ampersand, at=_at)
 assert set(_BUILD) == set(CHARS)
+COUNTER_FILLS = dict(ampersand=1)  # the glyph's last parts that lie inside its outline and only shape a counter
 
 
 def base(name: str) -> str:
@@ -699,15 +705,32 @@ def overlapping(name: str) -> bool:
     return len(_make(base(name), 54.0, None)[1]) > 1
 
 
+def _fill_counter(g, q):
+    """g with the part q, which lies inside g's outline, added: only the counters change, the outer ring keeps its
+    points and their order. The spacing measures that ring simplified (`spacing._placed`), and a ring re-noded by a
+    union starts elsewhere and simplifies a little differently: it moved a kern across a rounding edge (q& at S 32,
+    h 16, CRNR 0 by a font unit) though the outline was the same."""
+    outer = Polygon(g.exterior)
+    if q.difference(outer).area > 1e-6:
+        raise ValueError("a counter's fill reaches out of the outline")
+    u = g.union(q)
+    u = max(u.geoms, key=lambda r: r.area) if hasattr(u, "geoms") else u
+    return Polygon(g.exterior.coords, [r.coords for r in u.interiors])
+
+
 @lru_cache(maxsize=None)
 def oracle(name: str, S: float, opsz_h: float | None = None, round: float = 1.0):
     """The glyph as a dense polygon, its convex corners rounded by the corner radius (the lowercase oracle's way); the
-    parts of an overlapping glyph each rounded, then united."""
+    parts of an overlapping glyph each rounded, then united (the last COUNTER_FILLS[name] parts, inside the outline,
+    by `_fill_counter`)."""
     p = ref.full_params(S, opsz_h, round)
     _, parts = _make(name, S, opsz_h)
+    n = len(parts) - COUNTER_FILLS.get(base(name), 0)
     g = ref._open(parts[0], p)
-    for q in parts[1:]:
+    for q in parts[1:n]:
         g = g.union(ref._open(q, p))
+    for q in parts[n:]:
+        g = _fill_counter(g, ref._open(q, p))
     return g
 
 
