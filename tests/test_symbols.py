@@ -293,12 +293,12 @@ def test_ampersand_joins_leave_no_corner_in_the_loop(S, op):
 @pytest.mark.parametrize("S", [32, 44, 54, 64, 72, 80])
 def test_ampersand_upper_counter_is_the_loops_inner_circle(S, op):
     """The & upper counter is the loop's inner circle (owner's choice 2026-12-10): within 0.5 drawing units of it both
-    ways at every CRNR. The three stroke parts alone leave a V under it, where the body's and the leg's inner edges,
+    ways at CRNR 0, 50 and 100. The three stroke parts alone leave a V under it, where the body's and the leg's inner edges,
     tangent to the circle, cross (48 degrees; 5.3 / 3.8 / 2.7 drawing units out of the circle at S 32 / 54 / 80). The
     fourth part fills that V and nothing else: the added ink is the area between the two tangents and the circle,
     ri^2 (tan(g / 2) - g / 2) for the V's turn g, all of it inside the V, and the outline outside (its ring point for
-    point, so the spacing and the kerning, which read it, stay as they were) and the lower counter are the three
-    parts'. The comparison isolates the fill: it holds whatever the three stroke parts are."""
+    point, so the spacing and the kerning, which read it, the kerning simplified, stay as they were) and the lower
+    counter are the three parts'. The comparison isolates the fill: it holds whatever the three stroke parts are."""
     Cu, ru, t = symbols.amp_loop(S)
     ri = ru - t / 2
     circle = Point(Cu).buffer(ri, quad_segs=256).exterior
@@ -314,7 +314,7 @@ def test_ampersand_upper_counter_is_the_loops_inner_circle(S, op):
         # outside the V only hairline slivers between two samplings of the circle (0.001 drawing units square)
         assert added.difference(Point(v[:2]).buffer(ri * math.tan(gap / 2) + 0.1)).area < 0.01, r
         assert old.difference(g).area < 0.01, r
-        # the outer ring point for point: the spacing simplifies it, and a re-started ring moved q&'s kern by a unit
+        # the outer ring point for point: the kerning simplifies it, and a re-started ring moved q&'s kern by a unit
         assert list(g.exterior.coords) == list(old.exterior.coords), r
         lower = min(g.interiors, key=lambda ring: ring.centroid.y)
         assert lower.hausdorff_distance(min(old.interiors, key=lambda ring: ring.centroid.y)) < 0.01, r

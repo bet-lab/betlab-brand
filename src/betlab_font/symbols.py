@@ -706,16 +706,19 @@ def overlapping(name: str) -> bool:
 
 
 def _fill_counter(g, q):
-    """g with the part q, which lies inside g's outline, added: only the counters change, the outer ring keeps its
-    points and their order. The spacing measures that ring simplified (`spacing._placed`), and a ring re-noded by a
-    union starts elsewhere and simplifies a little differently: it moved a kern across a rounding edge (q& at S 32,
-    h 16, CRNR 0 by a font unit) though the outline was the same."""
-    outer = Polygon(g.exterior)
-    if q.difference(outer).area > 1e-6:
+    """g with the part q, which lies inside g's outline and joins its ink, added: only the counters change, the outer
+    ring keeps its points and their order. The kerning measures that ring simplified (`spacing._placed`), and a ring
+    re-noded by a union starts elsewhere and simplifies a little differently: it moved a kern across a rounding edge
+    (q& at S 32, h 16, CRNR 0 by a font unit) though the outline was the same."""
+    if not Polygon(g.exterior).covers(q):
         raise ValueError("a counter's fill reaches out of the outline")
     u = g.union(q)
-    u = max(u.geoms, key=lambda r: r.area) if hasattr(u, "geoms") else u
-    return Polygon(g.exterior.coords, [r.coords for r in u.interiors])
+    if u.geom_type != "Polygon":
+        raise ValueError("a counter's fill must join the ink around it")
+    out = Polygon(g.exterior.coords, [r.coords for r in u.interiors])
+    if not out.is_valid:
+        raise ValueError("a counter's fill leaves an invalid glyph")
+    return out
 
 
 @lru_cache(maxsize=None)
