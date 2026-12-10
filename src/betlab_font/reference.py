@@ -118,9 +118,10 @@ def _curl(p: dict) -> dict:
     of the counter, under 0.5 px at those sizes, and the e nears the old level arm, which kept the whole counter. Only
     where the counter itself is barely 1 px (EBAR -10 from S 72.25 at the smallest size) does the gap fall under it;
     E_GAP_MAX puts that past the e source at S 72 (build.E_WEIGHTS), so the font's e between S 64 and 72 keeps the
-    floor up to the glyf table's rounding (0.998 px at S 71, h 11.68; 1.009 px at S 70, h 12). From h 12 up the font
-    blends the h 11.68 master, which holds the gap at E_GAP_MAX from S 72.25, so heavier it falls under 1 px a little
-    before this oracle (S 73 at h 12: 0.986 px against 1.000). e_gap_term names the term that holds.
+    floor up to the glyf table's rounding (at sharp corners, h 11.68: 1.0005 px at S 70, 0.998 px at S 71; 1.009 px
+    at S 70, h 12). From h 12 up the font blends the h 11.68 master, which holds the gap at E_GAP_MAX from S 72.25,
+    so heavier it falls under 1 px a little before this oracle (S 73 at h 12: 0.986 px against 1.000). e_gap_term
+    names the term that holds.
 
     E_END_CUT "vertical" instead cuts the end on x = 2 Rr with its inner corner the gap below the bar: the inner edge
     (radius rho - T/2) passes through (2 Rr, bar underside - gap).

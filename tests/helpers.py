@@ -6,6 +6,7 @@ from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.recordingPen import replayRecording
 from fontTools.ttLib import TTFont
+import shapely
 from fontTools.varLib import instancer
 from shapely import affinity
 from shapely.geometry import Polygon, box
@@ -193,23 +194,27 @@ def slot_of(ink: Polygon) -> float:
     end (sharp corners and a nearly level end, when the small cut's 1 px floor holds the gap: S 80, EBAR -10 at
     h 11.68), it runs diagonally to the bar's corner, wider than the drop to the bar's level (reference.e_gap_white),
     where a probe straight up would miss the bar and meet the ring's top. A closed gap measures 0 and cannot pass.
-    Specks narrower than about one font unit (0.002 of the e's height) are left out: at sharp corners (CRNR 0) the
-    zero-length fillets' coincident points round apart to whole font units and leave loose loops beside the outline.
-    main's font has them too (226 across the CRNR 0 grid, at most 0.15 font units across), and they cannot be removed
-    at the source: every CRNR master needs the same points. The largest beside this e is 0.63 font units across and
-    0.18 square font units (S 40, CRNR 0, EBAR 4 at h 16, 0.11 from the curl's end): 0.014 px, a coverage of 1e-4 of
-    a pixel, and it would otherwise stand in for the bar and measure the gap as 0. Nothing that narrow can visibly
-    close a gap of a pixel, and any piece wide enough to bridge one is kept."""
+    Loose specks within about one font unit (0.002 of the e's height) of the letter, and no wider than that, count as
+    part of the stroke they sit by: at sharp corners (CRNR 0) the zero-length fillets' coincident points round apart
+    to whole font units and leave such loops beside the outline. main's font has them too (226 across the CRNR 0 grid,
+    at most 0.15 font units across), and they cannot be removed at the source: every CRNR master needs the same
+    points. The largest beside this e is 0.63 font units across (S 40, CRNR 0, EBAR 4 at h 16), 0.11 from the curl's
+    end; as a separate piece above the curl it would stand in for the bar and measure the gap as 0.11. Joined to the
+    curl it still counts as ink, so the gap is measured from it. Every other piece, such as ink loose in the middle of
+    the gap, is measured as it is."""
     x0, y0, x1, y1 = ink.bounds
-    speck = 0.002 * (y1 - y0)
-    ink = unary_union([g for g in getattr(ink, "geoms", [ink])
-                       if max(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1]) >= speck])
+    unit, eps = 0.002 * (y1 - y0), 1e-6 * (y1 - y0)
+    pieces = list(getattr(ink, "geoms", [ink]))
+    body = max(pieces, key=lambda g: g.area)
+    bridges = [shapely.shortest_line(g, body).buffer(eps) for g in pieces
+               if g is not body and g.distance(body) < unit
+               and max(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1]) < unit]
+    ink = unary_union(pieces + bridges)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     parts = ink.intersection(box(cx + 0.01 * (x1 - x0), y0 - 1, x1 + 1, cy))
     curl = min(getattr(parts, "geoms", [parts]), key=lambda g: g.bounds[1])
     assert curl.bounds[1] <= y0 + 0.01 * (y1 - y0), f"no stroke along the bottom right of the ring: {curl.bounds}"
     top = curl.bounds[3]
-    eps = 1e-6 * (y1 - y0)
     above = ink.intersection(box(cx + 0.01 * (x1 - x0), top + eps, x1 + 1, y1 + 1))
     assert not above.is_empty, f"nothing above the curl's top at y = {top}"
     gap = curl.distance(above)
