@@ -4,8 +4,9 @@
 Every glyph is a boolean combination of analytic parts (`outline.Kit`): `oracle` draws it as a dense polygon rounded
 like the lowercase oracle, `contours` traces it back to Bezier contours with the same point structure at every master.
 
-Drawing units, y up (baseline 0, x-height X 265, ascender H 365, descender -D). Figures stand at F 340, their round tops
-at 349 (the o's overshoot). Strokes: S (stems and curves), T = 0.92 H (independent horizontals and diagonals), 0.85 H for
+Drawing units, y up (baseline 0, x-height X 265, ascender H 365, descender -D). Figures stand at F 340 on the baseline;
+a round top or bottom passes its line by O (4.5, as the o passes the x-height and the baseline; owner decision
+2026-12-10), so 0 3 8 run from -4.5 to 344.5. Strokes: S (stems and curves), T = 0.92 H (independent horizontals and diagonals), 0.85 H for
 letters with many horizontals (s, z; here $ and &). Every bend has z's curvature; open terminals are cut level like the
 c's; steep strokes end level, flat ones vertical.
 """
@@ -19,12 +20,15 @@ from . import reference as ref
 from .outline import Kit, centreline, loop_bounds, path_loop, stroke_loop
 
 X, H, R, RR, D = ref.X, ref.H, 132.5, 137.0, ref.D
-FF, FR = 340.0, 349.0  # figure height: flat tops, round tops (+ 9 like o over n)
+O = ref.O  # overshoot: a round stroke passes the line it reaches by O, above and below (4.5)
+FF = 340.0  # figure height: flat tops
+FR = FF + 2 * O  # a round figure's full height (349: 0 3 8 from -O to FF + O); its sizes scale with it
 INK_TOP = 1.16 * FF  # the highest ink: the $'s stem, 0.16 F above the figure height (394.4)
 # Positions and sizes of the symbols, anchored on the lowercase and the figures they are set with (owner review
 # 2026-12-06: the medians of installed fonts sat the operators too high next to betlab's large x-height).
-A = X / 2 + 9  # the middle line of - + = < > ~: the x-height's middle raised by the o's overshoot (141.5); the
-#                 lowercase's ink centres at 135, the figures' at 177
+A = X / 2 + 9  # the middle line of - + = < > ~ (141.5): the x-height's middle raised by the o's overshoot as it was
+#                 when the owner set the line (9 over the x-height, 2026-12-06); kept when the overshoot became 4.5
+#                 both ways (2026-12-10). The lowercase's ink centres at 135, the figures' at 177
 WM = 244.0  # + = < > ~ ink width: the narrow lowercase's (k v x z)
 HY, HYW = A, 146.0  # the hyphen on the same middle line; 0.6 of the operators
 PB, PT = -0.75 * D, H  # ( [ { from three quarters of the descender to the ascender: centred on the x-height's middle
@@ -35,7 +39,7 @@ COMMA = D / 2  # , ; the tail reaches half the descender
 AST = H  # * top on the ascender, with the quotes
 NUMW = 2 * 137 * FR / H  # # as wide as the 0 (262)
 PCTW = 385.0  # % as wide as the m
-ATR, ATT = 385.0 / 2, FR  # @ as wide as the m, top on the round figure height
+ATR, ATT = 385.0 / 2, FF + O  # @ as wide as the m, its round top passing the figure height by O
 QK = 0.27  # ? bowl radius: QK * FR + S / 4 (ink width 205)
 BRACEK = 0.485  # { } arm and nib: BRACEK * (R - 27 + 0.5) (ink width 172)
 AMP_LAP = 1.0  # & body and leg run on along the loop for this many stroke thicknesses (centreline), past their joins
@@ -56,13 +60,19 @@ TYPO = dict(degree="°", periodcentered="·", multiply="×", endash="–", emdas
             quoteleft="‘", quoteright="’", quotedblleft="“", quotedblright="”", ellipsis="…")
 CHARS = {**FIGURES, **PUNCT, **TYPO}
 NAMES = list(FIGURES) + sorted({**PUNCT, **TYPO}, key=lambda n: ord(CHARS[n]))  # figures, then by code point
-ROUND_TOP = {"zero", "two", "three", "eight", "nine"}  # stand at FR; the others at FF
+ROUND_TOP = {"zero", "two", "three", "eight", "nine"}  # round tops: up to FF + O; the others' tops at FF
+ROUND_BOTTOM = {"zero", "three", "five", "six", "eight"}  # round bottoms: down to -O; the others' on the baseline
 CUT = ("two", "three", "five", "question")  # bowls cut level like the c (cut_off)
 TABULAR = ".tf"  # suffix of the tabular figures (tnum)
 
 
+def fig_band(name: str) -> tuple[float, float]:
+    """(bottom, top) of a figure's ink: a round bottom O below the baseline, a round top O above FF."""
+    return (-O if name in ROUND_BOTTOM else 0.0, FF + O if name in ROUND_TOP else FF)
+
+
 def fig_height(name: str) -> float:
-    return FR if name in ROUND_TOP else FF
+    return fig_band(name)[1]
 
 
 def Hh(S):
@@ -154,6 +164,17 @@ def _fit(build, target, coord, v, it=6):
 
 
 # ---------------------------------------------------------------- figures
+def _round_both(build):
+    """A figure round at the top and the bottom (0 3 8), built standing on the baseline FR tall, then drawn O lower."""
+    def drawn(k, p):
+        k.tf = (1, 1, 0.0, -O)
+        g = build(k, p)
+        k.tf = (1, 1, 0.0, 0.0)
+        return g
+    return drawn
+
+
+@_round_both
 def _zero(k, p):
     S, F = p["S"], FR
     rb = RR * F / H
@@ -179,10 +200,11 @@ def _one(k, p):
 
 def _two(k, p):
     """Top bowl (centreline circle) from its level-cut upper-left end over the top and down to the tangent point Q, the
-    diagonal to the bend at the bottom left (z's curvature, its outer side at x = 0) and the base to the width."""
+    diagonal to the bend at the bottom left (z's curvature, its outer side at x = 0) and the base to the width. The
+    bowl's top passes the figure height by O; the base stays on the baseline."""
     S, F = p["S"], FR
     W = 244 * F / H; r = W / 2
-    C = (r, F - r); rc = r - S / 2
+    C = (r, FF + O - r); rc = r - S / 2
     rb = bend_rc(S, S)
 
     def parts(px):
@@ -202,6 +224,7 @@ def _two(k, p):
     return g.difference(k.box(-50, C[1] - 0.33 * r, C[0] - 0.1 * r, y_cut))
 
 
+@_round_both
 def _three(k, p):
     S, F = p["S"], FR
     ratio, waist = 0.86, 0.22
@@ -238,11 +261,12 @@ def _four(k, p):
 def _five(k, p):
     """Round bowl (diameter 0.70 F, as the 6's): the stem's outer edge runs on as the bowl's (the stem meets the bowl at
     its leftmost point), the bowl's upper-left end cut level 0.25 r above the centre with the stem, the lower-left end
-    cut like the c's; the top bar 0.94 of the width."""
+    cut like the c's; the top bar 0.94 of the width. The bowl's bottom passes the baseline by O (the stem, which meets
+    the bowl, is O longer); the top bar stays on the figure height."""
     S, F = p["S"], FF
     T = T_(S)
     rb = 0.70 * F / 2
-    cy = rb; W = 2 * rb
+    cy = rb - O; W = 2 * rb
     y1 = cy + 0.25 * rb
     rg = k.ring((rb, cy), rb, rb - S)
     g = k.box(0, y1, S, F)
@@ -253,10 +277,12 @@ def _five(k, p):
 
 
 def _six_like(k, S, F, flip):
-    """Bowl (diameter 0.70 x 340) + a straight stroke tangent to it, cut level at the top (0.80 of the width)."""
+    """Bowl (diameter 0.70 x 340) + a straight stroke tangent to it, cut level at the top (0.80 of the width), F high.
+    The bowl's bottom passes the baseline by O, the stroke's end stays on F. The 9 is the 6 turned half round (F = FF
+    for both): its bowl's top passes the figure height by O, its stroke's end stays on the baseline."""
     rb = 0.70 * FF / 2
     W = 2 * rb
-    C = (rb, rb); rc = rb - S / 2
+    C = (rb, rb - O); rc = rb - S / 2
     Pt = (0.80 * W, F)
     Q = _tangent(Pt, C, rc, +1)
     if Q[0] > C[0]:
@@ -273,7 +299,7 @@ def _six(k, p):
 
 
 def _nine(k, p):
-    return _six_like(k, p["S"], FR, True)
+    return _six_like(k, p["S"], FF, True)
 
 
 def _seven(k, p):
@@ -288,6 +314,7 @@ def _seven(k, p):
     return k.stroke(pts(vx), T, [rc]).intersection(k.box(0, 0, W + 50, F + 50))
 
 
+@_round_both
 def _eight(k, p):
     S, F = p["S"], FR
     rl = (F + S) / 2 / 1.86; ru = 0.86 * rl
@@ -338,7 +365,7 @@ def _question(k, p):
     S = p["S"]
     gap = ref.dot_gap(S, p["opsz_h"])
     rq = QK * FR + S / 4
-    C = (rq, FR - rq); rc = rq - S / 2
+    C = (rq, FF + O - rq); rc = rq - S / 2  # the bowl's top passes the figure height by O
     V = (C[0], S + gap)
     Q = _tangent(V, C, rc, -1)
     if Q[0] < C[0]:
@@ -575,7 +602,8 @@ def _percent(k, p):
     def zero(cx, y0):
         return k.stadium(cx, y0, y0 + hgt, rp).difference(k.stadium(cx, y0 + tp, y0 + hgt - tp, rp - tp))
     sl = _level_band(k, 0.25 * w, 0.0, 0.75 * w, FF, tp)
-    return zero(rp, FR - hgt).union(zero(w - rp, 0.0)).union(sl)
+    # the 0s' round top and bottom pass the figure height and the baseline by O, as the 0's; the slash stays 0 .. FF
+    return zero(rp, FF + O - hgt).union(zero(w - rp, -O)).union(sl)
 
 
 def _dollar(k, p):
@@ -600,22 +628,24 @@ def _dollar(k, p):
 
 def amp_loop(S):
     """The & upper loop at weight S: (centre, centreline radius, stroke thickness); its inner circle (radius r - t / 2)
-    is the upper counter."""
+    is the upper counter. Its top passes the figure height by O (2026-12-10)."""
     t = ref.K_SZ * Hh(S)
     rbo, ruo = 0.29 * FF + t / 4, 0.22 * FF + t / 4
-    return (rbo + 0.04 * FF, FR - ruo), ruo - t / 2, t
+    return (rbo + 0.04 * FF, FF + O - ruo), ruo - t / 2, t
 
 
 def _ampersand(k, p):
     """The standard & (skeleton measured on Futura, Avenir, Helvetica) in circles and straights, one stroke 0.85 H:
     arm tip -> into the lower bowl's right side -> round the bottom and the left -> the inner common tangent up to the
     upper loop -> round the loop -> the leg from its lower left to the bottom right. Every join tangent, ends level.
-    The upper counter is the loop's inner circle (owner's choice 2026-12-10)."""
+    The upper counter is the loop's inner circle (owner's choice 2026-12-10). The bowl's bottom and the loop's top pass
+    the baseline and the figure height by O; the arm's tip (0.48 F) and the leg's end (on the baseline) keep their
+    heights, only the round parts move."""
     Cu, ru, t = amp_loop(p["S"])
     cap = FF
     rbo = 0.29 * cap + t / 4
     rb = rbo - t / 2
-    Cb = (rbo, rbo)
+    Cb = (rbo, rbo - O)
     W = 0.92 * cap
     p_u, p_b = _internal_tangent(Cu, ru, Cb, rb, +1)
     if p_u[0] < Cu[0]:
@@ -645,7 +675,7 @@ def _ampersand(k, p):
         k.box(-200, 0, A[0] + 200, FR + 50))
     # The upper counter is the loop's inner circle (owner's choice 2026-12-10). The body's and the leg's inner edges are
     # tangent to that circle at l0 and l1 and cross below it, so the three parts alone leave a V under the counter
-    # (132 degrees inside, 3.8 drawing units out of the circle at S 54). A fourth part fills it: the annular sector
+    # (132 to 133 degrees inside, 3.7 drawing units out of the circle at S 54). A fourth part fills it: the annular sector
     # between the inner circle and t/4 past the centreline, over the gap l1 .. l0 + 2 pi and on into the loop for half
     # the run-on at each side. Its edges other than the inner circle lie inside the other parts' ink: the run-on inside
     # the loop, the gap inside the body and the leg (each point at most 0.75 t past their inner edges). It is 0.75 t
@@ -767,11 +797,11 @@ def _multiply(k, p):
 
 
 def _degree(k, p):
-    """A ring of stroke 0.8 H on the centreline radius DEG_RC (S 54: outer radius 70), its top on the round figure
-    height."""
+    """A ring of stroke 0.8 H on the centreline radius DEG_RC (S 54: outer radius 70), its top on the round figures'
+    top, FF + O: a round top on the figure line overshoots it by O like the 0's (2026-12-10)."""
     t = 0.8 * Hh(p["S"])
     ro = DEG_RC + t / 2
-    return k.ring((ro, FR - ro), ro, ro - t)
+    return k.ring((ro, FF + O - ro), ro, ro - t)
 
 
 _BUILD = dict(zero=_zero, one=_one, two=_two, three=_three, four=_four, five=_five, six=_six, seven=_seven,

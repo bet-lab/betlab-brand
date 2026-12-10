@@ -15,7 +15,7 @@ def white_features(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> 
     lo = ry - p["bar"][1]
     # the e's right gap runs from its curled end's highest point (sharp corners) up to the bar's underside
     gap = reference.e_gap_white(S, opsz_h, ebar)
-    out = {"e 위 속공간": up, "e 틈": gap, "e 아래 속공간": lo, "a 속공간": 2 * (Rr - S), "b 속공간": 2 * (R - S),
+    out = {"e 위 속공간": up, "e 틈": gap, "e 아래 속공간": lo, "a 속공간": 2 * (reference.a_bowl(p) - S), "b 속공간": 2 * (R - S),
            "글자 사이": p["G"] - ((p["lw"] - S) / 2), "t 가로획 아래": (p["H"] - S) - p["tbar"][1]}
     return out | lowercase_white(S, opsz_h)
 

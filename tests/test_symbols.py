@@ -79,10 +79,14 @@ def test_outer_ccw_counters_cw(name):
 
 @pytest.mark.parametrize("name", list(symbols.FIGURES))
 def test_figure_heights(name):
-    """Flat tops at 340, round tops at 349 (the o's overshoot), every figure on the baseline."""
+    """Flat ends on 0 and 340; a round top rises O (4.5) above 340 and a round bottom dips O under the baseline, the
+    same O as the o's on each side (2026-12-10)."""
     x0, y0, x1, y1 = reference.glyph(name, 54, None, 1.0).bounds
-    assert y0 == pytest.approx(0, abs=0.01)
-    assert y1 == pytest.approx(symbols.fig_height(name), abs=0.05)
+    lo, hi = symbols.fig_band(name)
+    assert lo == (-reference.O if name in symbols.ROUND_BOTTOM else 0.0)
+    assert hi == (340 + reference.O if name in symbols.ROUND_TOP else 340.0) == symbols.fig_height(name)
+    assert y0 == pytest.approx(lo, abs=0.01)
+    assert y1 == pytest.approx(hi, abs=0.05)
 
 
 def test_mid_line_symbols_share_one_middle_line():
@@ -152,7 +156,7 @@ def test_tabular_figures_do_not_kern_together():
 def test_band_of_figures_and_symbols():
     poly = reference.glyph("comma", 54)
     assert spacing.band("a", poly) is None
-    assert spacing.band("seven", poly) == (0.0, 340.0) and spacing.band("eight.tf", poly) == (0.0, 349.0)
+    assert spacing.band("seven", poly) == (0.0, 340.0) and spacing.band("eight.tf", poly) == (-4.5, 344.5)
     assert spacing.band("comma", poly) == (round(poly.bounds[1], 3), round(poly.bounds[3], 3))
 
 
@@ -223,7 +227,8 @@ def test_quotes_are_the_comma_on_the_ascender(S):
 def test_dashes_dots_times_and_degree(S):
     """– one operator wide, — 2 WM + 40, both T thick on the middle line A; · the period's dot on A; … three dots
     40/54 S apart in the normal cut; × the + turned 45 degrees about its centre; ° a ring of stroke 0.8 H on the
-    centreline radius of S 54's (outer radius 70), top on 349."""
+    centreline radius of S 54's (outer radius 70), top on the round figures' top 344.5 (349 before the
+    undershoot of 2026-12-10)."""
     from shapely import affinity
     A, T = symbols.A, symbols.T_(S)
     for name, w in (("endash", symbols.WM), ("emdash", 2 * symbols.WM + 40)):
@@ -249,7 +254,7 @@ def test_dashes_dots_times_and_degree(S):
     ring = reference.glyph("degree", S, None, 0.0)
     t = 0.8 * symbols.Hh(S)
     ro = 70 + (t - 0.8 * 54) / 2
-    assert ring.bounds[3] == pytest.approx(symbols.FR, abs=1e-3)
+    assert ring.bounds[3] == pytest.approx(symbols.FF + reference.O, abs=1e-3)
     assert ring.bounds[2] - ring.bounds[0] == pytest.approx(2 * ro, abs=0.01)
     assert len(ring.interiors) == 1
     assert ring.area == pytest.approx(math.pi * (ro ** 2 - (ro - t) ** 2), rel=1e-3)
@@ -393,7 +398,7 @@ def test_ampersand_joins_leave_no_corner_in_the_loop(S, op):
 def test_ampersand_upper_counter_is_the_loops_inner_circle(S, op):
     """The & upper counter is the loop's inner circle (owner's choice 2026-12-10): within 0.5 drawing units of it both
     ways at CRNR 0, 50 and 100. The three stroke parts alone leave a V under it, where the body's and the leg's inner edges,
-    tangent to the circle, cross (48 degrees; 5.3 / 3.8 / 2.7 drawing units out of the circle at S 32 / 54 / 80). The
+    tangent to the circle, cross (47 to 48 degrees; 5.1 / 3.7 / 2.6 drawing units out of the circle at S 32 / 54 / 80). The
     fourth part fills that V and nothing else: the added ink is the area between the two tangents and the circle,
     ri^2 (tan(g / 2) - g / 2) for the V's turn g, all of it inside the V, and the outline outside (its ring point for
     point, so the spacing and the kerning, which read it, the kerning simplified, stay as they were) and the lower
@@ -436,7 +441,7 @@ def test_ampersand_counter_fill_survives_specks(S, r):
 @pytest.mark.parametrize("S", [32, 54, 80])
 def test_compiled_ampersand_upper_counter_is_round(built, S, fs, crnr):
     """In the compiled font the & upper counter stays within 1 drawing unit of the loop's inner circle both ways (the
-    glyf table's rounding and the curves included; the unfilled V reached 2.7 .. 5.3 out of it)."""
+    glyf table's rounding and the curves included; the unfilled V reached 2.6 .. 5.1 out of it)."""
     inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
     op = None if fs >= reference.NORMAL_FS else 0.73 * fs
     Cu, ru, t = symbols.amp_loop(S)
@@ -453,3 +458,25 @@ def test_ampersand_is_flagged_as_overlapping(built):
         assert TTFont(path)["glyf"]["ampersand"].flags[0] & flagOverlapSimple
     # the variable font flags the & alone (the static instance gets the flag on every glyph from the instancer)
     assert not TTFont(built.with_suffix(".ttf"))["glyf"]["eight"].flags[0] & flagOverlapSimple
+
+
+@pytest.mark.parametrize("r", [0.0, 0.5, 1.0])
+@pytest.mark.parametrize("S", sorted(set(build.WEIGHTS + build.CUT_WEIGHTS)))  # + the S 56 cut sources
+@pytest.mark.parametrize("op", [op for _, op in build.OPSZ_MASTERS])
+def test_round_figures_and_symbols_overshoot_both_ways(S, op, r):
+    """At every master: the figures fill their band (a round top O over 340, a round bottom O under the baseline,
+    2026-12-10); % and & reach both, ?, @ and ° the round top (the @ hangs under the baseline anyway)."""
+    O = reference.O
+    for name in list(symbols.FIGURES) + [n + symbols.TABULAR for n in symbols.FIGURES]:
+        _, y0, _, y1 = contours.to_polygon(symbols.contours(name, S, op, r)).bounds
+        assert (y0, y1) == pytest.approx(symbols.fig_band(symbols.base(name)), abs=0.02), name
+    for name, lo in (("percent", -O), ("ampersand", -O), ("question", 0.0)):
+        _, y0, _, y1 = contours.to_polygon(symbols.contours(name, S, op, r)).bounds
+        assert (y0, y1) == pytest.approx((lo, 340 + O), abs=0.02), name
+    for name in ("at", "degree"):
+        assert contours.to_polygon(symbols.contours(name, S, op, r)).bounds[3] == pytest.approx(340 + O, abs=0.02), name
+    # only the round parts move: the &'s arm tip keeps 0.48 F and its leg's end stays on the baseline
+    amp = contours.to_polygon(symbols.contours("ampersand", S, op, r))
+    W = 0.92 * 340
+    _, y0, _, y1 = amp.intersection(Polygon([(0.85 * W, -50), (W + 50, -50), (W + 50, 400), (0.85 * W, 400)])).bounds
+    assert (y0, y1) == pytest.approx((0.0, 0.48 * 340), abs=0.02)

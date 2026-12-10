@@ -59,17 +59,20 @@ GLYPH_ORDER = [".notdef", "space", *LETTERS, *SYMBOLS, *TABULAR, *LOGO_GLYPHS]
 # Masters. Stroke thickness S per weight master; wght user value = 10 S. S 48 is there because the
 # e between the S 32 and S 64 masters drifts from the oracle (IoU 0.989 at S 48, h 12 px, without it).
 WEIGHTS = (32, 48, 64, 80)
-# (opsz user value, opsz_h for the oracle). Below h = 24 px the small cut widens the e slot and the
-# letter gaps as 1 / h. Masters at h 11.68 (font-size 16, the axis minimum), 16 and 24 follow that
-# curve: without the h 24 master the e slot at h 24 interpolates to 0.61 px (S 32); without the h 16
-# master the e drifts to IoU 0.984 at h 16 (S 48). From font-size 24 / 0.73 to 56 (h 24 to 40.88) the
-# oracle's e slot shrinks linearly in font-size to the normal cut (reference.NORMAL_FS), so plain
-# interpolation between the h 24 master and the normal master at 56 reproduces it (the e within 0.15
-# drawing units of the oracle there; nothing else changes between them). Since 2026-12-10 the e has no slot; its
-# gap below the bar is the letter gap G (reference._curl), so below h 18.25 it widens with the letter gaps. G folds
-# at h 18.25 (max(26, 1.3 px)) while the font blends the h 16 and h 24 masters linearly in font-size: the e is up to
-# 3.02 drawing units off there (h 18.25, S 72, CRNR 0, EBAR 10; 0.15 px), which no e-only opsz location is added
-# for.
+# (opsz user value, opsz_h for the oracle). Up to h = 24 px the small cut keeps the letter gaps at least 1.3 px on
+# screen: G = max(26, 1.3 px) widens as 1 / h below h 18.25 (until 2026-12-10 the e slot also had a 1.3 px floor).
+# Masters at h 11.68 (font-size 16, the axis minimum), 16 and 24 follow that curve: without the h 24 master the old e
+# slot at h 24 interpolated to 0.61 px (S 32); without the h 16 master the e drifted to IoU 0.984 at h 16 (S 48). From
+# font-size 24 / 0.73 to 56 (h 24 to 40.88) the oracle's old e slot, where that floor had widened it, shrank linearly
+# in font-size to the normal cut (reference.NORMAL_FS), so plain interpolation between the h 24 master and the normal
+# master at 56 reproduced it (the e within 0.15 drawing units of the oracle there; nothing else changes between them).
+# Since 2026-12-10 the e has no slot: the e's construction gap below the bar (the end's centreline, _curl) is G, at
+# most E_GAP_CAP of the lower counter; in the small cut a 1 px floor overrides that cap, the floor itself limited to
+# E_GAP_MAX of the counter (S 80, h 16, EBAR -10: the cap 0.77 px, the gap 1.00 px); the visible gap at the square-cut
+# tip is larger by (T/2)(1 - cos phi) (e_gap_white; S 54: 26 against 30.6). So below h 18.25 it widens with the letter
+# gaps where neither the cap nor the floor holds. G folds at h 18.25 (max(26, 1.3 px)) while the font blends the h 16
+# and h 24 masters linearly in font-size: the e is up to 3.02 drawing units off there (h 18.25, S 72, CRNR 0, EBAR 10;
+# 0.15 px), which no e-only opsz location is added for.
 OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (reference.NORMAL_FS, None))
 DEFAULT = (64, reference.NORMAL_FS)  # (S, opsz): wght 640, opsz 56 (and CRNR 100)
 # Corner axis: CRNR user value = 100 x round (reference.params). The fillets shrink linearly with round,

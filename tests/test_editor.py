@@ -97,6 +97,9 @@ def test_ebar_reaches_preview_export_url_and_link(page_for, engine):
 
 _OVERLAY = """async ([svg, mode]) => {
     const prev = document.querySelector('.preview');
+    // the preview box is the 730-unit wordmark box; the SVG frame adds the e's undershoot below it, which
+    // the preview's text draws below the box: both images are compared over the whole frame
+    const frame = Number(svg.match(/viewBox="[^"]* ([0-9.]+)"/)[1]);
     document.querySelectorAll('.parity').forEach((n) => n.remove());
     prev.style.color = mode === 'text' ? '#000' : 'transparent';
     if (mode === 'svg') {
@@ -105,12 +108,16 @@ _OVERLAY = """async ([svg, mode]) => {
         img.className = 'parity';
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replaceAll('#17181b', '#000'));
         await img.decode();
-        Object.assign(img.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', height: r.height + 'px' });
+        Object.assign(img.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px',
+                                   height: (r.height * frame / 730) + 'px' });
         document.body.append(img);
     }
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const r = prev.getBoundingClientRect();
-    return { x: r.left, y: r.top, width: r.width, height: r.height };
+    // whole pixels around the frame, rounded outward: engines truncate a fractional clip's origin and size apart
+    const x = Math.floor(r.left), y = Math.floor(r.top);
+    return { clip: { x, y, width: Math.ceil(r.right) - x, height: Math.ceil(r.top + r.height * frame / 730) - y },
+             top: r.top, box: r.height };
 }"""
 
 
@@ -121,6 +128,21 @@ def _dark(png: bytes):
     from PIL import Image
 
     return np.asarray(Image.open(io.BytesIO(png)).convert("L")) < 128
+
+
+def _capture(p, svg: str, mode: str):
+    """Ink mask of the preview ('text') or of the export laid over it ('svg'), over the whole frame: the screenshot
+    is exactly the clip _OVERLAY rounds outward to whole pixels, and that clip reaches the frame's bottom (the
+    export.FRAME-unit frame below the 730-unit box's top)."""
+    import math
+
+    got = p.evaluate(_OVERLAY, [svg, mode])
+    clip = got["clip"]
+    assert clip["y"] == math.floor(got["top"])
+    assert clip["height"] == math.ceil(got["top"] + got["box"] * export.FRAME / 730) - clip["y"], got
+    mask = _dark(p.screenshot(clip=clip))
+    assert mask.shape[:2] == (clip["height"], clip["width"]), (mask.shape, clip)
+    return mask
 
 
 def _bar_centre(mask, x: int) -> float:
@@ -134,6 +156,15 @@ def _bar_centre(mask, x: int) -> float:
             runs.append((start, i)); start = None
     assert len(runs) == 3, runs
     return (runs[1][0] + runs[1][1]) / 2
+
+
+def _lowest_ink(mask, path_d: str) -> int:
+    """Lowest inked pixel row (px from the top) in the columns under one exported letter path."""
+    import numpy as np
+
+    x0, _, x1, _ = _ink(path_d).bounds
+    rows = np.nonzero(mask[:, round(x0 * 200 / 730):round(x1 * 200 / 730)].any(axis=1))[0]
+    return int(rows.max())
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -156,12 +187,21 @@ def test_ebar_preview_matches_export(page_for, built, engine):
         for ours, theirs in zip(paths, ref_paths):
             assert _ink(ours).symmetric_difference(_ink(theirs)).area <= 1e-3 * _ink(theirs).area, eb
         p.evaluate("document.fonts.ready")
-        shots[eb] = (p, _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svg, "text"]))))
+        shots[eb] = (p, _capture(p, svg, "text"))
     x0, _, x1, _ = _ink(ET.fromstring(svgs[4]).findall(f"{SVG}path")[1].get("d")).bounds
     x = round((x0 + x1) / 2 * 200 / 730)  # the e's centre column, px
+    letters = {ch: ET.fromstring(svgs[4]).findall(f"{SVG}path")[i].get("d") for ch, i in (("b", 0), ("e", 1), ("l", 3), ("a", 4))}
     bars = {}
     for eb, (p, text) in shots.items():
-        drawn = {e2: _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svgs[e2], "svg"]))) for e2 in svgs}
+        drawn = {e2: _capture(p, svgs[e2], "svg") for e2 in svgs}
+        # both captures cover the whole 739-unit frame (_capture) and reach below the baseline (row 200 plus the box
+        # top's fraction of a pixel): the e's round bottom dips 9 font units (2.47 px) under the b's bowl, which
+        # touches the baseline, at least 2 whole rows at any sub-pixel offset; the a stands on the baseline (A2): its
+        # straight bottom ends in the same pixel row as the l's flat foot (the b's lowest ink is a round tangent,
+        # which may ink a row less)
+        for mask in (text, drawn[eb]):
+            low = {ch: _lowest_ink(mask, d) for ch, d in letters.items()}
+            assert low["e"] >= 200 and low["e"] >= low["b"] + 2 and low["a"] == low["l"], (eb, low)
         bars[eb] = _bar_centre(text, x)
         assert bars[eb] == pytest.approx(_bar_centre(drawn[eb], x), abs=1.0), eb
         diff = {e2: int((text ^ m).sum()) for e2, m in drawn.items()}
@@ -211,7 +251,7 @@ def test_exported_svg_matches_the_python_convention(page_for, built, ls, cr):
     svg = page_for("chromium", f"?w=56&fg=17181b&bg=101114&ls={ls}&cr={cr}").evaluate("betlab.exportSVG()")
     root = ET.fromstring(svg)
     x, y, w, h = [float(v) for v in root.get("viewBox").split()]
-    assert (x, y, h) == (0, 0, 730)
+    assert (x, y, h) == (0, 0, export.FRAME)  # the 730 box + the e's undershoot (9), like wordmark_svg
     paths = root.findall(f"{SVG}path")
     assert paths and all(p.get("d") and p.get("fill") == "#17181b" for p in paths)
     reference = export.wordmark_svg(56, 56, font=built.with_suffix(".ttf"), tracking=ls, corner=cr)

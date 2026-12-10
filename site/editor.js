@@ -1,6 +1,6 @@
 // betlab wordmark editor: weight, spacing, corners, e bar, colours, size cut and preview height in the URL; previews at
 // three heights; SVG/PNG/icon export, always on a transparent ground (the background colour is a preview setting).
-// Heights are wordmark heights h in px: font-size = h / 0.73 (ascender 730, descender 0, UPM 1000),
+// Heights are wordmark heights h in px: font-size = h / 0.73 (the box: ascender 730 down to the baseline, UPM 1000),
 // "opsz" = clamp(font-size, 16, 56) unless the size cut is forced, "wght" = 10 S, "CRNR" = corners (100 rounded,
 // 0 sharp), "EBAR" = the e bar, drawing units up from its original height (4 = the logo). The export shapes the word with harfbuzzjs from the TTF (harfbuzz does not read WOFF2) and follows
 // betlab_font.export.wordmark_svg and favicon_svg.
@@ -13,7 +13,9 @@ import "./vendor/shoelace/components/alert/alert.js";
 import { selectFocusedOnKey } from "./radio-keys.js";
 
 const UPM = 1000;
-const BOX = 730; // wordmark box height in font units
+const BOX = 730; // wordmark box height in font units: the b·l tops down to the baseline
+const FRAME = BOX + 9; // exported frame: the box plus the e's undershoot (9 below the baseline; export.FRAME), so
+// no curve is clipped
 const S_RANGE = [44, 70]; // the editor's weights (owner decision 2026-12-05); the font axis itself is S 32..80
 const LS_RANGE = [-40, 120]; // letter-spacing in font units, added to every gap between letters
 const CR_RANGE = [0, 100]; // CRNR axis: 100 = the rounded corners (default), 0 = sharp corners
@@ -146,7 +148,7 @@ function exportSVG(s = { ...state }) {
   const { glyphs, advance } = layout(s.S, exportOpsz(s), s.ls, s.cr, s.eb);
   const w = fmt(advance);
   const paths = glyphs.map(({ gid, x }) => `<path fill="#${s.fg}" d="${glyphPath(gid, x)}"/>`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${BOX}">${paths.join("")}</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${FRAME}">${paths.join("")}</svg>\n`;
 }
 
 async function rasterize(svg, width, height) {
@@ -162,13 +164,13 @@ async function rasterize(svg, width, height) {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG encoding failed"))), "image/png"));
 }
 
-const pngWidth = (height, advance) => Math.max(1, Math.ceil((height * advance) / BOX));
+const pngWidth = (height, advance) => Math.max(1, Math.ceil((height * advance) / FRAME));
 
 /** Tallest PNG the canvas limits allow for these settings: width (with tracking) × height ≤ CANVAS_MAX_AREA and
  *  each side ≤ CANVAS_MAX_SIDE. */
 function pngMaxHeight(s = { ...state }) {
   const { advance } = layout(s.S, exportOpsz(s), s.ls, s.cr, s.eb);
-  let h = Math.floor(Math.min(CANVAS_MAX_SIDE, (CANVAS_MAX_SIDE * BOX) / advance, Math.sqrt((CANVAS_MAX_AREA * BOX) / advance)));
+  let h = Math.floor(Math.min(CANVAS_MAX_SIDE, (CANVAS_MAX_SIDE * FRAME) / advance, Math.sqrt((CANVAS_MAX_AREA * FRAME) / advance)));
   while (h > 1 && (pngWidth(h, advance) * h > CANVAS_MAX_AREA || pngWidth(h, advance) > CANVAS_MAX_SIDE)) h--;
   return h;
 }

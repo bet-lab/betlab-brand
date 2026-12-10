@@ -107,7 +107,8 @@ def test_e_gap_open(S, op):  # 틈이 열려 있어야 e가 o로 닫혀 보이�
     inner_top = ey + T / 2 * math.cos(phi)  # the end's highest point (its inner corner)
     assert not g.contains(Point(ex - T / 2 * math.sin(phi), (inner_top + q["y_bot"]) / 2))
     for t in (0.1, 0.5, 0.95):  # the stroke's centreline, from the ring's bottom to just before the end
-        assert g.contains(Point(137 + q["rho"] * math.sin(t * phi), T / 2 + q["rho"] * (1 - math.cos(t * phi))))
+        assert g.contains(Point(137 + q["rho"] * math.sin(t * phi),
+                                T / 2 + q["rho"] * (1 - math.cos(t * phi)) - reference.O))  # the e drawn O lower
 
 
 @pytest.mark.parametrize("S", [32, 54, 80])
@@ -273,3 +274,93 @@ def test_ebar_leaves_b_t_l_a_alone(ch):
         for r in ROUNDS:
             base = contours.glyph_contours(ch, S, op, r)
             assert all(contours.glyph_contours(ch, S, op, r, e) == base for e in EBARS)
+
+
+# Overshoot both ways (owner decision 2026-12-10, review option B): a round stroke that passes the x-height or the
+# figure line by O (4.5 drawing units, 9 font units) passes the baseline by O as well; straight ends, stems and bars
+# stay on the lines. The same O at every weight, optical size and corner master. The a's and g's bowl, which ends in a
+# straight bottom on the baseline, passes only the x-height (A2, 2026-12-10).
+O = reference.O
+ROUND_LETTERS = {"o": (-O, reference.X + O), "c": (-O, reference.X + O), "e": (-O, reference.X + O),
+                 "a": (0.0, reference.X + O)}
+
+
+@pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("S,op", LOC)
+def test_round_letters_overshoot_both_ways_at_every_master(S, op, r):
+    assert O == pytest.approx(4.5)
+    for ch, (lo, hi) in ROUND_LETTERS.items():
+        _, y0, _, y1 = contours.to_polygon(contours.glyph_contours(ch, S, op, r, 4.0)).bounds
+        assert (y0, y1) == pytest.approx((lo, hi), abs=1e-6), ch
+    # the g: its bowl (the a's) stands on the baseline above the foot, and rises O over the x-height
+    g = contours.to_polygon(contours.glyph_contours("g", S, op, r))
+    assert g.bounds[3] == pytest.approx(reference.X + O, abs=1e-6)
+    Ra = (reference.X + O) / 2
+    bowl = g.intersection(Polygon([(0, -O - 2), (Ra, -O - 2), (Ra, 100), (0, 100)]))
+    assert bowl.bounds[1] == pytest.approx(0, abs=1e-6)
+
+
+@pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("S,op", LOC)
+def test_a_and_g_bowls_stand_on_the_baseline(S, op, r):
+    """A2 (owner decision 2026-12-10, "바닥 0, 꼭대기 +9"): the a's and g's bowl is a circle of radius (X + O) / 2
+    standing on the baseline, so it rises O over the x-height like the o and runs level into the straight bottom: no
+    step where they meet (with the bowl lowered O like the o's there was one, 35 wide and 9 font units deep). The
+    counter keeps the stroke S all round: its circle (radius Ra - S, the same centre) runs level into its straight
+    bottom S over the baseline."""
+    from shapely.geometry import LineString
+    Ra = (reference.X + O) / 2
+    assert reference.a_bowl(reference.full_params(S, op, r)) == pytest.approx(Ra)
+    for ch in "ag":
+        g = contours.to_polygon(contours.glyph_contours(ch, S, op, r))
+        assert g.bounds[1] == pytest.approx(0 if ch == "a" else -reference.D, abs=1e-6), ch
+        assert (g.bounds[0], g.bounds[2], g.bounds[3]) == pytest.approx((0, 2 * Ra, reference.X + O), abs=1e-6), ch
+        # the round part (left of the bowl's lowest point, below its centre) is the circle, outer and counter
+        for ring, rad in ((g.exterior, Ra), (g.interiors[0], Ra - S)):
+            pts = [q for q in ring.coords if q[0] < Ra - 1e-9 and 0 <= q[1] < Ra]  # (the g's foot is below)
+            assert pts and max(abs(math.dist(q, (Ra, Ra)) - rad) for q in pts) < 0.05, ch
+        # level: the outline runs along the baseline from the bowl's lowest point on (and the counter S above it)
+        assert g.exterior.buffer(1e-6).contains(LineString([(Ra, 0), (Ra + 20, 0)])), ch
+        assert g.interiors[0].buffer(1e-6).contains(LineString([(Ra, S), (Ra + 2, S)])), ch
+        assert g.intersection(Polygon([(-1, -1e-3), (Ra + 20, -1e-3), (Ra + 20, -O - 1), (-1, -O - 1)])).is_empty, ch
+
+
+@pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("op", [op for _, op in build.OPSZ_MASTERS])
+def test_overshoot_at_the_sparse_sources(op, r):
+    """The c-only sources (build.C_WEIGHTS, emitted at the default EBAR) and the e at every EBAR source keep the
+    same O."""
+    for S in build.C_WEIGHTS:
+        _, y0, _, y1 = contours.to_polygon(contours.glyph_contours("c", S, op, r, build.EBAR_DEFAULT)).bounds
+        assert (y0, y1) == pytest.approx((-O, reference.X + O), abs=1e-6), S
+    for S in build.E_WEIGHTS:
+        for ebar in build.EBAR_SOURCES:
+            _, y0, _, y1 = contours.to_polygon(contours.glyph_contours("e", S, op, r, ebar)).bounds
+            assert (y0, y1) == pytest.approx((-O, reference.X + O), abs=1e-6), (S, ebar)
+
+
+@pytest.mark.parametrize("r", ROUNDS)
+@pytest.mark.parametrize("S,op", LOC)
+def test_straight_ends_stay_on_the_baseline(S, op, r):
+    """The a's stem foot and the letters without a round bottom (b d n u l t ...) end on the baseline."""
+    Ra = (reference.X + O) / 2
+    a = contours.to_polygon(contours.glyph_contours("a", S, op, r))
+    foot = a.intersection(Polygon([(2 * Ra - S / 2, -10), (2 * Ra, -10), (2 * Ra, 10), (2 * Ra - S / 2, 10)]))
+    assert foot.bounds[1] == pytest.approx(0, abs=1e-6)
+    for ch in "abdhiklmnrtuvwxz":
+        assert contours.to_polygon(contours.glyph_contours(ch, S, op, r)).bounds[1] == pytest.approx(0, abs=1e-6), ch
+
+
+@pytest.mark.parametrize("S", build.WEIGHTS)
+@pytest.mark.parametrize("r", ROUNDS)
+def test_t_and_f_bars_are_t_thick(S, r):
+    """The t and f bars are T = e_tb (0.92 H) thick like the other horizontals (2026-12-10; before 65/64 H). The t keeps
+    its bar's top edge (215 = 365 - 150), the f the edge that was its top before (150 + 65/64 H)."""
+    p = reference.full_params(S, None, r)
+    T, H = p["e_tb"], reference._hthick(S)
+    assert T == pytest.approx(59 / 64 * H)
+    for ch, top in (("t", 365 - 150), ("f", 150 + 65 / 64 * H)):  # the f's old top edge, from the old t bar
+        g = contours.to_polygon(contours.glyph_contours(ch, S, None, r))
+        x = g.bounds[2] - p["corner"] - 0.5  # the bar's right end, clear of its fillets
+        ys = [y for y in (top - T - 0.01, top - T + 0.01, top - 0.01, top + 0.01)]
+        assert [g.contains(Point(x, y)) for y in ys] == [False, True, True, False], ch
