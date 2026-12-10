@@ -48,10 +48,10 @@ TBAR_OLD = 65 / 64
 # normal cut. `slot` is the old e's slot rule (0.36 S, owner decision 2026-12-05; in the small cut at least 1.3 px, and
 # through the transition it ran linearly in h from its h 24 value down to 0.36 S, so it shrank only where that floor
 # had widened it). The e no longer uses it: the e's construction gap below the bar (the end's centreline, _curl) is G,
-# at most E_GAP_CAP of the lower counter, and in the small cut at least 1 px over that cap, up to E_GAP_MAX of the
-# counter (S 80, h 16, EBAR -10: the cap 0.77 px, the gap 1.00 px); the visible gap at the square-cut tip is a little
-# less (e_gap_white). The c is opened at the old e's lower terminal height of the normal cut, and the corner radius
-# keeps its cap.
+# at most E_GAP_CAP of the lower counter; in the small cut a 1 px floor overrides that cap, the floor itself limited to
+# E_GAP_MAX of the counter (S 80, h 16, EBAR -10: the cap 0.77 px, the gap 1.00 px); the visible gap at the square-cut
+# tip is larger by (T/2)(1 - cos phi) (e_gap_white; S 54: 26 against 30.6). The c is opened at the old e's lower
+# terminal height of the normal cut, and the corner radius keeps its cap.
 SMALL_H = 24
 NORMAL_FS = 56
 NORMAL_H = 0.73 * NORMAL_FS  # 40.88

@@ -67,11 +67,12 @@ WEIGHTS = (32, 48, 64, 80)
 # in font-size to the normal cut (reference.NORMAL_FS), so plain interpolation between the h 24 master and the normal
 # master at 56 reproduced it (the e within 0.15 drawing units of the oracle there; nothing else changes between them).
 # Since 2026-12-10 the e has no slot: the e's construction gap below the bar (the end's centreline, _curl) is G, at
-# most E_GAP_CAP of the lower counter, and in the small cut at least 1 px over that cap, up to E_GAP_MAX of the counter
-# (S 80, h 16, EBAR -10: the cap 0.77 px, the gap 1.00 px); the visible gap at the square-cut tip is a little less
-# (e_gap_white). So below h 18.25 it widens with the letter gaps where neither the cap nor the floor holds. G folds at
-# h 18.25 (max(26, 1.3 px)) while the font blends the h 16 and h 24 masters linearly in font-size: the e is up to 3.02
-# drawing units off there (h 18.25, S 72, CRNR 0, EBAR 10; 0.15 px), which no e-only opsz location is added for.
+# most E_GAP_CAP of the lower counter; in the small cut a 1 px floor overrides that cap, the floor itself limited to
+# E_GAP_MAX of the counter (S 80, h 16, EBAR -10: the cap 0.77 px, the gap 1.00 px); the visible gap at the square-cut
+# tip is larger by (T/2)(1 - cos phi) (e_gap_white; S 54: 26 against 30.6). So below h 18.25 it widens with the letter
+# gaps where neither the cap nor the floor holds. G folds at h 18.25 (max(26, 1.3 px)) while the font blends the h 16
+# and h 24 masters linearly in font-size: the e is up to 3.02 drawing units off there (h 18.25, S 72, CRNR 0, EBAR 10;
+# 0.15 px), which no e-only opsz location is added for.
 OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (reference.NORMAL_FS, None))
 DEFAULT = (64, reference.NORMAL_FS)  # (S, opsz): wght 640, opsz 56 (and CRNR 100)
 # Corner axis: CRNR user value = 100 x round (reference.params). The fillets shrink linearly with round,
