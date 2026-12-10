@@ -320,7 +320,7 @@ def test_ampersand_upper_counter_is_the_loops_inner_circle(S, op):
         assert lower.hausdorff_distance(min(old.interiors, key=lambda ring: ring.centroid.y)) < 0.01, r
 
 
-@pytest.mark.parametrize("S,r", [(33, 7e-15), (32.25, 1e-15), (32, 7e-15)])
+@pytest.mark.parametrize("S,r", [(33, 7e-15), (32.25, 1e-15), (32, 7e-15), (47.5, 3e-15)])  # 47.5: a speck hole highest
 def test_ampersand_counter_fill_survives_specks(S, r):
     """A corner radius of a few 1e-15 leaves specks of 1e-28 drawing units square after the opening, as parts or as
     holes, on main too (Codex review 2026-12-10): the oracle still adds the fill to the one outline, the two real
