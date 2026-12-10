@@ -280,13 +280,13 @@ BARS = ("hyphen", "endash", "emdash")
 
 @pytest.mark.parametrize("crnr", [0, 50, 100])
 @pytest.mark.parametrize("fs", [16, 24, 56])
-@pytest.mark.parametrize("S", [32, 40, 56, 70, 76, 80])
+@pytest.mark.parametrize("S", [32, 33, 40, 56, 70, 76, 80])
 def test_compiled_symbols_follow_the_oracle(built, S, fs, crnr):
     """At and between the masters every figure and symbol of the compiled font stays within 1 drawing unit of the
     oracle (Hausdorff, the glyf table's rounding included; measured up to 0.80: ^ at S 80, h 11.68) and area IoU >=
     0.985, as the lowercase. One exception: the hyphen and the dashes (– —, the same bar T thick on the same line)
     under T 32. Their top and bottom edges sit a fraction of a drawing unit off the oracle after the glyf table's
-    rounding, and a bar that thin loses IoU to that offset alone: 0.983 at S 32 (T 29.5), under 0.985 up to S 33.4
+    rounding, and a bar that thin loses IoU to that offset alone: 0.983 at S 32 (T 29.5), still under 0.985 at S 33
     (measured every 0.5 S over the sizes and CRNR 0/100), 0.993 at S 40. They pass on the mean offset instead (symmetric
     difference / perimeter <= 0.25; measured 0.21, – 0.23, — 0.24 at S 32). No other glyph falls under 0.985 (lowest
     0.988: % at S 32)."""
@@ -307,8 +307,8 @@ def test_compiled_symbols_follow_the_oracle(built, S, fs, crnr):
 @pytest.mark.parametrize("fs,h", [(fs, h) for fs, h in build.OPSZ_MASTERS if h is not None])
 @pytest.mark.parametrize("S", build.WEIGHTS)
 def test_compiled_ellipsis_keeps_the_small_cut_white(built, S, fs, h, crnr):
-    """At every small master the compiled … has three dots 1.3 px apart, the glyf table's rounding included (its floor
-    sits on whole font units, symbols._ellipsis; unraised it compiled to 1.296 px at S 32, h 11.68)."""
+    """At every small master the compiled … has three dots at least 1.3 px apart, the glyf table's rounding included (its
+    floor sits on whole font units, symbols._ellipsis; unraised it compiled to 1.296 px at S 32, h 11.68)."""
     ink = outline_of(instance(built.with_suffix(".ttf"), S * 10, fs, crnr), "ellipsis", unscale=2.0)
     parts = getattr(ink, "geoms", [ink])
     dots = sorted((q for q in parts if q.area > 0.5 * S * S), key=lambda q: q.bounds[0])  # the hair loops aside
