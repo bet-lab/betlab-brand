@@ -25,26 +25,67 @@ def test_half_gap_from_the_logo_pairs():
     assert spacing.half_gap(54, 30) == pytest.approx(spacing.half_gap(54))  # G is 26 again from h 18.25
 
 
+def _sides(ch, S, op=None, r=1.0):
+    """(LSB, RSB) of a text letter to its band ink, drawing units."""
+    _, lsb, adv = spacing.text_metrics(ch, S, op, r)
+    _, _, x0, x1 = spacing.side_white(R.glyph(ch, S, op, r, spacing.EBAR))
+    return lsb, adv - lsb - (x1 - x0)
+
+
 @pytest.mark.parametrize("S,op", [(32, None), (54, None), (80, None), (54, 11.68), (70, 16)])
-def test_every_pair_has_white_2h(S, op):
-    """SB = h - w(20) on each side, so every pair's white (the gap between their band inks plus both side whites)
-    is 2h."""
-    h = spacing.half_gap(S, op)
-    for a, b in [("b", "e"), ("l", "l"), ("a", "t"), ("e", "e"), ("t", "a")]:
-        _, lsb_a, adv_a = spacing.text_metrics(a, S, op)
-        _, lsb_b, _ = spacing.text_metrics(b, S, op)
-        _, wr_a, x0_a, x1_a = spacing.side_white(R.glyph(a, S, op, 1.0, spacing.EBAR))
+def test_every_pair_has_white_2h_and_its_own_share(S, op):
+    """SB = h - ALPHA w(20) - (1 - ALPHA) w_mean on each side (2026-12-10), so a pair's white (the gap between their
+    band inks plus both side whites) is 2h + (1 - ALPHA)(wr_a + wl_b - 2 w_mean): 2h where both sides are as white
+    as the alphabet's mean, more where they are whiter."""
+    h, wm = spacing.half_gap(S, op), spacing.mean_white(S, op)
+    for a, b in [("b", "e"), ("l", "l"), ("a", "t"), ("e", "e"), ("t", "a"), ("n", "u"), ("u", "n"), ("r", "v")]:
+        _, rsb_a = _sides(a, S, op)
+        lsb_b, _ = _sides(b, S, op)
+        wr_a = spacing.side_white(R.glyph(a, S, op, 1.0, spacing.EBAR))[1]
         wl_b = spacing.side_white(R.glyph(b, S, op, 1.0, spacing.EBAR))[0]
-        rsb_a = adv_a - lsb_a - (x1_a - x0_a)
-        assert rsb_a + wr_a + lsb_b + wl_b == pytest.approx(2 * h, abs=2 * spacing.QUANTUM / 2)
+        want = 2 * h + (1 - spacing.ALPHA) * (wr_a + wl_b - 2 * wm)
+        assert rsb_a + wr_a + lsb_b + wl_b == pytest.approx(want, abs=2 * spacing.QUANTUM / 2)
+
+
+@pytest.mark.parametrize("S,op,r", [(32, None, 1.0), (54, None, 1.0), (80, None, 0.0), (54, 11.68, 0.5)])
+def test_partial_fit_keeps_the_mean_sidebearing(S, op, r):
+    """The partial fit moves white between the letters, not in or out of the text: the mean sidebearing over a..z is
+    h - w_mean, as under the full fit (within the font unit each placement rounds to)."""
+    sides = [s for ch in R.LETTERS for s in _sides(ch, S, op, r)]
+    assert sum(sides) / len(sides) == pytest.approx(spacing.half_gap(S, op, r) - spacing.mean_white(S, op, r),
+                                                    abs=spacing.QUANTUM / 2)
+
+
+def test_partial_fit_at_the_logo_weight():
+    """S 54, the normal cut, CRNR 100, font units (the review's simulation of the rule on the same outlines, 2026-12-10:
+    n 35/27, u 27/34, o 20/19, r 27/15, k 35/15; nu 54, nn 62, un 69, oo 39). Under the full fit the stems stood nu 57,
+    nn 70, un 83 apart."""
+    fu = {ch: tuple(2 * s for s in _sides(ch, 54)) for ch in "nuork"}
+    want = {"n": (35, 26.5), "u": (27, 34.5), "o": (20, 19), "r": (27, 15.4), "k": (35, 14.5)}
+    for ch, (lsb, rsb) in want.items():
+        assert fu[ch] == pytest.approx((lsb, rsb), abs=0.5), ch
+    pairs = {p: fu[p[0]][1] + fu[p[1]][0] for p in ("nu", "nn", "un", "oo")}
+    assert pairs == pytest.approx({"nu": 53.5, "nn": 61.5, "un": 69.5, "oo": 39}, abs=0.5)
 
 
 def test_text_metrics_place_the_band_ink():
     dx, lsb, adv = spacing.text_metrics("l", 54)
     wl, wr, x0, x1 = spacing.side_white(R.glyph("l", 54, None, 1.0, spacing.EBAR))
-    assert wl < 0.2 and dx == pytest.approx(lsb - x0) and lsb == pytest.approx(spacing.half_gap(54) - wl, abs=0.25)
+    h, wm, a = spacing.half_gap(54), spacing.mean_white(54), spacing.ALPHA
+    assert wl < 0.2 and dx == pytest.approx(lsb - x0) and lsb == pytest.approx(h - a * wl - (1 - a) * wm, abs=0.25)
     assert (2 * dx) == round(2 * dx)  # whole font units
-    assert adv == pytest.approx(spacing.half_gap(54) - wl + (x1 - x0) + spacing.half_gap(54) - wr)
+    assert adv == pytest.approx(h - a * wl - (1 - a) * wm + (x1 - x0) + h - a * wr - (1 - a) * wm)
+
+
+def test_figures_and_symbols_keep_the_full_fit():
+    """The partial fit is the lowercase's: a figure or symbol still gets SB = h - w over its own band, at least h / 2."""
+    h = spacing.half_gap(54)
+    for name in ("zero", "seven", "period", "parenleft"):
+        poly = R.glyph(name, 54, None, 1.0, spacing.EBAR)
+        wl, wr, x0, x1 = spacing.side_white(poly, spacing.DEPTH, spacing.band(name, poly))
+        _, lsb, adv = spacing.text_metrics(name, 54)
+        assert lsb == pytest.approx(max(h - wl, h / 2), abs=0.25), name
+        assert adv - lsb - (x1 - x0) == pytest.approx(max(h - wr, h / 2), abs=0.25), name
 
 
 def test_min_gap_rule():
@@ -79,24 +120,85 @@ def test_pairs_meet_logo_glyphs_only_outside_the_word():
 
 @pytest.mark.parametrize("S,op", [(32, None), (54, None), (80, None), (54, 11.68), (54, 24), (80, 16), (40, 30)])
 def test_kerning_brings_close_pairs_to_min_gap(S, op):
+    """Opening kerns (> 0) bring a pair to exactly min_gap; closing kerns (< 0) are only the `closes` pairs (. , : ; -
+    after a letter or figure), whose inks the opening left more than n + P's apart: they move half the excess closer,
+    or as far as min_gap allows. Every pair ends min_gap apart or more."""
     kern = spacing.kerning(S, op)
     dmin = spacing.min_gap(op)
     assert set(kern) <= set(spacing.pairs())
+    d_n = {p: spacing.ink_distance("n", p, S, op, kern.get(("n", p), 0.0)) for p in spacing.CLOSE_BEFORE}
     for (a, b), k in kern.items():
-        assert k > 0 and spacing.ink_distance(a, b, S, op, k) == pytest.approx(dmin, abs=0.01)
+        if k > 0:
+            assert spacing.ink_distance(a, b, S, op, k) == pytest.approx(dmin, abs=0.01)
+            continue
+        assert spacing.closes(a, b), (a, b)
+        d = spacing.ink_distance(a, b, S, op, 0.0)  # a closing pair needs no opening (d > d_n > min_gap)
+        assert d > d_n[b]
+        half = -0.5 * (d - d_n[b])  # the owner's half, not read back from the code
+        if spacing.ink_distance(a, b, S, op, half) >= dmin:  # always so far: a shift of x shortens a distance by x at
+            assert k == pytest.approx(half, abs=1e-9), (a, b)  # most, so the half leaves (d + d_n) / 2 >= d_n >= dmin
+        else:  # stopped at min_gap
+            assert k > half and spacing.ink_distance(a, b, S, op, k) == pytest.approx(dmin, abs=0.01), (a, b)
     for a, b in spacing.pairs():
         assert spacing.ink_distance(a, b, S, op, kern.get((a, b), 0.0)) >= dmin - 0.01, (a, b)
+        if spacing.closes(a, b) and (a, b) not in kern:  # left alone: no further apart than n + P
+            assert spacing.ink_distance(a, b, S, op, 0.0) <= d_n[b] + 1e-6, (a, b)
+
+
+def test_closing_only_moves_punctuation_after_letters_and_figures():
+    assert spacing.closes("r", "period") and spacing.closes("seven", "comma") and spacing.closes("b.logo", "hyphen")
+    assert not spacing.closes("seven.tf", "comma") and not spacing.closes("one.tf", "period")  # tnum columns stay in line
+    assert not spacing.closes("parenright", "period") and not spacing.closes("period", "period")
+    assert not spacing.closes("r", "parenright") and not spacing.closes("period", "r") and not spacing.closes("r", "v")
+    kern = spacing.kerning(54)
+    assert all(spacing.closes(a, b) for (a, b), k in kern.items() if k < 0)
+    # a tabular figure keeps its opening kern before punctuation (the light small cut, square corners: 0: opens)
+    op = 16 * 0.73
+    kern = spacing.kerning(32, op, round=0.0)
+    tabular = {(a, b): k for (a, b), k in kern.items() if a.endswith(symbols.TABULAR) and b in spacing.CLOSE_BEFORE}
+    assert tabular.get(("zero.tf", "colon"), 0) > 0
+    assert all(k == spacing._opening(a, b, 32, op, 0.0) for (a, b), k in tabular.items())
+
+
+def test_closing_at_the_logo_weight():
+    """S 54, the normal cut, CRNR 100, font units: n. (and n-) 66.5 apart; the closing kerns match the review's
+    simulation of the rule (r. -100, 7. -98, f. -73, v. -63, k- -53). The ink distances after them are not d - kern
+    where the punctuation slides under an overhang and the nearest ink is no longer beside it (f.: the period goes under
+    the bar, whose underside at y 150 is then nearest, 212 -> 193)."""
+    kern = spacing.kerning(54)
+    fu = {p: 2 * kern.get(p, 0.0) for p in [("r", "period"), ("seven", "period"), ("f", "period"), ("v", "period"),
+                                            ("k", "hyphen"), ("n", "period"), ("n", "hyphen")]}
+    assert fu == pytest.approx({("r", "period"): -100.4, ("seven", "period"): -98.4, ("f", "period"): -72.8,
+                                ("v", "period"): -63.4, ("k", "hyphen"): -53.0, ("n", "period"): 0.0,
+                                ("n", "hyphen"): 0.0}, abs=0.5)
+    assert 2 * spacing.ink_distance("n", "period", 54) == pytest.approx(66.5, abs=0.5)
+    assert 2 * spacing.ink_distance("r", "period", 54, kern=kern[("r", "period")]) == pytest.approx(166.9, abs=0.5)
+
+
+def test_closing_measures_n_with_its_own_kern():
+    """d_n is n + P with n + P's own kern: in the small cut n: is kerned apart (the colon's dots reach the n's
+    shoulder), and the closing pairs before the colon close toward that distance, not toward n: unkerned."""
+    S, op = 54, 11.68
+    kern = spacing.kerning(S, op)
+    assert kern[("n", "colon")] > 1
+    d_n = spacing.ink_distance("n", "colon", S, op, kern[("n", "colon")])
+    assert d_n == pytest.approx(spacing.min_gap(op), abs=0.01)
+    d = spacing.ink_distance("four", "colon", S, op, 0.0)
+    assert kern[("four", "colon")] == pytest.approx(-0.5 * (d - d_n), abs=1e-9)
 
 
 def test_kerning_at_the_logo_weight():
-    """At S 54 in the normal cut the rule moves 41 pairs apart (the specimens had 39 with their slightly looser h):
-    j after a descender, and diagonals and open sides whose top corners nearly meet. Nothing among b e t l a; in the
-    small cut the 1.3 px rule also moves the round pairs (b-e 9.58 at h 11.68)."""
+    """At S 54 in the normal cut the rule moves 17 letter pairs apart: j after a descender, and diagonals whose top
+    corners nearly meet. Under the full white fit it was 41 (the specimens had 39 with their slightly looser h); the
+    partial fit (2026-12-10) gives the diagonal and open sides more room (k right 8.5 -> 14.5 font units) and the
+    straight sides less (j left), so fewer diagonals need kerning and the j's kerns grow (j j 106 -> 119 font units).
+    Nothing among b e t l a; in the small cut the 1.3 px rule also moves the round pairs (b-e 6.75 at h 11.68, 9.58
+    under the full fit)."""
     kern = spacing.kerning(54, names=LETTER_NAMES)
-    assert len(kern) == 41
-    assert {("g", "j"), ("q", "j"), ("y", "j"), ("j", "j"), ("v", "v"), ("x", "x"), ("k", "v"), ("r", "v")} <= set(kern)
+    assert len(kern) == 17
+    assert {("g", "j"), ("q", "j"), ("y", "j"), ("j", "j"), ("v", "v"), ("k", "v"), ("r", "v")} <= set(kern)
     assert not any(a in "betla" and b in "betla" for a, b in kern)
-    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(9.58, abs=0.05)
+    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(6.75, abs=0.05)
 
 
 def test_logo_glyphs_keep_the_logo_spacing():

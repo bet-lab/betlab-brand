@@ -189,15 +189,17 @@ def test_opsz_follows_the_font_size(page_for, engine):
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_text_is_kerned(page_for, built, engine):
-    """The browser applies the font's kerning: at 200 px "vv" (kerned 8 drawing units apart at S 54) is as wide as
-    HarfBuzz sets it with kerning, within 1 px of whatever rounding the engine does (headless Chromium on Linux
-    rounds small text to whole pixels in its own way: "be" at 16 px came out 21 px against 19.79), and clearly
-    wider than without kerning. The kerning values themselves, the small cut's too, are HarfBuzz's tests."""
-    p = _open(page_for, engine, "?t=vv&px=200")
+    """The browser applies the font's kerning, both ways: at 200 px "gj" (kerned 63 drawing units apart at S 54) and
+    "r." (the period closed 50 drawing units toward r, 2026-12-10) are as wide as HarfBuzz sets them with kerning,
+    within 1 px of whatever rounding the engine does (headless Chromium on Linux rounds small text to whole pixels in
+    its own way: "be" at 16 px came out 21 px against 19.79), and clearly wider or narrower than without kerning. The
+    kerning values themselves, the small cut's too, are HarfBuzz's tests."""
     ttf = built.with_suffix(".ttf")
-    kerned = sum(a for _, _, a in shape(ttf, "vv", 540, 56)) * 200 / 1000
-    plain = sum(a for _, _, a in shape(ttf, "vv", 540, 56, features={"kern": False})) * 200 / 1000
-    assert kerned - plain > 2.5 and abs(_width(p) - kerned) <= 1.0, (_width(p), kerned, plain)
+    for text, sign in (("gj", 1), ("r.", -1)):
+        p = _open(page_for, engine, f"?t={text}&px=200")
+        kerned = sum(a for _, _, a in shape(ttf, text, 540, 56)) * 200 / 1000
+        plain = sum(a for _, _, a in shape(ttf, text, 540, 56, features={"kern": False})) * 200 / 1000
+        assert sign * (kerned - plain) > 2.5 and abs(_width(p) - kerned) <= 1.0, (text, _width(p), kerned, plain)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
