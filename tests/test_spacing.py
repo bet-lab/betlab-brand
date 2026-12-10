@@ -146,7 +146,8 @@ def test_kerning_brings_close_pairs_to_min_gap(S, op):
 
 
 def test_closing_only_moves_punctuation_after_letters_and_figures():
-    assert spacing.closes("r", "period") and spacing.closes("seven.tf", "comma") and spacing.closes("b.logo", "hyphen")
+    assert spacing.closes("r", "period") and spacing.closes("seven", "comma") and spacing.closes("b.logo", "hyphen")
+    assert not spacing.closes("seven.tf", "comma") and not spacing.closes("one.tf", "period")  # tnum columns stay in line
     assert not spacing.closes("parenright", "period") and not spacing.closes("period", "period")
     assert not spacing.closes("r", "parenright") and not spacing.closes("period", "r") and not spacing.closes("r", "v")
     kern = spacing.kerning(54)

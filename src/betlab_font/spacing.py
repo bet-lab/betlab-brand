@@ -19,12 +19,12 @@ default e bar (EBAR 4); spacing does not follow EBAR.
 - Glyphs are placed by the band's ink extremes; ink outside the band (descender tails) may reach past them.
 - Kerning opens: a pair whose inks come closer than `min_gap` is moved apart until they are exactly that far.
 - Kerning closes (owner decision 2026-12-10): low and middle punctuation P (CLOSE_BEFORE: . , : ; -) after a letter or
-  figure X (the tabular figures and the outer end of the logo word too, not punctuation or symbols) sits under X's
-  overhang, e.g. r. 267 font units of ink apart against n. 66.5 at S 54. With d the pair's ink distance after the
-  spacing and the opening kern and d_n that of n + P at the same master, a pair with d > d_n is moved CLOSE_SHARE
-  (half) of the excess closer: kern - 0.5 (d - d_n), never closer than min_gap. The only negative kerns. Like any
-  pair kern it shortens X's advance, as the review's simulation did: P and the rest of the line move together, so
-  P and the glyph after it keep their own spacing (no kern between them is added or changed).
+  proportional figure X (the outer end of the logo word too; not a tabular figure, whose column stays aligned, nor
+  punctuation or symbols) sits under X's overhang, e.g. r. 267 font units of ink apart against n. 66.5 at S 54. With d
+  the pair's ink distance after the spacing and the opening kern and d_n that of n + P at the same master, a pair with
+  d > d_n is moved CLOSE_SHARE (half) of the excess closer: kern - 0.5 (d - d_n), never closer than min_gap. The only
+  negative kerns. Like any pair kern it shortens X's advance, as the review's simulation did: P and the rest of the
+  line move together, so P and the glyph after it keep their own spacing (no kern between them is added or changed).
 - The logo-spaced alternates (`reference.logo_name`) keep the wordmark's box spacing (`reference.sidebearings`).
 """
 import builtins
@@ -213,8 +213,10 @@ def _opening(a: str, b: str, S: float, opsz_h: float | None, round: float) -> fl
 
 
 def closes(a: str, b: str) -> bool:
-    """Whether the closing kern can move the pair: punctuation of CLOSE_BEFORE after a letter or a figure (a tabular
-    figure and a logo alternate too)."""
+    """Whether the closing kern can move the pair: punctuation of CLOSE_BEFORE after a letter or a proportional figure
+    (a logo alternate too). Not after a tabular figure: tnum keeps the decimal points of a column in line."""
+    if a.endswith(symbols.TABULAR):
+        return False
     left = symbols.base(a.removesuffix(reference.LOGO_SUFFIX))
     return b in CLOSE_BEFORE and (left in reference.LETTERS or left in symbols.FIGURES)
 
