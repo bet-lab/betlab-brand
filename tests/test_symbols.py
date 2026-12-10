@@ -298,7 +298,7 @@ def test_ampersand_joins_leave_no_corner_in_the_loop(S, op):
 def test_ampersand_upper_counter_is_the_loops_inner_circle(S, op):
     """The & upper counter is the loop's inner circle (owner's choice 2026-12-10): within 0.5 drawing units of it both
     ways at CRNR 0, 50 and 100. The three stroke parts alone leave a V under it, where the body's and the leg's inner edges,
-    tangent to the circle, cross (48 degrees; 5.3 / 3.8 / 2.7 drawing units out of the circle at S 32 / 54 / 80). The
+    tangent to the circle, cross (48 degrees; 5.1 / 3.7 / 2.6 drawing units out of the circle at S 32 / 54 / 80). The
     fourth part fills that V and nothing else: the added ink is the area between the two tangents and the circle,
     ri^2 (tan(g / 2) - g / 2) for the V's turn g, all of it inside the V, and the outline outside (its ring point for
     point, so the spacing and the kerning, which read it, the kerning simplified, stay as they were) and the lower
@@ -341,7 +341,7 @@ def test_ampersand_counter_fill_survives_specks(S, r):
 @pytest.mark.parametrize("S", [32, 54, 80])
 def test_compiled_ampersand_upper_counter_is_round(built, S, fs, crnr):
     """In the compiled font the & upper counter stays within 1 drawing unit of the loop's inner circle both ways (the
-    glyf table's rounding and the curves included; the unfilled V reached 2.7 .. 5.3 out of it)."""
+    glyf table's rounding and the curves included; the unfilled V reached 2.6 .. 5.1 out of it)."""
     inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
     op = None if fs >= reference.NORMAL_FS else 0.73 * fs
     Cu, ru, t = symbols.amp_loop(S)

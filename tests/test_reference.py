@@ -28,7 +28,7 @@ def test_new_e_curl(S, rho, phi):
     assert q["gap"] == 26 and q["y_bot"] == pytest.approx(under) and q["counter"] == pytest.approx(under - (T - R.O))  # the counter's bottom T, drawn O lower
     assert q["rho"] == pytest.approx(rho, abs=0.05) and math.degrees(q["phi"]) == pytest.approx(phi, abs=0.01)
     ex, ey = q["end"]
-    assert ey + T / 2 == pytest.approx(under - 26)  # the end's top, by its centre: 88.84 at S 54
+    assert ey + T / 2 == pytest.approx(under - 26)  # the end's top, by its centre: 84.34 at S 54 (88.84 before the drop)
     assert ex - q["centre"][0] == pytest.approx(q["rho"] * math.sin(q["phi"]))
     assert ey == pytest.approx(T / 2 + q["rho"] * (1 - math.cos(q["phi"])) - R.O)  # the e drawn O lower
     assert ex + T / 2 * math.sin(q["phi"]) == pytest.approx(274)  # the outer corner on the right end
