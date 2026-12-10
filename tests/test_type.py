@@ -85,10 +85,11 @@ def test_reset_returns_to_defaults(page_for):
 def test_set_lists_the_letters_in_the_font(page_for, built):
     p = _open(page_for, "chromium")
     cmap = TTFont(built.with_suffix(".ttf")).getBestCmap()
-    letters = sorted(chr(c) for c in cmap if 0x21 <= c <= 0x7E)
+    letters = sorted(chr(c) for c in cmap if c > 0x20)  # every character but the space, ° · × – — ‘ ’ “ ” … too
     assert p.evaluate("document.getElementById('set').textContent") == " ".join(letters)
     words = p.evaluate("[...document.querySelectorAll('#words p')].map(e => e.textContent)")
     assert words and all(set(w) <= set(letters) | {" "} for w in words)
+    assert set("’‘”“–—…·×°") <= set("".join(words))  # a sample sets the ten punctuation marks of 2026-12-10
 
 
 def _width(p):
@@ -170,7 +171,8 @@ def test_controls_work_while_the_ttf_is_still_loading(page_for, engine):
     p.evaluate("betlabType.ready")
     s = _state(p)
     assert s["px"] == 150 and s["text"] == "building energy technology lab"
-    assert s["covered"] == "".join(chr(c) for c in range(0x21, 0x7F) if not "A" <= chr(c) <= "Z")  # ASCII but A-Z
+    ascii_ = "".join(chr(c) for c in range(0x21, 0x7F) if not "A" <= chr(c) <= "Z")  # ASCII but A-Z
+    assert s["covered"] == ascii_ + "\u00b0\u00b7\u00d7\u2013\u2014\u2018\u2019\u201c\u201d\u2026"  # ° · × – — ‘ ’ “ ” …
     assert not p.evaluate("document.getElementById('text').readOnly")
 
 
