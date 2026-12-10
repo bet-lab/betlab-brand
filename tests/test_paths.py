@@ -85,16 +85,16 @@ def test_paths_json_state_contract(tmp_path):
     assert export.PATH_EBARS == build.EBAR_SOURCES
     expected = (
         {(S, op, 100, 4) for S in build.E_WEIGHTS for op in (16, 21.9178, 32.8767, 56)}
-        | {(S, 56, c, 4) for S in (32, 56, 80) for c in (0, 50)}
+        | {(S, 56, c, 4) for S in build.E_WEIGHTS for c in (0, 50)}
         | {(56, 56, 100, e) for e in (-10, -2, 10, 16)}
     )
-    assert len(expected) == 38
+    assert len(expected) == 46
     for g in "betla":
         states = data["glyphs"][g]
         for st in states:
             assert {"S", "opsz", "corner", "ebar", "advance", "commands", "d"} <= set(st)
         got = [(st["S"], st["opsz"], st["corner"], st["ebar"]) for st in states]
-        assert len(got) == len(set(got)) == 38
+        assert len(got) == len(set(got)) == 46
         assert set(got) == expected
         # the e bar states share the command structure of the default ones, and only the e moves
         assert len({tuple(c[0] for c in st["commands"]) for st in states}) == 1
@@ -121,9 +121,12 @@ def test_letters_without_a_source_blend_the_weight_masters():
 def test_json_states_are_the_fonts_glyphs(built):
     """Every JSON state is the font's own logo glyph at that location, up to the font's rounding to whole units
     (HarfBuzz draws it at the location): the e from its own sources, the other letters at the e's weights from the
-    blend of the weight masters. The font rounds the points and the e's placement in its box, so up to 0.98 font
-    units apart (the e at S 48; the other letters 0.72). Between the EBAR states (S 56: -10, -2, 4, 10, 16, the font's
-    e sources) linear interpolation of the JSON is the font's too."""
+    blend of the weight masters. The font rounds its points to whole units (up to 0.71 apart) and fontmake's gvar
+    optimisation drops deltas that interpolation recovers within 0.5, so they are up to 1.25 apart (measured 1.04, the
+    e at S 48, CRNR 0; the other letters 0.72). Between neighbouring states linear interpolation of the JSON
+    is the font's too: along the weight at CRNR 0 and 50 (with corner states at the e's weights only at S 32, 56 and 80
+    the e was 8.95 font units off at S 64, CRNR 0, and the t 5.72) and along the e bar (S 56: -10, -2, 4, 10, 16, the
+    font's e sources)."""
     ttf = built.with_suffix(".ttf")
 
     def ink(cmds):
@@ -136,14 +139,24 @@ def test_json_states_are_the_fonts_glyphs(built):
         S, opsz, _, corner, ebar = state
         for ch, (st,) in export.glyph_paths([state]).items():
             d = ink(st["commands"]).boundary.hausdorff_distance(font_ink(ch, S, opsz, corner, ebar).boundary)
-            assert d <= 1.0, (ch, S, opsz, corner, ebar, d)
+            assert d <= 1.25, (ch, S, opsz, corner, ebar, d)
+    for corner in (0, 50):  # along the weight at the sharp and half corners, between neighbouring weight states
+        rows = {st["S"]: st for st in export.glyph_paths([(S, 56, None, corner, E) for S in build.E_WEIGHTS])["e"]}
+        rows_t = {st["S"]: st for st in export.glyph_paths([(S, 56, None, corner, E) for S in build.E_WEIGHTS])["t"]}
+        for S, (lo, hi) in ((36, (32, 40)), (60, (56, 64)), (68, (64, 72)), (76, (72, 80))):
+            t = (S - lo) / (hi - lo)
+            for ch, rows_ch in (("e", rows), ("t", rows_t)):
+                a, b = rows_ch[lo]["commands"], rows_ch[hi]["commands"]
+                cmds = [[c[0], *((1 - t) * x + t * y for x, y in zip(c[1:], d[1:]))] for c, d in zip(a, b)]
+                d = ink(cmds).boundary.hausdorff_distance(font_ink(ch, S, 56, corner, E).boundary)
+                assert d <= 1.25, (ch, S, corner, d)
     e = {st["ebar"]: st["commands"] for st in export.glyph_paths(
         [(56, 56, None, 100, eb) for eb in build.EBAR_SOURCES])["e"]}
     for eb, (lo, hi) in ((-6, (-10, -2)), (1, (-2, 4)), (7, (4, 10)), (13, (10, 16))):
         t = (eb - lo) / (hi - lo)
         cmds = [[a[0], *((1 - t) * x + t * y for x, y in zip(a[1:], b[1:]))] for a, b in zip(e[lo], e[hi])]
         d = ink(cmds).boundary.hausdorff_distance(font_ink("e", 56, 56, 100, eb).boundary)
-        assert d <= 1.0, (eb, d)
+        assert d <= 1.25, (eb, d)
 
 
 def test_ebar_midpoint_matches_reference():

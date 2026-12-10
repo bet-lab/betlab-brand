@@ -255,7 +255,7 @@ def test_e_follows_reference_along_ebar(built, fs):
     """The e against the oracle over S 32..80, CRNR 0/50/100 and EBAR -10..16 at each opsz master: within 1 drawing
     unit (measured 0.87: scripts/measure_e_sources.py gives 0.42 before the glyf table rounds to whole font units),
     but for the grid cells the gap cap's crease crosses (_across_the_cap), within 2.5 (measured 2.11: S 60, CRNR 0,
-    EBAR -8 at h 16, 0.09 px there; in the normal cut 1.34 on this grid, 1.60 at S 67, EBAR -6 between its samples)."""
+    EBAR -8 at h 16, 0.09 px there; in the normal cut 1.34 on this grid, 1.63 at S 66.5, EBAR -6.25 between its samples)."""
     ttf = built.with_suffix(".ttf")
     op = dict(build.OPSZ_MASTERS)[fs]
     worst = {False: (0.0, None), True: (0.0, None)}
@@ -287,10 +287,12 @@ def test_e_between_the_opsz_masters(built):
     assert worst[0] <= 0.2, worst
 
 
-def test_e_is_the_same_from_h_18_25(built):
-    """The e's gap is the letter gap G, which is 26 from h 18.25 up (reference.params), so from there no size changes
-    its outline, only its place in the advance: font-size 32.88 (the h 24 master), 41 and 56 within 1 font unit of
-    each other (the glyf table rounds the points after that fractional shift). At the smallest master G is 40.6 and
+def test_e_is_the_same_from_h_24(built):
+    """The e's gap is the letter gap G, which is 26 from h 18.25 up (reference.params), so from there the oracle's e
+    does not change with the size. The font blends its h 16 and h 24 masters linearly in font-size, so its e is the
+    normal cut's only from the h 24 master up (at h 18.25 it is still up to 3.02 drawing units off the oracle:
+    test_e_between_the_opsz_masters): font-size 32.88 (the h 24 master), 41 and 56 within 1 font unit of each other,
+    only its place in the advance moves (the glyf table rounds the points after that fractional shift). At the smallest master G is 40.6 and
     the curl ends lower, but at S 80, where the cap holds the gap at 26.9 there (and 26 in the normal cut)."""
     ttf = built.with_suffix(".ttf")
     for S in (32, 54, 80):

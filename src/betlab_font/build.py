@@ -97,7 +97,7 @@ EBAR_DEFAULT = 4
 # EBAR -10..16 at each opsz master: with the weight masters alone the curl's end is 1.5 drawing units off (S 56,
 # CRNR 0, EBAR 6); with e-only weights every 8 (S 40, 56, 72 added) 0.42 (S 60, CRNR 0, EBAR 14). The one exception
 # is the crease where the gap's cap (reference.E_GAP_CAP) takes over from G: a crease no grid follows, so the cells
-# across it are up to 2.0 off (S 60, CRNR 0, EBAR -8 at h 16; 1.3 in the normal cut). (The e with the old slot needed
+# across it are up to 2.0 off (S 60, CRNR 0, EBAR -8 at h 16; 1.48 in the normal cut, S 66.5, EBAR -6.25). (The e with the old slot needed
 # e-only opsz locations at h 18, 20 and 22 and sources on the slot's branch curve: 894 sources then.)
 E_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)
 EBAR_SOURCES = (-10, -2, 4, 10, 16)

@@ -169,9 +169,9 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 
 # Path data for morphing: per-glyph outlines whose command structure is identical in every state.
 # Every state carries its CRNR value (`corner`, round = CRNR / 100) and its EBAR value (`ebar`): the weight
-# states are fully rounded (CRNR 100) with the logo's e bar (LOGO_EBAR), plus normal-cut corner states S 32/56/80
-# at CRNR 0 and 50 and e bar states S 56 at the font's other EBAR sources (-10, -2, 10, 16: the curl does not move
-# linearly with the bar). Command structure is identical in all.
+# states are fully rounded (CRNR 100) with the logo's e bar (LOGO_EBAR), plus normal-cut corner states at CRNR 0 and
+# 50 at the same weights and e bar states S 56 at the font's other EBAR sources (-10, -2, 10, 16: the curl does not
+# move linearly with the weight or the bar). Command structure is identical in all.
 # The weight states sit at the font's e weights (build.E_WEIGHTS, every 8 from S 32): the e's curl changes
 # nonlinearly with the weight, so the font carries e-only sources between its weight masters. The other letters have
 # no source there, so their states at those weights are the font's own blend of the neighbouring weight masters (the
@@ -191,7 +191,7 @@ def path_states() -> tuple:
     """(S, opsz, opsz_h, CRNR, EBAR) of every state."""
     return tuple((S, 56, None, 100, LOGO_EBAR) for S in PATH_WEIGHTS) + \
         tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in PATH_WEIGHTS) + \
-        tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in (32, 56, 80)) + \
+        tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in PATH_WEIGHTS) + \
         tuple((56, 56, None, 100, e) for e in PATH_EBARS if e != LOGO_EBAR)  # (S, opsz, opsz_h, CRNR, EBAR)
 
 
@@ -236,9 +236,10 @@ def _blend(a, b, t: float):
 
 
 def state_glyph(ch: str, S: float, opsz_h: float | None, corner: float, ebar: float) -> tuple:
-    """(contours, lsb, advance) of glyph ch in a path state, as the font has it: from glyph_contours where the font has
-    a source for it (every letter at the weight masters, the e at all PATH_WEIGHTS), elsewhere the font's linear
-    blend of the two neighbouring weight masters."""
+    """(contours, lsb, advance) of glyph ch in a path state (path_states), as the font has it there: from
+    glyph_contours where the font has a source for it (every letter at the weight masters, the e at every PATH_WEIGHTS
+    and PATH_EBARS), the other letters between the weight masters by the font's linear blend of the two neighbours.
+    At other locations the e is the oracle's, not the font's blend of its sources."""
     if ch == "e" or S in PATH_MASTER_WEIGHTS:
         return (glyph_contours(ch, S, opsz_h, corner / 100, ebar), *_state_bearings(S, opsz_h)[ch])
     lo = max(w for w in PATH_MASTER_WEIGHTS if w < S)
@@ -277,9 +278,9 @@ def write_paths_json(out_dir: Path) -> Path:
                       "them is what the font does. opsz states: 16, 21.9178 (h 16), 32.8767 (h 24) and 56 (the normal "
                       "cut), h = 0.73 x opsz; the letter gap changes with opsz, and below h 18.25 the e's gap below "
                       "its bar with it. The weight states (S 32, 40, 48, 56, 64, 72, 80) exist at every opsz state, "
-                      "corner 100, ebar 4 (the logo's e bar); corner 0 and 50 exist at S 32, 56 and 80, opsz 56, ebar "
-                      "4; ebar -10, -2, 4, 10 and 16 (the font's e sources) exist at S 56, opsz 56, corner 100. ebar "
-                      "moves only the e.",
+                      "corner 100, ebar 4 (the logo's e bar); corner 0 and 50 exist at the same weights, opsz 56, "
+                      "ebar 4; ebar -10, -2, 4, 10 and 16 (the font's e sources) exist at S 56, opsz 56, corner 100. "
+                      "ebar moves only the e.",
         glyphs=glyph_paths())
     path = out_dir / "betlab-paths.json"
     path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")
