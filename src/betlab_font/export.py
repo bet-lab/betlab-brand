@@ -169,24 +169,31 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 
 # Path data for morphing: per-glyph outlines whose command structure is identical in every state.
 # Every state carries its CRNR value (`corner`, round = CRNR / 100) and its EBAR value (`ebar`): the weight
-# states are fully rounded (CRNR 100) with the logo's e bar (LOGO_EBAR), plus normal-cut corner states S 32/56/80
-# at CRNR 0 and 50 and e bar states S 56 at EBAR -10 and 16 (the axis ends). Command structure is identical in all.
-# The small cut has states at the font's opsz masters, font-size 16 (h 11.68), h 16 and h 24 (opsz 16 / 0.73 and
-# 24 / 0.73, rounded to 4 decimals in the JSON), at the font's weight masters S 32/48/64/80. Only the letter gap
-# changes with the size (the e no longer has a size-dependent slot), and the font interpolates it linearly in opsz
-# between those masters and on to the normal cut at 56, so linear interpolation between neighbouring states is the
-# font's own.
+# states are fully rounded (CRNR 100) with the logo's e bar (LOGO_EBAR), plus normal-cut corner states at CRNR 0 and
+# 50 at the same weights and e bar states S 56 at the font's other EBAR sources (-10, -2, 10, 16: the curl does not
+# move linearly with the weight or the bar). Command structure is identical in all.
+# The weight states sit at the font's e weights (build.E_WEIGHTS, every 8 from S 32): the e's curl changes
+# nonlinearly with the weight, so the font carries e-only sources between its weight masters. The other letters have
+# no source there, so their states at those weights are the font's own blend of the neighbouring weight masters (the
+# t's crossbar, for one, is not linear in S above 64). The small cut has
+# states at the font's opsz masters, font-size 16 (h 11.68), h 16 and h 24 (opsz 16 / 0.73 and 24 / 0.73, rounded to
+# 4 decimals in the JSON). The letter gap changes with the size, and below h 18.25 the e's gap with it (it is the
+# letter gap); the font interpolates both linearly in opsz between those masters and on to the normal cut at 56 (so
+# in the font both change up to the h 24 master), and linear interpolation between neighbouring states is the font's
+# own.
 PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
 PATH_SMALL_OPSZ = ((16, 0.73 * 16),) + tuple((round(h / 0.73, 4), h) for h in (16, 24))  # (opsz, opsz_h)
-PATH_SMALL_WEIGHTS = (32, 48, 64, 80)  # the font's weight masters (build.WEIGHTS)
+PATH_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)  # the font's e weights (build.E_WEIGHTS)
+PATH_MASTER_WEIGHTS = (32, 48, 64, 80)  # the font's weight masters (build.WEIGHTS), where every letter has a source
+PATH_EBARS = (-10, -2, 4, 10, 16)  # the font's EBAR sources of the e (build.EBAR_SOURCES)
 
 
 def path_states() -> tuple:
     """(S, opsz, opsz_h, CRNR, EBAR) of every state."""
-    return tuple((S, 56, None, 100, LOGO_EBAR) for S in (32, 48, 56, 64, 72, 80)) + \
-        tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in PATH_SMALL_WEIGHTS) + \
-        tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in (32, 56, 80)) + \
-        tuple((56, 56, None, 100, e) for e in (-10, 16))  # (S, opsz, opsz_h, CRNR, EBAR)
+    return tuple((S, 56, None, 100, LOGO_EBAR) for S in PATH_WEIGHTS) + \
+        tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in PATH_WEIGHTS) + \
+        tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in PATH_WEIGHTS) + \
+        tuple((56, 56, None, 100, e) for e in PATH_EBARS if e != LOGO_EBAR)  # (S, opsz, opsz_h, CRNR, EBAR)
 
 
 PATH_STATES = path_states()
@@ -220,16 +227,36 @@ def _state_bearings(S, opsz_h):
     return reference.sidebearings(S, opsz_h)
 
 
+def _blend(a, b, t: float):
+    """(1 - t) a + t b, element by element through nested lists and tuples of numbers (contours, bearings)."""
+    if isinstance(a, (int, float)):
+        return (1 - t) * a + t * b
+    if isinstance(a, str):
+        return a
+    return type(a)(_blend(x, y, t) for x, y in zip(a, b, strict=True))
+
+
+def state_glyph(ch: str, S: float, opsz_h: float | None, corner: float, ebar: float) -> tuple:
+    """(contours, lsb, advance) of glyph ch in a path state (path_states), as the font has it there: from
+    glyph_contours where the font has a source for it (every letter at the weight masters, the e at every PATH_WEIGHTS
+    and PATH_EBARS), the other letters between the weight masters by the font's linear blend of the two neighbours.
+    At other locations the e is the oracle's, not the font's blend of its sources."""
+    if ch == "e" or S in PATH_MASTER_WEIGHTS:
+        return (glyph_contours(ch, S, opsz_h, corner / 100, ebar), *_state_bearings(S, opsz_h)[ch])
+    lo = max(w for w in PATH_MASTER_WEIGHTS if w < S)
+    hi = min(w for w in PATH_MASTER_WEIGHTS if w > S)
+    a, b = (state_glyph(ch, w, opsz_h, corner, ebar) for w in (lo, hi))
+    return _blend(a, b, (S - lo) / (hi - lo))
+
+
 def glyph_paths(states=None) -> dict:
-    """{ch: [{S, opsz, corner, ebar, advance, commands, d}, ...]} straight from glyph_contours, one entry per
-    state."""
+    """{ch: [{S, opsz, corner, ebar, advance, commands, d}, ...]}, one entry per state (state_glyph)."""
     states = path_states() if states is None else states
     out = {ch: [] for ch in PATH_GLYPHS}
     for S, opsz, opsz_h, corner, ebar in states:
-        bearings = _state_bearings(S, opsz_h)
         for ch in PATH_GLYPHS:
-            lsb, advance = bearings[ch]
-            cmds = _commands(glyph_contours(ch, S, opsz_h, corner / 100, ebar), lsb)
+            contours, lsb, advance = state_glyph(ch, S, opsz_h, corner, ebar)
+            cmds = _commands(contours, lsb)
             out[ch].append(dict(S=S, opsz=opsz, corner=corner, ebar=ebar, advance=_r(PATH_SCALE * advance),
                                 commands=cmds, d=_d(cmds)))
     return out
@@ -250,10 +277,12 @@ def write_paths_json(out_dir: Path) -> Path:
         interpolation="Pick the axis to interpolate (S, opsz, corner or ebar), then use the two neighbouring "
                       "states that bracket the target and share the other axis values; linear interpolation between "
                       "them is what the font does. opsz states: 16, 21.9178 (h 16), 32.8767 (h 24) and 56 (the normal "
-                      "cut), h = 0.73 x opsz; only the letter gap changes with opsz. Small-cut states exist at S 32, "
-                      "48, 64 and 80. The full weight ladder (32, 48, 56, 64, 72, 80) exists only at opsz 56, corner "
-                      "100, ebar 4 (the logo's e bar); ebar -10, 4 and 16 exist at S 56, opsz 56, corner 100. ebar "
-                      "moves only the e.",
+                      "cut), h = 0.73 x opsz; the letter gap changes with opsz, and the e's gap below its bar with it "
+                      "(the letter gap: the design widens both below h 18.25, and the font, blending the h 16 and h "
+                      "24 states linearly, changes them up to the h 24 state). The weight states (S 32, 40, 48, 56, 64, 72, 80) exist at every opsz state, "
+                      "corner 100, ebar 4 (the logo's e bar); corner 0 and 50 exist at the same weights, opsz 56, "
+                      "ebar 4; ebar -10, -2, 4, 10 and 16 (the font's e sources) exist at S 56, opsz 56, corner 100. "
+                      "ebar moves only the e.",
         glyphs=glyph_paths())
     path = out_dir / "betlab-paths.json"
     path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")

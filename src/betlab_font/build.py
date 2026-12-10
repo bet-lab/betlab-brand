@@ -65,7 +65,11 @@ WEIGHTS = (32, 48, 64, 80)
 # master the e drifts to IoU 0.984 at h 16 (S 48). From font-size 24 / 0.73 to 56 (h 24 to 40.88) the
 # oracle's e slot shrinks linearly in font-size to the normal cut (reference.NORMAL_FS), so plain
 # interpolation between the h 24 master and the normal master at 56 reproduces it (the e within 0.15
-# drawing units of the oracle there; nothing else changes between them).
+# drawing units of the oracle there; nothing else changes between them). Since 2026-12-10 the e has no slot; its
+# gap below the bar is the letter gap G (reference._curl), so below h 18.25 it widens with the letter gaps. G folds
+# at h 18.25 (max(26, 1.3 px)) while the font blends the h 16 and h 24 masters linearly in font-size: the e is up to
+# 3.02 drawing units off there (h 18.25, S 72, CRNR 0, EBAR 10; 0.15 px), which no e-only opsz location is added
+# for.
 OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (reference.NORMAL_FS, None))
 DEFAULT = (64, reference.NORMAL_FS)  # (S, opsz): wght 640, opsz 56 (and CRNR 100)
 # Corner axis: CRNR user value = 100 x round (reference.params). The fillets shrink linearly with round,
@@ -76,22 +80,28 @@ CORNER_TAG, CORNER_NAME = "CRNR", "Corner"
 CORNERS = (0, 50, 100)
 CORNER_DEFAULT = 100
 # e bar height: EBAR user value = ebar, drawing units up from the original bar (negative = down); default +4
-# (owner decision 2026-12-05). The range keeps checks.verdict passing up to S 70, the editor's heaviest weight
-# (checks.ebar_room: at S 70 there is 11.38 of room down and 17.65 up). Heavier, the font still draws it, but
-# at S 72 EBAR -10 closes the lower opening below 0.45 S, and from about S 71.5 EBAR 16 the upper counter.
+# (owner decision 2026-12-05). The range keeps checks.verdict's large-size counters passing up to S 70, the
+# editor's heaviest weight (checks.ebar_room: at S 70 there is 11.38 of room down and 17.65 up). Heavier, the font
+# still draws it, but at S 72 EBAR -10 closes the lower opening below 0.45 S, and from about S 71.5 EBAR 16 the
+# upper counter. At the smallest sizes the low end narrows the e's gap (reference._curl): its 2/3 cap gives way to the
+# small cut's 1 px floor (checks.verdict), which holds up to S 70; heavier at EBAR -10 the lower counter itself is
+# barely 1 px and the gap falls under it from S 72.25 at h 11.68 (0.84 px at S 80).
 EBAR_TAG, EBAR_NAME = "EBAR", "E Bar"
 EBAR_RANGE = (-10, 16)
 EBAR_DEFAULT = 4
 # Sparse e-only sources on the grid E_WEIGHTS x OPSZ_MASTERS x CORNERS x EBAR_SOURCES (the full masters are the
 # EBAR_DEFAULT layer of it). varLib needs the grid complete: a source missing at one opsz or weight makes the
-# neighbours' regions spill over. The e (with its level arm) does not depend on the optical size, so the grid only
-# follows the bar: where its underside and top meet the counter ellipse and its fillet slides along the outer circle.
-# Measured against the oracle e (scripts/measure_e_sources.py: Hausdorff, varLib's own model on unrounded points)
-# over S 32..80, CRNR 0/50/100 and EBAR -10..16: with EBAR -10, 4, 16 alone 0.62 drawing units off (S 58, CRNR 0,
-# EBAR -4); with -2 and 10 added 0.41 (S 56, CRNR 0, EBAR -6); extra weights (S 40, 56, 72) brought that to 0.20
-# but the bar does not need them. (The e with the old slot needed those weights, e-only opsz locations at h 18, 20
-# and 22 and sources on the slot's branch curve: 894 sources then, 240 now.)
-E_WEIGHTS = WEIGHTS
+# neighbours' regions spill over. The grid follows the bar (where its underside and top meet the counter ellipse and
+# its fillet slides along the outer circle) and the curled lower stroke (reference._curl, owner decision 2026-12-10),
+# whose radius and sweep change nonlinearly with the weight and the bar. Measured against the oracle e
+# (scripts/measure_e_sources.py: Hausdorff, varLib's own model on unrounded points) over S 32..80, CRNR 0/50/100 and
+# EBAR -10..16 at each opsz master: with the weight masters alone the curl's end is 1.5 drawing units off (S 56,
+# CRNR 0, EBAR 6); with e-only weights every 8 (S 40, 56, 72 added) 0.42 (S 60, CRNR 0, EBAR 14). The one exception
+# is the gap's creases, where its term changes (reference.e_gap_term: G, the 2/3 cap, the small cut's 1 px floor):
+# creases no grid follows, so the cells across them are up to 2.1 off (S 60.25, CRNR 0, EBAR -7.75 at h 16; 2.04 at
+# the floor's crease at h 11.68; 1.48 in the normal cut, S 66.5, EBAR -6.25). (The e with the old slot needed
+# e-only opsz locations at h 18, 20 and 22 and sources on the slot's branch curve: 894 sources then.)
+E_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)
 EBAR_SOURCES = (-10, -2, 4, 10, 16)
 # The c's cut meets the counter at a corner that slides along it, steeply near the weight where the cut reaches the
 # counter's bottom (reference.c_kink, S 78.44; c_levels holds the cut there beyond). Measured like the e (Hausdorff,
@@ -488,6 +498,20 @@ def sparse_sources() -> list[tuple[float, float]]:
             if not (S in WEIGHTS and ebar == EBAR_DEFAULT)]
 
 
+def glyph_sources() -> dict[tuple[float, float], tuple[str, ...]]:
+    """{(S, EBAR): glyphs} of the glyph-only sources at every (opsz, CRNR) master location: the e (and its logo
+    alternate) at sparse_sources, the c at C_WEIGHTS and the cut figures at CUT_WEIGHTS (both at EBAR_DEFAULT). Glyphs
+    whose sources fall on one location share one source, as two sources at one location would clash."""
+    out: dict[tuple[float, float], list[str]] = {}
+    for S, ebar in sparse_sources():
+        out.setdefault((S, ebar), []).extend(("e", logo_name("e")))
+    for S in C_WEIGHTS:
+        out.setdefault((S, EBAR_DEFAULT), []).append("c")
+    for S in CUT_WEIGHTS:
+        out.setdefault((S, EBAR_DEFAULT), []).extend(CUT_GLYPHS)
+    return {k: tuple(v) for k, v in out.items()}
+
+
 def write_masters(out_dir: Path) -> Path:
     """Write every master UFO and the designspace into out_dir; return the designspace path."""
     out_dir = Path(out_dir)
@@ -514,12 +538,8 @@ def write_masters(out_dir: Path) -> Path:
     full = [(S, EBAR_DEFAULT, None) for S in WEIGHTS]
     for opsz, opsz_h in OPSZ_MASTERS:
         for corner in CORNERS:
-            for S, ebar, glyphs in full + [(S, ebar, ("e", logo_name("e"))) for S, ebar in sparse_sources()]:
+            for S, ebar, glyphs in full + [(S, ebar, g) for (S, ebar), g in glyph_sources().items()]:
                 add(S, opsz, opsz_h, corner, ebar, glyphs)
-            for S in C_WEIGHTS:
-                add(S, opsz, opsz_h, corner, EBAR_DEFAULT, ("c",))
-            for S in CUT_WEIGHTS:
-                add(S, opsz, opsz_h, corner, EBAR_DEFAULT, CUT_GLYPHS)
     ds = out_dir / f"{FILE_STEM}.designspace"
     doc.write(ds)
     return ds
