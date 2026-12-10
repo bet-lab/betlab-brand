@@ -80,7 +80,7 @@ def test_paths_json_state_contract(tmp_path):
     import json
     data = json.loads(export.write_paths_json(tmp_path).read_text())
     assert data["upm"] == 1000 and data["ascender"] == 730
-    assert data["descender"] == -9  # the round e, a dip 9 under the baseline (2026-12-10)
+    assert data["descender"] == -9  # the round e dips 9 under the baseline (2026-12-10)
     assert "spacing" in data and "interpolation" in data
     assert export.PATH_WEIGHTS == build.E_WEIGHTS and export.PATH_MASTER_WEIGHTS == build.WEIGHTS
     assert export.PATH_EBARS == build.EBAR_SOURCES

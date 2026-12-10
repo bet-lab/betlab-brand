@@ -79,8 +79,8 @@ def test_outer_ccw_counters_cw(name):
 
 @pytest.mark.parametrize("name", list(symbols.FIGURES))
 def test_figure_heights(name):
-    """Flat ends on 0 and 340; a round top rises O (4.5) above 340 and a round bottom dips O under the baseline, half
-    the o's overshoot each way (2026-12-10)."""
+    """Flat ends on 0 and 340; a round top rises O (4.5) above 340 and a round bottom dips O under the baseline, the
+    same O as the o's on each side (2026-12-10)."""
     x0, y0, x1, y1 = reference.glyph(name, 54, None, 1.0).bounds
     lo, hi = symbols.fig_band(name)
     assert lo == (-reference.O if name in symbols.ROUND_BOTTOM else 0.0)

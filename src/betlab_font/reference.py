@@ -16,11 +16,12 @@ _P0 = dict(S=64, R=132.5, Rr=137, H=H, G=26, bar=(-25, 31), slot=18, tbar=(150, 
            lw=None, x0=0, e_tb=None, a_S=None, corner=0, px=0.0)
 _K = dict(bar=56 / 64, slot=0.36, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
 
-# Overshoot (owner decision 2026-12-10, B "위아래 대칭", the logo included): a round stroke passes the line it reaches
-# (the x-height, the baseline, the figures' height) by O, above and below alike. The round letters' circle (Rr) is the
-# stemmed letters' (R = X/2) plus O; it is centred on the x-height's middle, so it passes the x-height and the baseline
-# by O each. Until then it stood on the baseline and passed only the x-height, by 2 O (18 font units). The stemmed
-# letters' bowls (R: b d h m n p q u) meet the lines exactly and do not overshoot either way.
+# Overshoot (owner decision 2026-12-10, B "위아래 대칭", the logo included): a round stroke passes the line it reaches (the
+# x-height, the baseline, the figures' height) by O, above and below alike. The ring letters' circle (Rr: c e o; the
+# a's and g's bowl follows A2, below) is the stemmed letters' (R = X/2) plus O; it is centred on the x-height's
+# middle, so it passes the x-height and the baseline by O each. Until then it stood on the baseline and passed only
+# the x-height, by 2 O (18 font units). The stemmed letters' bowls (R: b d h m n p q u) meet the lines exactly and do
+# not overshoot either way.
 O = _P0["Rr"] - _P0["R"]  # 4.5 drawing units (9 font units)
 # Ring letters: each is built standing on the baseline, as before, then drawn O lower as a whole (`_drop`), the e's
 # lower stroke with its ring (the reviewed proposal moved the whole e, the logo e too).
@@ -635,7 +636,7 @@ def word(S: float, opsz_h: float | None = None, text: str = "betlab", round: flo
          ebar: float = 0.0) -> list[tuple[str, Polygon, float, float]]:
     """The word, y up, as (char, polygon, nominal box left x, nominal width w); first glyph x0 = 0.
 
-    PoC semantics: w is 2R (b), 2Rr (e, a), tw = R + S/2 + 0.5 (t), S (l); next x = x + w + G.
+    PoC semantics: w is 2R (b), 2Rr (e), 2 Ra = 269.5 (a, a_bowl), tw = R + S/2 + 0.5 (t), S (l); next x = x + w + G.
     The `l` polygon is wider (lw) and shifted left by (lw - S) / 2 from its nominal box,
     so it grows into the gaps without pushing the next glyph.
     """

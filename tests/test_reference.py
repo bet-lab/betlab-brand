@@ -16,6 +16,17 @@ def test_values_at_S64():
     assert R.params(54)["slot"] == pytest.approx(0.36 * 54)
 
 
+@pytest.mark.parametrize("S", [32, 54, 80])
+def test_a_counter_is_the_drawn_one(S):
+    """The a's counter in the checks is its drawn hole: A2's bowl (a_bowl, 134.75) less the stroke, twice (S 54: 161.5,
+    not the 2 (Rr - S) = 166 of the o-sized bowl it had before 2026-12-10)."""
+    (hole,) = R.glyph("a", S).interiors
+    ys = [y for _, y in hole.coords]
+    assert C.white_features(S)["a 속공간"] == pytest.approx(max(ys) - min(ys), abs=1e-3)  # the drawn disc is a polygon
+    if S == 54:
+        assert C.white_features(S)["a 속공간"] == pytest.approx(161.5)
+
+
 @pytest.mark.parametrize("S,rho,phi", [(44, 167.0, 47.0), (54, 211.9, 35.35), (64, 328.6, 22.49)])
 def test_new_e_curl(S, rho, phi):
     """"2·자름" (owner decision 2026-12-10): the lower stroke leaves the ring's bottom at 6 o'clock along a centreline

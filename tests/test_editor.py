@@ -97,7 +97,7 @@ def test_ebar_reaches_preview_export_url_and_link(page_for, engine):
 
 _OVERLAY = """async ([svg, mode]) => {
     const prev = document.querySelector('.preview');
-    // the preview box is the 730-unit wordmark box; the SVG frame adds the round letters' undershoot below it, which
+    // the preview box is the 730-unit wordmark box; the SVG frame adds the e's undershoot below it, which
     // the preview's text draws below the box: both images are compared over the whole frame
     const frame = Number(svg.match(/viewBox="[^"]* ([0-9.]+)"/)[1]);
     document.querySelectorAll('.parity').forEach((n) => n.remove());
@@ -251,7 +251,7 @@ def test_exported_svg_matches_the_python_convention(page_for, built, ls, cr):
     svg = page_for("chromium", f"?w=56&fg=17181b&bg=101114&ls={ls}&cr={cr}").evaluate("betlab.exportSVG()")
     root = ET.fromstring(svg)
     x, y, w, h = [float(v) for v in root.get("viewBox").split()]
-    assert (x, y, h) == (0, 0, export.FRAME)  # the 730 box + the e, a undershoot (9), like wordmark_svg
+    assert (x, y, h) == (0, 0, export.FRAME)  # the 730 box + the e's undershoot (9), like wordmark_svg
     paths = root.findall(f"{SVG}path")
     assert paths and all(p.get("d") and p.get("fill") == "#17181b" for p in paths)
     reference = export.wordmark_svg(56, 56, font=built.with_suffix(".ttf"), tracking=ls, corner=cr)

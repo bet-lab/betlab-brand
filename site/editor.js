@@ -14,8 +14,8 @@ import { selectFocusedOnKey } from "./radio-keys.js";
 
 const UPM = 1000;
 const BOX = 730; // wordmark box height in font units: the b·l tops down to the baseline
-const FRAME = BOX + 9; // exported frame: the box plus the round letters' undershoot (e, a 9 below the baseline;
-// export.FRAME), so no curve is clipped
+const FRAME = BOX + 9; // exported frame: the box plus the e's undershoot (9 below the baseline; export.FRAME), so
+// no curve is clipped
 const S_RANGE = [44, 70]; // the editor's weights (owner decision 2026-12-05); the font axis itself is S 32..80
 const LS_RANGE = [-40, 120]; // letter-spacing in font units, added to every gap between letters
 const CR_RANGE = [0, 100]; // CRNR axis: 100 = the rounded corners (default), 0 = sharp corners

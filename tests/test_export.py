@@ -27,7 +27,7 @@ def test_svg_is_the_wordmark_box_without_background(built):
     svg = _svg(built, 56, 56)
     root = ET.fromstring(svg)
     x, y, w, h = _view_box(svg)
-    assert (x, y, h) == (0, 0, export.FRAME) == (0, 0, 739) and w > 739  # the 730 box + the e, a undershoot (9)
+    assert (x, y, h) == (0, 0, export.FRAME) == (0, 0, 739) and w > 739  # the 730 box + the e's undershoot (9)
     assert export.UNDER == 2 * reference.O
     assert svg.count("<path") >= 1 and "<rect" not in svg
     assert root.find(f"{SVG}path").get("fill") == "#17181b"

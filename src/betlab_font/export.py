@@ -1,10 +1,10 @@
 """Logo files from the variable wordmark font: SVG (outlines, y flipped upright) and PNG (Chromium).
 
-The wordmark box is y 0..730 in font units (ascender 730, the b·l tops, down to the baseline); the round letters
-(e, a) dip UNDER (9) below the baseline as they rise 9 above the x-height (2026-12-10), so the files' frame is
-y 0..739 (FRAME). The viewBox width is the word's total advance, sidebearings included. The word is drawn with the font's logo alternates (b.logo, ...),
-laid out by their hmtx advances: what a shaper does with "betlab" (the font's calt picks the alternates and no kern
-pair touches them).
+The wordmark box is y 0..730 in font units (ascender 730, the b·l tops, down to the baseline); the ring letter e
+dips UNDER (9) below the baseline as it rises 9 above the x-height (2026-12-10; the a's bowl stands on the baseline
+and only rises, A2), so the files' frame is y 0..739 (FRAME). The viewBox width is the word's total advance,
+sidebearings included. The word is drawn with the font's logo alternates (b.logo, ...), laid out by their hmtx
+advances: what a shaper does with "betlab" (the font's calt picks the alternates and no kern pair touches them).
 
 Usage: python -m betlab_font.export OUT_DIR   (needs dist/font/ from betlab_font.build)
        python -m betlab_font.export --paths OUT_DIR   (betlab-paths.json; no font needed)
@@ -27,7 +27,7 @@ from .contours import glyph_contours
 
 DEFAULT_FONT = Path(__file__).resolve().parents[2] / "dist/font/betlabSans-VF.ttf"
 HEIGHT = 730  # wordmark box height in font units: the b·l tops down to the baseline
-UNDER = round(2 * reference.O)  # the round letters' undershoot below the baseline, font units (9)
+UNDER = round(2 * reference.O)  # the e's undershoot below the baseline, font units (9)
 FRAME = HEIGHT + UNDER  # the logo files' frame: the box plus the undershoot, so no curve is clipped
 OPSZ_RANGE = (16, reference.NORMAL_FS)  # font-size 56 and up: the normal cut
 
@@ -272,8 +272,8 @@ def write_paths_json(out_dir: Path) -> Path:
         upm=1000, ascender=HEIGHT, descender=-UNDER,
         spacing=dict(
             unit="font units (2 x drawing units); x includes the left sidebearing, y is down (y = 730 - 2 y_draw); "
-                 "the box is y 0..730 (b·l tops to the baseline) and the round letters e, a reach y 739, 9 under "
-                 "the baseline (descender -9)",
+                 "the box is y 0..730 (b·l tops to the baseline) and the ring letter e reaches y 739, 9 under "
+                 "the baseline (descender -9); the a stands on the baseline (y 730)",
             gap="normal cut: 52 (= 2 x 26); small cut: max(52, 2 x 1.3 x 365 / h), h = wordmark height in px, at "
                 "the states' heights; the font interpolates the gap linearly in opsz between them",
             sidebearings="LSB = RSB = gap / 2 around each glyph's nominal box; l is 1.05 S wide, so its "
