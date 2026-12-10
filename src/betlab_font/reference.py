@@ -23,9 +23,18 @@ _K = dict(bar=56 / 64, slot=0.36, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=
 # letters' bowls (R: b d h m n p q u) meet the lines exactly and do not overshoot either way.
 O = _P0["Rr"] - _P0["R"]  # 4.5 drawing units (9 font units)
 # Ring letters: each is built standing on the baseline, as before, then drawn O lower as a whole (`_drop`), the e's
-# lower stroke with its ring (the reviewed proposal moved the whole e, the logo e too). The a and g keep their square
-# bottom right (the stem's foot) on the baseline and lower only the bowl (_a).
+# lower stroke with its ring (the reviewed proposal moved the whole e, the logo e too).
 DROPPED = ("c", "e", "o")
+# The a and g (owner decision 2026-12-10, A2 "바닥 0, 꼭대기 +9", the logo a too): their bowl ends in a straight bottom
+# and a square foot on the baseline, so it stands on the baseline like the stemmed letters' bowls and passes only the
+# x-height by O, as the o does: radius (X + O) / 2 = Rr - O / 2 (a_bowl), the round bottom meeting the straight one
+# level. (Lowering the bowl O like the o's left a 9 font units step where it met the straight bottom.)
+
+
+def a_bowl(p: dict) -> float:
+    """The a's and g's bowl radius: (X + O) / 2, from the baseline to O over the x-height (134.75)."""
+    return p["Rr"] - O / 2
+
 # t and f crossbars: T = 0.92 H like every other independent horizontal (e's strokes, z, the 5's and 7's top, the
 # hyphen; owner decision 2026-12-10, A: t, f and the logo t). Until then they kept the old logo's measured bar, 65 at
 # S 64 (TBAR_OLD H, "1.0 H"), heavier than the stem. Each keeps its top edge and raises its bottom edge: the t's top
@@ -245,14 +254,12 @@ def _l(x0, p):
 
 
 def _a(x0, p):
-    """Ring squared off in its bottom-right quadrant (outer and counter). The bowl is centred on the x-height's middle
-    (O lower than a ring on the baseline), so its round bottom passes the baseline by O; the square corner (the stem's
-    foot) and the straight bottom stay on the baseline, the counter's straight bottom S above it, and the round
-    bottom meets the straight one where the circle crosses the baseline (outside, a sharp concave corner; in the
-    counter a convex one, which the corner rounding fillets)."""
-    S, Rr, H_ = (p["a_S"] or p["S"]), p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H_ - Rr + O
-    outer = _disc(cx, cy, Rr).union(box(cx, cy, cx + Rr, H_)); inner = _disc(cx, cy, r).union(box(cx, cy, cx + r, H_ - S))
-    return outer.difference(inner), 2 * Rr
+    """Ring squared off in its bottom-right quadrant (outer and counter). The bowl (radius a_bowl) stands on the
+    baseline and passes the x-height by O: its round bottom runs level into the straight bottom, and the counter's
+    into its straight bottom S above the baseline."""
+    S, Ra, H_ = (p["a_S"] or p["S"]), a_bowl(p), p["H"]; r = Ra - S; cx, cy = x0 + Ra, H_ - Ra
+    outer = _disc(cx, cy, Ra).union(box(cx, cy, cx + Ra, H_)); inner = _disc(cx, cy, r).union(box(cx, cy, cx + r, cy + r))
+    return outer.difference(inner), 2 * Ra
 
 
 _GLYPH = dict(b=_b, e=_e, t=_t, l=_l, a=_a)
@@ -392,10 +399,11 @@ def _lq(p):
 
 
 def _lg(p):
-    """a's bowl (Rr, square bottom right) + the long foot from its stem: centre (2 Rr - D, 0), arm to x = 0.1 x 2 Rr."""
-    S, Rr = p["S"], p["Rr"]
+    """a's bowl (a_bowl, square bottom right) + the long foot from its stem: centre (2 Ra - D, 0), arm to x = 0.1 x 2 Ra
+    (Ra = a_bowl)."""
+    S, Ra = p["S"], a_bowl(p)
     a, w = _a(0, dict(p, a_S=None))
-    return _up(a).union(_foot(2 * Rr - D, S, FOOT_ARM * 2 * Rr)), w
+    return _up(a).union(_foot(2 * Ra - D, S, FOOT_ARM * 2 * Ra)), w
 
 
 def _ly(p):
@@ -604,7 +612,7 @@ def _drop(ch: str, g):
 def glyph(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> Polygon:
     """One glyph, y up (baseline 0, ascender top 365, descenders to -D). The wordmark letters' ink starts at x = 0 (for
     `l` it spans 0..lw, lw = 1.05 S); the others sit in their own box from x = 0 (j's foot and the long feet of g and
-    y reach left of their stem). Round strokes pass the lines by O (the ring letters DROPPED, the a's and g's bowl).
+    y reach left of their stem). Round strokes pass the lines by O (the ring letters DROPPED; the a's and g's bowl only the x-height).
     `round` scales the corner radius (0 = sharp corners, no opening); `ebar` as in `params` (only the e follows it)."""
     if ch not in _GLYPH and ch not in _LOWER:  # figures and symbols, by glyph name (docs/.../figures-punctuation)
         from . import symbols

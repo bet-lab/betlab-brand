@@ -231,9 +231,10 @@ def test_logo_files_match_the_golden_hashes(built, tmp_path):
 
 
 def test_logo_b_t_l_a_paths_are_unchanged(built):
-    """b, t, l and a in the light logo SVG keep their exact path data (golden "glyph_paths"): b and l from the
-    five-letter font (commit 1668a18, before the e change of 2026-12-05); t and a since the owner decisions of
-    2026-12-10 (the t bar T = 0.92 H, the a bowl's undershoot), which changed only them and the e."""
+    """b, t, l and a in the light logo SVG keep their exact path data (golden "glyph_paths"): the first b and l from
+    the five-letter font (commit 1668a18, before the e change of 2026-12-05); t, a and the last b since the owner
+    decisions of 2026-12-10 (the t bar T = 0.92 H; the a's bowl on the baseline, radius (X + O) / 2, A2, which makes
+    the a O narrower and moves the last b O left), which changed only them and the e."""
     golden = json.loads(GOLDEN.read_text())["glyph_paths"]
     paths = [p.get("d") for p in ET.fromstring(_svg(built, export.LOGO_S, export.LOGO_FS)).iter(f"{SVG}path")]
     assert len(paths) == 6

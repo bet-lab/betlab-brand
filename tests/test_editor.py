@@ -190,16 +190,18 @@ def test_ebar_preview_matches_export(page_for, built, engine):
         shots[eb] = (p, _capture(p, svg, "text"))
     x0, _, x1, _ = _ink(ET.fromstring(svgs[4]).findall(f"{SVG}path")[1].get("d")).bounds
     x = round((x0 + x1) / 2 * 200 / 730)  # the e's centre column, px
-    letters = {ch: ET.fromstring(svgs[4]).findall(f"{SVG}path")[i].get("d") for ch, i in (("b", 0), ("e", 1), ("a", 4))}
+    letters = {ch: ET.fromstring(svgs[4]).findall(f"{SVG}path")[i].get("d") for ch, i in (("b", 0), ("e", 1), ("l", 3), ("a", 4))}
     bars = {}
     for eb, (p, text) in shots.items():
         drawn = {e2: _capture(p, svgs[e2], "svg") for e2 in svgs}
         # both captures cover the whole 739-unit frame (_capture) and reach below the baseline (row 200 plus the box
-        # top's fraction of a pixel): the e's and a's round bottoms dip 9 font units (2.47 px) under the b's flat
-        # foot, at least 2 whole rows at any sub-pixel offset
+        # top's fraction of a pixel): the e's round bottom dips 9 font units (2.47 px) under the b's bowl, which
+        # touches the baseline, at least 2 whole rows at any sub-pixel offset; the a stands on the baseline (A2): its
+        # straight bottom ends in the same pixel row as the l's flat foot (the b's lowest ink is a round tangent,
+        # which may ink a row less)
         for mask in (text, drawn[eb]):
             low = {ch: _lowest_ink(mask, d) for ch, d in letters.items()}
-            assert low["e"] >= 200 and low["a"] >= 200 and min(low["e"], low["a"]) >= low["b"] + 2, (eb, low)
+            assert low["e"] >= 200 and low["e"] >= low["b"] + 2 and low["a"] == low["l"], (eb, low)
         bars[eb] = _bar_centre(text, x)
         assert bars[eb] == pytest.approx(_bar_centre(drawn[eb], x), abs=1.0), eb
         diff = {e2: int((text ^ m).sum()) for e2, m in drawn.items()}

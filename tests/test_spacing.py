@@ -18,11 +18,12 @@ def test_side_white_of_a_bar_and_a_disc():
 
 def test_half_gap_from_the_logo_pairs():
     """h = half the mean white of betlab's five pairs under the logo spacing, measured with today's logo e (EBAR 4,
-    the curled lower stroke of 2026-12-10): 21.11 at S 54 since the undershoot and the t bar of 2026-12-10 (the t's bar,
-    now the thickness T, leaves its right side whiter, 12.15 -> 12.53, and so does the a's bowl dipping O, 6.11 ->
-    6.45; the e's whole dip moves its whites by under 0.02); 21.04 before it, 20.83 with the level arm before the
+    the curled lower stroke of 2026-12-10): 21.10 at S 54 since the undershoot, the t bar and the a's bowl of
+    2026-12-10 (the t's bar, now the thickness T, leaves its right side whiter, 12.15 -> 12.53, and so does the a's
+    bowl on the baseline with radius (X + O) / 2, 6.11 -> 6.31, 6.45 with the bowl dipped O; the e's whole dip moves
+    its whites by under 0.02); 21.04 before them, 20.83 with the level arm before the
     curl (the specimens' 21.11 was measured with the e at EBAR 0). The small cut adds (G - 26) / 2."""
-    assert spacing.half_gap(54) == pytest.approx(21.11, abs=0.01)
+    assert spacing.half_gap(54) == pytest.approx(21.10, abs=0.01)
     G = R.full_params(54, 11.68)["G"]
     assert spacing.half_gap(54, 11.68) == pytest.approx(spacing.half_gap(54) + (G - 26) / 2)
     assert spacing.half_gap(54, 30) == pytest.approx(spacing.half_gap(54))  # G is 26 again from h 18.25
@@ -64,8 +65,8 @@ def test_partial_fit_at_the_logo_weight():
     n 35/27, u 27/34, o 20/19, r 27/15, k 35/15; nu 54, nn 62, un 69, oo 39). Under the full fit the stems stood nu 57,
     nn 70, un 83 apart. The e's curled stroke (2026-12-10) widens h by 0.21 (0.42 font units a side); the left sides
     keep their whole-unit shift, so each right side takes it, 0.78 more than under the level arm (n 35/26.5,
-    nu 53.5). The undershoot and the t bar (2026-12-10) widen h by 0.07 more, again taken on the right (n 35/27.3,
-    nu 54.3 before them)."""
+    nu 53.5). The undershoot, the t bar and the a's bowl (2026-12-10) widen h by 0.06 more, again taken on the right
+    (n 35/27.3, nu 54.3 before them)."""
     fu = {ch: tuple(2 * s for s in _sides(ch, 54)) for ch in "nuork"}
     want = {"n": (35, 27.5), "u": (27, 35.5), "o": (20, 20.0), "r": (27, 16.4), "k": (35, 15.5)}
     for ch, (lsb, rsb) in want.items():
@@ -202,14 +203,15 @@ def test_kerning_at_the_logo_weight():
     straight sides less (j left), so fewer diagonals need kerning and the j's kerns grow (j j 106 -> 119 font units).
     The e's curled stroke (2026-12-10) leaves its right side more white (11.24 -> 13.35 at S 54), which widens h by
     0.21 and each pair by about 0.4: kx, rx, vx, wx, xx and r-w drop out and x-w comes in (17 under the level arm).
-    The undershoot and the t bar (2026-12-10) widen h by 0.07 more (the t's thinner bar and the a's dipped bowl
-    whiten their right sides; the e's whole dip hardly moves it): k-w, v-w and x-w, under 0.6 font units, drop out (12 before it). Nothing among b e t l a; in the small cut the 1.3 px rule also moves the round pairs (b-e
-    5.76 at h 11.68; 5.85 before the undershoot, 6.75 under the level arm, 9.58 under the full fit)."""
+    The undershoot, the t bar and the a's bowl (2026-12-10) widen h by 0.06 more (the t's thinner bar and the a's
+    bowl whiten their right sides; the e's whole dip hardly moves it): k-w, v-w and x-w, under 0.6 font units, drop
+    out (12 before them). Nothing among b e t l a; in the small cut the 1.3 px rule also moves the round pairs (b-e
+    5.77 at h 11.68; 5.85 before the undershoot, 6.75 under the level arm, 9.58 under the full fit)."""
     kern = spacing.kerning(54, names=LETTER_NAMES)
     assert len(kern) == 9
     assert {("g", "j"), ("q", "j"), ("y", "j"), ("j", "j"), ("v", "v"), ("k", "v"), ("r", "v")} <= set(kern)
     assert not any(a in "betla" and b in "betla" for a, b in kern)
-    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(5.76, abs=0.05)
+    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(5.77, abs=0.05)
 
 
 def test_logo_glyphs_keep_the_logo_spacing():

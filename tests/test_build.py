@@ -334,9 +334,9 @@ def test_small_sizes_keep_white_open_at_ebar_ends(built, S, h, ebar, crnr):
 
 @pytest.mark.parametrize("wght,opsz,crnr", [(320, 16, 0), (540, 56, 100), (800, 56, 0), (650, 30, 50)])
 def test_logo_glyphs_overshoot_both_ways(built, wght, opsz, crnr):
-    """In the built font the logo's round letters dip 9 font units under the baseline as they rise 9 over the x-height
-    (2026-12-10), like the text letters; b, t, l stay on the baseline. The e and e.logo keep it at every EBAR source
-    (the sparse e-only sources sit at the non-default ones)."""
+    """In the built font the logo's ring letter e dips 9 font units under the baseline as it rises 9 over the x-height
+    (2026-12-10), like the text e, o and c; the a and a.logo stand on the baseline and rise 9 (A2); b, t, l stay on the
+    baseline. The e and e.logo keep it at every EBAR source (the sparse e-only sources sit at the non-default ones)."""
     from fontTools.pens.boundsPen import BoundsPen
 
     def ys(inst, name):
@@ -346,8 +346,11 @@ def test_logo_glyphs_overshoot_both_ways(built, wght, opsz, crnr):
         return pen.bounds[1], pen.bounds[3]
     ttf = built.with_suffix(".ttf")
     inst = instance(ttf, wght, opsz, crnr)
-    for name in ("e.logo", "a.logo", "e", "a", "o", "c"):
+    for name in ("e.logo", "e", "o", "c"):
         assert ys(inst, name) == pytest.approx((-9, 539), abs=0.5), name
+    for name in ("a.logo", "a"):
+        assert ys(inst, name) == pytest.approx((0, 539), abs=0.5), name
+    assert ys(inst, "g") == pytest.approx((-265, 539), abs=0.5)
     for name in ("b.logo", "t.logo", "l.logo"):
         assert ys(inst, name)[0] == pytest.approx(0, abs=0.5), name
     for ebar in build.EBAR_SOURCES:

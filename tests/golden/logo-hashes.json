@@ -2,24 +2,24 @@
   "update": "BETLAB_UPDATE_GOLDEN=1 uv run pytest tests/test_export.py -k golden",
   "files": {
     "betlab-wordmark-dark.png": {
-      "source_sha256": "9a9f11f08909452481e6afc2ff4e4ac4f466d081075a4c97302e39f62c71ba72",
+      "source_sha256": "439944d1d3e3b732ac7a48bcd3d9039cd409906b27b3e02de5f2c3c0030163a3",
       "size": [
-        1004,
+        1001,
         256
       ]
     },
     "betlab-wordmark-dark.svg": {
-      "sha256": "9a9f11f08909452481e6afc2ff4e4ac4f466d081075a4c97302e39f62c71ba72"
+      "sha256": "439944d1d3e3b732ac7a48bcd3d9039cd409906b27b3e02de5f2c3c0030163a3"
     },
     "betlab-wordmark-light.png": {
-      "source_sha256": "83c01b7f2c2a946b9ffde1a79a891847bfaf71164c81634ce742490ec7f3df78",
+      "source_sha256": "15987a8527deca0d52797d6c202a0681659f14c3a7f91faef6ec052a27287543",
       "size": [
-        1004,
+        1001,
         256
       ]
     },
     "betlab-wordmark-light.svg": {
-      "sha256": "83c01b7f2c2a946b9ffde1a79a891847bfaf71164c81634ce742490ec7f3df78"
+      "sha256": "15987a8527deca0d52797d6c202a0681659f14c3a7f91faef6ec052a27287543"
     },
     "favicon-16.png": {
       "source_sha256": "f6aed51b2fcaaf1da81b6fc9fba4cd0e48b8a5c595a67a5c4d3fa758ea339223",
@@ -37,11 +37,11 @@
     }
   },
   "glyph_paths": {
-    "note": "sha256 of the b (first b0, last b5), t, l and a path data in betlab-wordmark-light.svg: b and l from the five-letter font before the e change (commit 1668a18), t and a since the owner decisions of 2026-12-10 (t bar T = 0.92 H, a bowl's undershoot); a later change must leave them as they are",
+    "note": "sha256 of the b (first b0, last b5), t, l and a path data in betlab-wordmark-light.svg: the first b and l from the five-letter font before the e change (commit 1668a18), t, a and the last b since the owner decisions of 2026-12-10 (t bar T = 0.92 H; the a's bowl on the baseline with radius (X + O) / 2, A2, which makes the a O narrower and moves the last b O left); a later change must leave them as they are",
     "b0": "e46f70dcd5a55485a2f67637ec9ebaa905dd2d47e806933e22e024965cce90b6",
     "t": "dee38410cf57abd7b9d9e2d8a2b9ad77c55f38b6b92358a492e9653e76cc871c",
     "l": "da04982c029360777bae812a9b1a4d2e169366f1caa46043b918411bd4d3062b",
-    "a": "44b169642e50aefdb0d8913573b47adc9932342c4a1487aa84746bc270b096a8",
-    "b5": "f2e84c717703009970b2e66c4604fe4ea2ffc783509290a7eb1fdfa3a82307d5"
+    "a": "7f8ca5498ea86a105a54a7872a56b2a7e980fed1e56d259850906b007287dbd3",
+    "b5": "83e80cfc9225a2e7f0a617cda98af8bcef859fc458c7ac851727d8378631f219"
   }
 }
