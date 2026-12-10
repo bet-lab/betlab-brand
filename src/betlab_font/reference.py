@@ -88,9 +88,9 @@ E_GAP_CAP = 2 / 3  # the e's gap never takes more than this share of the lower c
 # How the e's curled end is cut; the oracle (_curl, _curl_band, e_gap_white) and the font outline (contours._e) both
 # read this one switch. "square" (owner decision 2026-12-10, "2·자름"): along the radius, square to the rising stroke.
 # The figures and punctuation design cuts a stroke lying flatter than 45 degrees vertically, and this end rises at phi
-# from level (35 degrees at S 54), so "square" is an exception to that rule, which the owner is asked to confirm.
-# "vertical" follows the rule: the end cut on x = 2 Rr, its inner (upper) corner the gap below the bar, which flattens
-# the curl (S 54: centreline radius 285 against 212).
+# from level (35 degrees at S 54): "square" is an exception to that rule (owner decision 2026-12-10), as "vertical",
+# which follows it (the end cut on x = 2 Rr, its inner (upper) corner the gap below the bar), flattens the curl to keep
+# the same gap and end (S 54: centreline radius 285 against 212) and loses its curled look.
 E_END_CUT = "square"
 
 
@@ -150,7 +150,7 @@ def e_curl(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> dict:
 
 def e_gap_white(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> float:
     """White (drawing units) between the e bar's underside and the highest point of its curled end with sharp
-    corners, the end's inner corner: with the "square" cut the gap plus (T/2)(1 - cos phi) (30.5 at S 54, EBAR 4, the
+    corners, the end's inner corner: with the "square" cut the gap plus (T/2)(1 - cos phi) (30.6 at S 54, EBAR 4, the
     normal cut), with the "vertical" one the gap itself. Rounded corners lower that corner, so this is the smallest of
     the CRNR axis."""
     q = e_curl(S, opsz_h, ebar)

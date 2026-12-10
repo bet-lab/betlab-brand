@@ -255,7 +255,7 @@ def test_e_follows_reference_along_ebar(built, fs):
     """The e against the oracle over S 32..80, CRNR 0/50/100 and EBAR -10..16 at each opsz master: within 1 drawing
     unit (measured 0.87: scripts/measure_e_sources.py gives 0.42 before the glyf table rounds to whole font units),
     but for the grid cells the gap cap's crease crosses (_across_the_cap), within 2.5 (measured 2.11: S 60, CRNR 0,
-    EBAR -8 at h 16, 0.09 px there; 1.34 in the normal cut)."""
+    EBAR -8 at h 16, 0.09 px there; in the normal cut 1.34 on this grid, 1.60 at S 67, EBAR -6 between its samples)."""
     ttf = built.with_suffix(".ttf")
     op = dict(build.OPSZ_MASTERS)[fs]
     worst = {False: (0.0, None), True: (0.0, None)}
@@ -269,8 +269,8 @@ def test_e_follows_reference_along_ebar(built, fs):
 
 def test_e_between_the_opsz_masters(built):
     """Between the opsz masters the font blends their e's linearly in font-size, while the oracle's gap follows G =
-    max(26, 1.3 px), folded at h 18.25: the e stays within 0.2 px of the oracle (measured 2.77 drawing units, 0.14 px,
-    at h 18, S 72, CRNR 0, EBAR 10; 0.54 drawing units in the transition above h 24)."""
+    max(26, 1.3 px), folded at h 18.25: the e stays within 0.2 px of the oracle (measured 3.02 drawing units, 0.15 px,
+    at h 18.25, S 72, CRNR 0, EBAR 10; 0.54 drawing units in the transition above h 24)."""
     ttf = built.with_suffix(".ttf")
     masters = [fs for fs, _ in build.OPSZ_MASTERS]
     worst = (0.0, None)

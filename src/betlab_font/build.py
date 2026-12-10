@@ -68,7 +68,8 @@ WEIGHTS = (32, 48, 64, 80)
 # drawing units of the oracle there; nothing else changes between them). Since 2026-12-10 the e has no slot; its
 # gap below the bar is the letter gap G (reference._curl), so below h 18.25 it widens with the letter gaps. G folds
 # at h 18.25 (max(26, 1.3 px)) while the font blends the h 16 and h 24 masters linearly in font-size: the e is up to
-# 2.77 drawing units off there (h 18, S 72, CRNR 0, EBAR 10; 0.14 px), which no e-only opsz location is added for.
+# 3.02 drawing units off there (h 18.25, S 72, CRNR 0, EBAR 10; 0.15 px), which no e-only opsz location is added
+# for.
 OPSZ_MASTERS = ((16, 0.73 * 16), (16 / 0.73, 16), (24 / 0.73, 24), (reference.NORMAL_FS, None))
 DEFAULT = (64, reference.NORMAL_FS)  # (S, opsz): wght 640, opsz 56 (and CRNR 100)
 # Corner axis: CRNR user value = 100 x round (reference.params). The fillets shrink linearly with round,

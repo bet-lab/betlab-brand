@@ -197,7 +197,7 @@ def _circle_fillet(center: Point, R: float, y: float, c: float, above: bool) -> 
     return o, (o[0], y), (center[0] + (o[0] - center[0]) * k, center[1] + (o[1] - center[1]) * k)
 
 
-E_CURL_PIECES = 1  # cubics per arc of the e's curled stroke (its sweep phi runs 7..66 degrees over the masters)
+E_CURL_PIECES = 1  # cubics per arc of the e's curled stroke (its sweep phi runs 7.6..67.2 degrees over the masters)
 
 
 def _cut_fillets(centre: Point, a_end: float, r_out: float, r_in: float, c: float, offset: float = 0.0) -> tuple:

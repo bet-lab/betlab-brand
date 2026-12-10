@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from helpers import area_iou, e_slot, ink_gaps, instance, recording_ink, slot_of
+from helpers import _hb_font, _ink_of, area_iou, e_slot, ink_gaps, instance, recording_ink, slot_of
 
 from betlab_font import build, contours, export, raster, reference
 
@@ -58,9 +58,9 @@ def test_d_matches_contours():
     for S, opsz, opsz_h, corner, ebar in export.PATH_STATES:
         paths = export.glyph_paths([(S, opsz, opsz_h, corner, ebar)])
         for ch, (st,) in paths.items():
-            lsb = export._state_bearings(S, opsz_h)[ch][0]
+            cons, lsb, _ = export.state_glyph(ch, S, opsz_h, corner, ebar)
             shape = _poly(_parse_d(st["d"]), lambda x, y: (x / 2 - lsb, (730 - y) / 2))
-            truth = contours.to_polygon(contours.glyph_contours(ch, S, opsz_h, corner / 100, ebar))
+            truth = contours.to_polygon(cons)
             iou = area_iou(shape, truth)
             assert iou >= 0.999, (ch, S, opsz, corner, ebar)
 
@@ -81,25 +81,69 @@ def test_paths_json_state_contract(tmp_path):
     data = json.loads(export.write_paths_json(tmp_path).read_text())
     assert data["upm"] == 1000 and data["ascender"] == 730
     assert "spacing" in data and "interpolation" in data
-    assert export.PATH_WEIGHTS == build.E_WEIGHTS
+    assert export.PATH_WEIGHTS == build.E_WEIGHTS and export.PATH_MASTER_WEIGHTS == build.WEIGHTS
+    assert export.PATH_EBARS == build.EBAR_SOURCES
     expected = (
         {(S, op, 100, 4) for S in build.E_WEIGHTS for op in (16, 21.9178, 32.8767, 56)}
         | {(S, 56, c, 4) for S in (32, 56, 80) for c in (0, 50)}
-        | {(56, 56, 100, e) for e in (-10, 16)}
+        | {(56, 56, 100, e) for e in (-10, -2, 10, 16)}
     )
-    assert len(expected) == 36
+    assert len(expected) == 38
     for g in "betla":
         states = data["glyphs"][g]
         for st in states:
             assert {"S", "opsz", "corner", "ebar", "advance", "commands", "d"} <= set(st)
         got = [(st["S"], st["opsz"], st["corner"], st["ebar"]) for st in states]
-        assert len(got) == len(set(got)) == 36
+        assert len(got) == len(set(got)) == 38
         assert set(got) == expected
         # the e bar states share the command structure of the default ones, and only the e moves
         assert len({tuple(c[0] for c in st["commands"]) for st in states}) == 1
         by = {(st["S"], st["opsz"], st["corner"], st["ebar"]): st["d"] for st in states}
-        moved = {by[(56, 56, 100, e)] for e in (-10, 4, 16)}
-        assert len(moved) == (3 if g == "e" else 1), g
+        moved = {by[(56, 56, 100, e)] for e in build.EBAR_SOURCES}
+        assert len(moved) == (5 if g == "e" else 1), g
+
+
+def test_letters_without_a_source_blend_the_weight_masters():
+    """At the e's own weights (S 40, 56, 72) the font has no source for b, t, l or a and blends its weight masters
+    linearly, so their states there are that blend: the t at S 72 halfway between S 64 and 80, not the oracle's t
+    there, whose crossbar (65/64 of 64 sqrt(S / 64)) is not linear above S 64. The e has its own source there."""
+    paths = export.glyph_paths([(S, 56, None, 100, E) for S in (64, 72, 80)])
+    for ch, (lo, mid, hi) in paths.items():
+        blend = [v for a, b in zip(lo["commands"], hi["commands"]) for v in ((x + y) / 2 for x, y in zip(a[1:], b[1:]))]
+        got = [v for c in mid["commands"] for v in c[1:]]
+        off = max(abs(x - y) for x, y in zip(blend, got))
+        assert (off <= 0.01) == (ch != "e"), (ch, off)
+        assert (mid["advance"] == pytest.approx((lo["advance"] + hi["advance"]) / 2, abs=0.01)) or ch == "e"
+    t72 = export._commands(contours.glyph_contours("t", 72, None, 1.0, E), export._state_bearings(72, None)["t"][0])
+    assert max(abs(x - y) for a, b in zip(t72, paths["t"][1]["commands"]) for x, y in zip(a[1:], b[1:])) > 0.1
+
+
+def test_json_states_are_the_fonts_glyphs(built):
+    """Every JSON state is the font's own logo glyph at that location, up to the font's rounding to whole units
+    (HarfBuzz draws it at the location): the e from its own sources, the other letters at the e's weights from the
+    blend of the weight masters. The font rounds the points and the e's placement in its box, so up to 0.98 font
+    units apart (the e at S 48; the other letters 0.72). Between the EBAR states (S 56: -10, -2, 4, 10, 16, the font's
+    e sources) linear interpolation of the JSON is the font's too."""
+    ttf = built.with_suffix(".ttf")
+
+    def ink(cmds):
+        return recording_ink(_recording(cmds))
+
+    def font_ink(ch, S, opsz, corner, ebar):
+        return _ink_of(_hb_font(ttf, 10 * S, opsz, corner, ebar), build.logo_name(ch))
+
+    for state in export.PATH_STATES:
+        S, opsz, _, corner, ebar = state
+        for ch, (st,) in export.glyph_paths([state]).items():
+            d = ink(st["commands"]).boundary.hausdorff_distance(font_ink(ch, S, opsz, corner, ebar).boundary)
+            assert d <= 1.0, (ch, S, opsz, corner, ebar, d)
+    e = {st["ebar"]: st["commands"] for st in export.glyph_paths(
+        [(56, 56, None, 100, eb) for eb in build.EBAR_SOURCES])["e"]}
+    for eb, (lo, hi) in ((-6, (-10, -2)), (1, (-2, 4)), (7, (4, 10)), (13, (10, 16))):
+        t = (eb - lo) / (hi - lo)
+        cmds = [[a[0], *((1 - t) * x + t * y for x, y in zip(a[1:], b[1:]))] for a, b in zip(e[lo], e[hi])]
+        d = ink(cmds).boundary.hausdorff_distance(font_ink("e", 56, 56, 100, eb).boundary)
+        assert d <= 1.0, (eb, d)
 
 
 def test_ebar_midpoint_matches_reference():
