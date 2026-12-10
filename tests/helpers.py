@@ -201,7 +201,10 @@ def slot_of(ink: Polygon) -> float:
     points. The largest beside this e is 0.63 font units across (S 40, CRNR 0, EBAR 4 at h 16), 0.11 from the curl's
     end; as a separate piece above the curl it would stand in for the bar and measure the gap as 0.11. Joined to the
     curl it still counts as ink, so the gap is measured from it. Every other piece, such as ink loose in the middle of
-    the gap, is measured as it is."""
+    the gap, is measured as it is. The hairline between a joined speck and its stroke is not measured: it is not the
+    e's gap, and on screen it is ink. slot_of reads an e drawn as the oracle draws it (the reference tests in
+    test_build hold the font's e to that, across sizes, corners and EBAR); an e whose bar is cut away can measure some
+    other opening."""
     x0, y0, x1, y1 = ink.bounds
     unit, eps = 0.002 * (y1 - y0), 1e-6 * (y1 - y0)
     pieces = list(getattr(ink, "geoms", [ink]))

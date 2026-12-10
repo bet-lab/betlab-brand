@@ -105,7 +105,7 @@ def test_small_sizes_keep_white_open(built, S, h):
     """Spec check on the built font: up to h 41 (small cut and transition) the e's gap (below the bar, above the
     curl's end) and every letter gap are >= 1 px at the default EBAR (the e's gap keeps 1 px over its 2/3 cap in the
     small cut, reference.e_curl), the e's gap with sharp corners too, the smallest of the CRNR axis (tightest: S 80
-    at h 11.68, 1.008 px; 1.027 px at h 12). With the old slot's jump to the normal cut above h 24 the slot was
+    at h 11.68, 1.008 px; 1.026 px at h 12). With the old slot's jump to the normal cut above h 24 the slot was
     0.74 px at h 30 (S 32)."""
     inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h))
     px = h / 730  # px per font unit at wordmark height h
