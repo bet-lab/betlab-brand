@@ -43,10 +43,11 @@ def a_bowl(p: dict) -> float:
 TBAR_OLD = 65 / 64
 
 
-# Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the
-# letter gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut. `slot` is the old e's slot rule
-# (0.36 S, owner decision 2026-12-05; 1.3 px in the small cut, shrinking linearly in h through the transition): the
-# e itself now opens to its curled lower stroke, whose end stays the letter gap G below the bar (e_curl), and no
+# Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the letter
+# gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut. `slot` is the old e's slot rule (0.36 S,
+# owner decision 2026-12-05; it was 1.3 px in the small cut and shrank linearly in h through the transition): the e
+# itself now opens to its curled lower stroke, whose end stays the letter gap G below the bar, at most E_GAP_CAP of the
+# lower counter and, in the small cut, at least 1 px where the counter allows (up to E_GAP_MAX of it; e_curl), and no
 # longer uses it; the c is opened at the old e's lower terminal height of the normal cut, and the corner radius keeps
 # its cap.
 SMALL_H = 24
