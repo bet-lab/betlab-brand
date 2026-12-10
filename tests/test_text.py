@@ -104,7 +104,7 @@ def _pair_distances(ttf, wght, opsz, crnr=100, names=LETTER_NAMES):
 @pytest.mark.parametrize("S,h,crnr", [(S, h, c) for S in (32, 42, 51.7875, 80) for h in (11.68, 16, 41) for c in (100, 0)]
                          + [(64, 16, 25), (66, 11.68, 25), (42, 16, 75), (46, 16, 0), (66, 16, 75), (70, 16, 100)])
 def test_every_pair_with_figures_and_symbols_keeps_min_gap(built, S, h, crnr):
-    """The same rule over every pair the figures and symbols make with the letters and each other (6140 pairs), on a
+    """The same rule over every pair the figures and symbols make with the letters and each other (every one), on a
     coarser grid than the letters' (each location shapes every pair). A pair of letters keeps the letters' 1.5 font
     units; a pair with a figure or symbol keeps 2: the compiled figures and symbols are up to 0.8 drawing units (1.6
     font units) off their oracle (the glyf table's rounding and the interpolation together: ^ at S 80), and the kern
