@@ -192,8 +192,12 @@ def slot_of(ink: Polygon) -> float:
     straight up to the bar's level underside where the end lies under the bar. Where the end reaches past the bar's
     end (sharp corners and a nearly level end, when the small cut's 1 px floor holds the gap: S 80, EBAR -10 at
     h 11.68), it runs diagonally to the bar's corner, wider than the drop to the bar's level (reference.e_gap_white),
-    where a probe straight up would miss the bar and meet the ring's top. A closed gap measures 0 and cannot pass."""
+    where a probe straight up would miss the bar and meet the ring's top. A closed gap measures 0 and cannot pass.
+    Pieces without area are not ink: the glyf table's whole font units round the sharp corners' coincident fillet
+    points apart into zero-area loops (S 40, CRNR 0, EBAR 16 at h 12, beside the curl's end), which would otherwise
+    stand in for the bar."""
     x0, y0, x1, y1 = ink.bounds
+    ink = unary_union([g for g in getattr(ink, "geoms", [ink]) if g.area > 1e-6 * (y1 - y0) ** 2])
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     parts = ink.intersection(box(cx + 0.01 * (x1 - x0), y0 - 1, x1 + 1, cy))
     curl = min(getattr(parts, "geoms", [parts]), key=lambda g: g.bounds[1])

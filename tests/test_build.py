@@ -104,11 +104,12 @@ def _opsz(h: float) -> float:
 def test_small_sizes_keep_white_open(built, S, h):
     """Spec check on the built font: up to h 41 (small cut and transition) the e's gap (below the bar, above the
     curl's end) and every letter gap are >= 1 px at the default EBAR (the e's gap keeps 1 px over its 2/3 cap in the
-    small cut, reference.e_curl). With the old slot's jump to the normal cut above h 24 the slot was 0.74 px at h 30
-    (S 32)."""
+    small cut, reference.e_curl), the e's gap with sharp corners too, the smallest of the CRNR axis (tightest: S 80
+    at h 12, 1.027 px). With the old slot's jump to the normal cut above h 24 the slot was 0.74 px at h 30 (S 32)."""
     inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h))
     px = h / 730  # px per font unit at wordmark height h
     assert e_slot(inst) * px >= 1.0
+    assert e_slot(instance(built.with_suffix(".ttf"), S * 10, _opsz(h), 0)) * px >= 1.0
     assert min(ink_gaps(built.with_suffix(".ttf"), "betlab", S * 10, _opsz(h), logo=True)) * px >= 1.0
 
 
@@ -312,14 +313,16 @@ def test_ebar_changes_only_e(built):
             assert ink_gaps(ttf, "betlab", 640, 56, 100, ebar, logo) == pytest.approx(ink_gaps(ttf, "betlab", 640, 56, logo=logo), abs=1)
 
 
+@pytest.mark.parametrize("crnr", [0, 100])
 @pytest.mark.parametrize("ebar", list(build.EBAR_RANGE))
 @pytest.mark.parametrize("h", [12, 16, 24, 30, 36])
-@pytest.mark.parametrize("S", [S for S in GRID_S if S <= 70])
-def test_small_sizes_keep_white_open_at_ebar_ends(built, S, h, ebar):
-    """The e's gap stays open (>= 1 px) at the EBAR ends up to S 70, the editor's heaviest weight: in the small cut it
-    keeps 1 px over its 2/3 cap (reference.e_curl), which alone would leave 0.90 px at S 64, EBAR -10, h 12. (At the
-    default EBAR test_small_sizes_keep_white_open covers S 72 and 80.)"""
-    inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h), 100, ebar)
+@pytest.mark.parametrize("S", [S for S in GRID_S if S <= 70] + [70])
+def test_small_sizes_keep_white_open_at_ebar_ends(built, S, h, ebar, crnr):
+    """The e's gap stays open (>= 1 px) at the EBAR ends up to S 70, the editor's heaviest weight, with sharp corners
+    too: in the small cut it keeps 1 px over its 2/3 cap (reference.e_curl), which alone would leave 0.90 px at S 64,
+    EBAR -10, h 12. Tightest: S 70, EBAR -10, h 12, CRNR 0, 1.009 px, between the e sources at S 64 and S 72, whose
+    gap the font blends. (At the default EBAR test_small_sizes_keep_white_open covers S 72 and 80.)"""
+    inst = instance(built.with_suffix(".ttf"), S * 10, _opsz(h), crnr, ebar)
     assert e_slot(inst) * h / 730 >= 1.0
 
 
