@@ -194,7 +194,20 @@ def test_ellipsis_closes_as_the_period(built, wght, opsz, crnr):
     assert kern("betlab…") == kern("betlab.") < 0
     assert kern("r…") < -10 and kern("7…") < -10
     for x in "0123456789":
+        assert shape(ttf, x + "…", wght, opsz, crnr, features={"tnum": True})[0][0].endswith(symbols.TABULAR), x
         assert kern(x + "…", {"tnum": True}) >= 0, x
+
+
+def test_closing_quote_closes_after_a_bold_six(built):
+    """’ ” take the closing kern too (2026-12-10). Their reference n’ is among the widest, so few pairs move: after the
+    bold 6 they do (wght 800, opsz 56, CRNR 0), not after the tabular 6."""
+    ttf = _ttf(built)
+    for q in "’”":
+        for feats, closes in (({}, True), ({"tnum": True}, False)):
+            kerned = shape(ttf, "6" + q, 800, 56, 0, features=feats)
+            plain = shape(ttf, "6" + q, 800, 56, 0, features={**feats, "kern": False})
+            k = kerned[1][1] - plain[1][1]
+            assert (k < 0) == closes, (q, feats, k)
 
 
 @pytest.mark.kern_tables
