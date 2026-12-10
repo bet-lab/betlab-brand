@@ -152,6 +152,12 @@ def test_closing_only_moves_punctuation_after_letters_and_figures():
     assert not spacing.closes("r", "parenright") and not spacing.closes("period", "r") and not spacing.closes("r", "v")
     kern = spacing.kerning(54)
     assert all(spacing.closes(a, b) for (a, b), k in kern.items() if k < 0)
+    # a tabular figure keeps its opening kern before punctuation (the light small cut, square corners: 0: opens)
+    op = 16 * 0.73
+    kern = spacing.kerning(32, op, round=0.0)
+    tabular = {(a, b): k for (a, b), k in kern.items() if a.endswith(symbols.TABULAR) and b in spacing.CLOSE_BEFORE}
+    assert tabular.get(("zero.tf", "colon"), 0) > 0
+    assert all(k == spacing._opening(a, b, 32, op, 0.0) for (a, b), k in tabular.items())
 
 
 def test_closing_at_the_logo_weight():
