@@ -297,7 +297,10 @@ def test_logo_glyphs_overshoot_both_ways(built, wght, opsz, crnr):
 def test_sparse_sources_overshoot_both_ways(built):
     """At every exact sparse source location of the built font (the e-only sources of build.sparse_sources() and the
     c-only ones of build.C_WEIGHTS, at every (opsz, CRNR) master), e, e.logo and c dip 9 font units under the
-    baseline and rise 9 over the x-height. HarfBuzz reads the extents of the varied outline."""
+    baseline and rise 9 over the x-height: the tight bounds of the varied outline HarfBuzz draws (its glyph extents
+    are the control-point box, which an off-curve point on the line would satisfy with the curve above it)."""
+    from fontTools.pens.boundsPen import BoundsPen
+
     from helpers import _hb_font
     ttf = built.with_suffix(".ttf")
     sparse = ([(S, ebar, ("e", build.logo_name("e"))) for S, ebar in build.sparse_sources()]
@@ -308,8 +311,9 @@ def test_sparse_sources_overshoot_both_ways(built):
             for S, ebar, names in sparse:
                 font = _hb_font(ttf, 10 * S, opsz, crnr, ebar)
                 for name in names:
-                    ext = font.get_glyph_extents(font.get_glyph_from_name(name))
-                    assert (ext.y_bearing + ext.height, ext.y_bearing) == pytest.approx((-9, 539), abs=0.5), (
+                    pen = BoundsPen(None)
+                    font.draw_glyph_with_pen(font.get_glyph_from_name(name), pen)
+                    assert (pen.bounds[1], pen.bounds[3]) == pytest.approx((-9, 539), abs=0.5), (
                         name, S, ebar, opsz, crnr)
                     seen += 1
     assert seen == len(build.OPSZ_MASTERS) * len(build.CORNERS) * (2 * 16 + 2) == 408

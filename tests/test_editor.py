@@ -114,7 +114,10 @@ _OVERLAY = """async ([svg, mode]) => {
     }
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const r = prev.getBoundingClientRect();
-    return { x: r.left, y: r.top, width: r.width, height: r.height * frame / 730 };
+    // whole pixels around the frame, rounded outward: engines truncate a fractional clip's origin and size apart
+    const x = Math.floor(r.left), y = Math.floor(r.top);
+    return { clip: { x, y, width: Math.ceil(r.right) - x, height: Math.ceil(r.top + r.height * frame / 730) - y },
+             top: r.top, box: r.height };
 }"""
 
 
@@ -125,6 +128,21 @@ def _dark(png: bytes):
     from PIL import Image
 
     return np.asarray(Image.open(io.BytesIO(png)).convert("L")) < 128
+
+
+def _capture(p, svg: str, mode: str):
+    """Ink mask of the preview ('text') or of the export laid over it ('svg'), over the whole frame: the screenshot
+    is exactly the clip _OVERLAY rounds outward to whole pixels, and that clip reaches the frame's bottom (the
+    export.FRAME-unit frame below the 730-unit box's top)."""
+    import math
+
+    got = p.evaluate(_OVERLAY, [svg, mode])
+    clip = got["clip"]
+    assert clip["y"] == math.floor(got["top"])
+    assert clip["height"] == math.ceil(got["top"] + got["box"] * export.FRAME / 730) - clip["y"], got
+    mask = _dark(p.screenshot(clip=clip))
+    assert mask.shape[:2] == (clip["height"], clip["width"]), (mask.shape, clip)
+    return mask
 
 
 def _bar_centre(mask, x: int) -> float:
@@ -169,18 +187,17 @@ def test_ebar_preview_matches_export(page_for, built, engine):
         for ours, theirs in zip(paths, ref_paths):
             assert _ink(ours).symmetric_difference(_ink(theirs)).area <= 1e-3 * _ink(theirs).area, eb
         p.evaluate("document.fonts.ready")
-        shots[eb] = (p, _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svg, "text"]))))
+        shots[eb] = (p, _capture(p, svg, "text"))
     x0, _, x1, _ = _ink(ET.fromstring(svgs[4]).findall(f"{SVG}path")[1].get("d")).bounds
     x = round((x0 + x1) / 2 * 200 / 730)  # the e's centre column, px
     letters = {ch: ET.fromstring(svgs[4]).findall(f"{SVG}path")[i].get("d") for ch, i in (("b", 0), ("e", 1), ("a", 4))}
     bars = {}
     for eb, (p, text) in shots.items():
-        drawn = {e2: _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svgs[e2], "svg"]))) for e2 in svgs}
-        # both captures cover the whole 739-unit frame (202.5 px) and reach below the baseline (row 200): the e's and
-        # a's round bottoms dip 9 font units (2.47 px) under the b's flat foot, which rounds to at least 2 whole rows
-        # at any sub-pixel offset, so an image cut at the 730-unit box (or a row below it) fails
+        drawn = {e2: _capture(p, svgs[e2], "svg") for e2 in svgs}
+        # both captures cover the whole 739-unit frame (_capture) and reach below the baseline (row 200 plus the box
+        # top's fraction of a pixel): the e's and a's round bottoms dip 9 font units (2.47 px) under the b's flat
+        # foot, at least 2 whole rows at any sub-pixel offset
         for mask in (text, drawn[eb]):
-            assert mask.shape[0] >= 202, (eb, mask.shape)
             low = {ch: _lowest_ink(mask, d) for ch, d in letters.items()}
             assert low["e"] >= 200 and low["a"] >= 200 and min(low["e"], low["a"]) >= low["b"] + 2, (eb, low)
         bars[eb] = _bar_centre(text, x)
