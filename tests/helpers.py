@@ -193,11 +193,17 @@ def slot_of(ink: Polygon) -> float:
     end (sharp corners and a nearly level end, when the small cut's 1 px floor holds the gap: S 80, EBAR -10 at
     h 11.68), it runs diagonally to the bar's corner, wider than the drop to the bar's level (reference.e_gap_white),
     where a probe straight up would miss the bar and meet the ring's top. A closed gap measures 0 and cannot pass.
-    Pieces without area are not ink: the glyf table's whole font units round the sharp corners' coincident fillet
-    points apart into zero-area loops (S 40, CRNR 0, EBAR 16 at h 12, beside the curl's end), which would otherwise
-    stand in for the bar."""
+    Specks narrower than about one font unit (0.002 of the e's height) are left out: at sharp corners (CRNR 0) the
+    zero-length fillets' coincident points round apart to whole font units and leave loose loops beside the outline.
+    main's font has them too (226 across the CRNR 0 grid, at most 0.15 font units across), and they cannot be removed
+    at the source: every CRNR master needs the same points. The largest beside this e is 0.63 font units across and
+    0.18 square font units (S 40, CRNR 0, EBAR 4 at h 16, 0.11 from the curl's end): 0.014 px, a coverage of 1e-4 of
+    a pixel, and it would otherwise stand in for the bar and measure the gap as 0. Nothing that narrow can visibly
+    close a gap of a pixel, and any piece wide enough to bridge one is kept."""
     x0, y0, x1, y1 = ink.bounds
-    ink = unary_union([g for g in getattr(ink, "geoms", [ink]) if g.area > 1e-6 * (y1 - y0) ** 2])
+    speck = 0.002 * (y1 - y0)
+    ink = unary_union([g for g in getattr(ink, "geoms", [ink])
+                       if max(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1]) >= speck])
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     parts = ink.intersection(box(cx + 0.01 * (x1 - x0), y0 - 1, x1 + 1, cy))
     curl = min(getattr(parts, "geoms", [parts]), key=lambda g: g.bounds[1])

@@ -171,8 +171,8 @@ def test_closing_at_the_logo_weight():
     kern = spacing.kerning(54)
     fu = {p: 2 * kern.get(p, 0.0) for p in [("r", "period"), ("seven", "period"), ("f", "period"), ("v", "period"),
                                             ("k", "hyphen"), ("n", "period"), ("n", "hyphen")]}
-    assert fu == pytest.approx({("r", "period"): -100.4, ("seven", "period"): -98.4, ("f", "period"): -72.8,
-                                ("v", "period"): -63.4, ("k", "hyphen"): -53.0, ("n", "period"): 0.0,
+    assert fu == pytest.approx({("r", "period"): -100.4, ("seven", "period"): -98.2, ("f", "period"): -72.3,
+                                ("v", "period"): -63.4, ("k", "hyphen"): -52.8, ("n", "period"): 0.0,
                                 ("n", "hyphen"): 0.0}, abs=0.5)
     assert 2 * spacing.ink_distance("n", "period", 54) == pytest.approx(67.3, abs=0.5)
     assert 2 * spacing.ink_distance("r", "period", 54, kern=kern[("r", "period")]) == pytest.approx(167.7, abs=0.5)
@@ -196,7 +196,7 @@ def test_kerning_at_the_logo_weight():
     partial fit (2026-12-10) gives the diagonal and open sides more room (k right 8.5 -> 14.5 font units) and the
     straight sides less (j left), so fewer diagonals need kerning and the j's kerns grow (j j 106 -> 119 font units).
     The e's curled stroke (2026-12-10) leaves its right side more white (11.24 -> 13.35 at S 54), which widens h by
-    0.21 and each pair by about 0.4: the x pairs and r-w drop out (17 under the level arm). Nothing among b e t l a;
+    0.21 and each pair by about 0.4: kx, rx, vx, wx, xx and r-w drop out and x-w comes in (17 under the level arm). Nothing among b e t l a;
     in the small cut the 1.3 px rule also moves the round pairs (b-e 5.85 at h 11.68; 6.75 under the level arm, 9.58
     under the full fit)."""
     kern = spacing.kerning(54, names=LETTER_NAMES)

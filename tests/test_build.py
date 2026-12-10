@@ -99,7 +99,7 @@ def _opsz(h: float) -> float:
     return min(max(h / 0.73, 16), 56)
 
 
-@pytest.mark.parametrize("h", [12, 16, 24, 26, 30, 36, 40, 41])
+@pytest.mark.parametrize("h", [11.68, 12, 16, 24, 26, 30, 36, 40, 41])
 @pytest.mark.parametrize("S", GRID_S)
 def test_small_sizes_keep_white_open(built, S, h):
     """Spec check on the built font: up to h 41 (small cut and transition) the e's gap (below the bar, above the
@@ -315,7 +315,7 @@ def test_ebar_changes_only_e(built):
 
 @pytest.mark.parametrize("crnr", [0, 100])
 @pytest.mark.parametrize("ebar", list(build.EBAR_RANGE))
-@pytest.mark.parametrize("h", [12, 16, 24, 30, 36])
+@pytest.mark.parametrize("h", [11.68, 12, 16, 24, 30, 36])
 @pytest.mark.parametrize("S", [S for S in GRID_S if S <= 70] + [70])
 def test_small_sizes_keep_white_open_at_ebar_ends(built, S, h, ebar, crnr):
     """The e's gap stays open (>= 1 px) at the EBAR ends up to S 70, the editor's heaviest weight, with sharp corners
