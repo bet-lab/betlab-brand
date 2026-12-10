@@ -65,7 +65,7 @@ def test_sharp_corners_are_zero_length_curves(name):
                 cur = pts[-1]
 
 
-HOLES = {"zero": 1, "four": 1, "six": 1, "eight": 2, "nine": 1, "numbersign": 1, "percent": 2, "at": 1}
+HOLES = {"zero": 1, "four": 1, "six": 1, "eight": 2, "nine": 1, "numbersign": 1, "percent": 2, "at": 1, "degree": 1}
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -194,21 +194,107 @@ def test_small_cut_gaps_of_equal_and_quotes(S, h):
         assert a.distance(b) * h / reference.H >= 1.3 - 1e-9, name
 
 
+# ---------------------------------------------------------------- typographic punctuation (owner review 2026-12-10)
+def _parts(name, S, op=None, r=1.0):
+    g = reference.glyph(name, S, op, r)
+    return sorted(g.geoms, key=lambda q: q.bounds[0]) if g.geom_type == "MultiPolygon" else [g]
+
+
+@pytest.mark.parametrize("S", [32, 54, 80])
+def test_quotes_are_the_comma_on_the_ascender(S):
+    """’ is the comma raised until its top is on the ascender; ‘ is its mirror image; “ ” two of them whose rounded
+    inks stand 0.8 S apart (every corner rounding), as the "'s stems."""
+    from shapely import affinity
+    comma = reference.glyph("comma", S)
+    right = reference.glyph("quoteright", S)
+    assert right.bounds[3] == pytest.approx(reference.H, abs=1e-6)
+    moved = affinity.translate(comma, right.bounds[0] - comma.bounds[0], reference.H - comma.bounds[3])
+    assert moved.symmetric_difference(right).area < 1e-6 * right.area
+    left = reference.glyph("quoteleft", S)
+    mirrored = affinity.scale(right, -1, 1, origin=(0, 0))
+    mirrored = affinity.translate(mirrored, left.bounds[0] - mirrored.bounds[0], 0)
+    assert mirrored.symmetric_difference(left).area < 1e-6 * left.area
+    for r in (0.0, 0.5, 1.0):
+        for name, single in (("quotedblright", "quoteright"), ("quotedblleft", "quoteleft")):
+            a, b = _parts(name, S, None, r)
+            assert b.bounds[0] - a.bounds[2] == pytest.approx(0.8 * S, abs=0.05), (name, r)
+            one = reference.glyph(single, S, None, r)
+            for part in (a, b):  # each of the two is the single quote, at its height
+                assert part.symmetric_difference(affinity.translate(one, part.bounds[0] - one.bounds[0], 0)).area < 1e-3
+
+
+@pytest.mark.parametrize("S", [32, 54, 80])
+def test_dashes_dots_times_and_degree(S):
+    """– one operator wide, — 2 WM + 40, both T thick on the middle line A; · the period's dot on A; … three dots
+    40/54 S apart in the normal cut; × the + turned 45 degrees about its centre; ° a ring of stroke 0.8 H on the
+    centreline radius of S 54's (outer radius 70), top on the round figures' top 344.5 (349 before the
+    undershoot of 2026-12-10)."""
+    from shapely import affinity
+    A, T = symbols.A, symbols.T_(S)
+    for name, w in (("endash", symbols.WM), ("emdash", 2 * symbols.WM + 40)):
+        x0, y0, x1, y1 = reference.glyph(name, S, None, 0.0).bounds
+        assert (x1 - x0, y1 - y0, (y0 + y1) / 2) == pytest.approx((w, T, A), abs=1e-6), name
+    x0, y0, x1, y1 = reference.glyph("periodcentered", S, None, 0.0).bounds
+    assert (x1 - x0, y1 - y0, (y0 + y1) / 2) == pytest.approx((S, S, A), abs=1e-6)
+    for r in (0.0, 1.0):  # · and each dot of … are the period's dot, rounded alike
+        period = reference.glyph("period", S, None, r)
+        dots = _parts("ellipsis", S, None, r) + [reference.glyph("periodcentered", S, None, r)]
+        assert len(dots) == 4
+        for q in dots:
+            moved = affinity.translate(period, q.bounds[0] - period.bounds[0], q.bounds[1] - period.bounds[1])
+            assert q.symmetric_difference(moved).area < 1e-6 * period.area, r
+    dots = _parts("ellipsis", S, None, 0.0)
+    assert all(q.bounds[1] == pytest.approx(0, abs=1e-6) for q in dots)
+    assert [b.bounds[0] - a.bounds[2] for a, b in zip(dots, dots[1:])] == pytest.approx([40 / 54 * S] * 2, abs=1e-6)
+    plus, times = reference.glyph("plus", S, None, 1.0), reference.glyph("multiply", S, None, 1.0)
+    turned = affinity.rotate(plus, 45, origin=plus.centroid)
+    turned = affinity.translate(turned, times.centroid.x - turned.centroid.x, times.centroid.y - turned.centroid.y)
+    assert turned.symmetric_difference(times).area < 2e-3 * times.area
+    assert (times.bounds[1] + times.bounds[3]) / 2 == pytest.approx(A, abs=1e-6)
+    ring = reference.glyph("degree", S, None, 0.0)
+    t = 0.8 * symbols.Hh(S)
+    ro = 70 + (t - 0.8 * 54) / 2
+    assert ring.bounds[3] == pytest.approx(symbols.FF + reference.O, abs=1e-3)
+    assert ring.bounds[2] - ring.bounds[0] == pytest.approx(2 * ro, abs=0.01)
+    assert len(ring.interiors) == 1
+    assert ring.area == pytest.approx(math.pi * (ro ** 2 - (ro - t) ** 2), rel=1e-3)
+
+
+@pytest.mark.parametrize("h", [11.68, 16, 24])
+@pytest.mark.parametrize("S", [32, 48, 54, 64, 80])
+def test_small_cut_white_of_the_new_punctuation(S, h):
+    """In the small cut the dots of … keep 1.3 px apart (symbols.small_white, as = and "), the two parts of “ ” keep
+    more than that by their slant alone, and the ° counter keeps 1 px (its centreline radius is fixed, so the stroke
+    grows both ways: with S 54's outer radius kept, the counter would close to 0.82 px at S 80, h 11.68)."""
+    from shapely import maximum_inscribed_circle
+    for name in ("ellipsis", "quotedblright", "quotedblleft"):
+        parts = [contours.to_polygon([c]) for c in contours.glyph_contours(name, S, h, 1.0)]
+        gap = min(a.distance(b) for i, a in enumerate(parts) for b in parts[i + 1:])
+        assert gap * h / reference.H >= 1.3 - 1e-9, name
+    ring = reference.glyph("degree", S, h, 0.0)
+    counter = Polygon(ring.interiors[0])
+    assert 2 * maximum_inscribed_circle(counter).length * h / reference.H >= 1.0
+
+
 # ---------------------------------------------------------------- the compiled font
 from helpers import area_iou, instance, outline_of, reference_ink, shape  # noqa: E402
 
 E = build.EBAR_DEFAULT
+BARS = ("hyphen", "endash", "emdash")
 
 
 @pytest.mark.parametrize("crnr", [0, 50, 100])
 @pytest.mark.parametrize("fs", [16, 24, 56])
-@pytest.mark.parametrize("S", [32, 40, 56, 70, 76, 80])
+@pytest.mark.parametrize("S", [32, 33, 40, 56, 70, 76, 80])
 def test_compiled_symbols_follow_the_oracle(built, S, fs, crnr):
     """At and between the masters every figure and symbol of the compiled font stays within 1 drawing unit of the
     oracle (Hausdorff, the glyf table's rounding included; measured up to 0.80: ^ at S 80, h 11.68) and area IoU >=
-    0.985, as the lowercase. One exception: the hyphen, a bar so thin at S 32 (146 x 26) that the rounding alone
-    (each edge up to 0.25 drawing units) costs it 1.7 % of its area, passes on the mean offset instead (symmetric
-    difference / perimeter <= 0.25, measured 0.21). No other glyph falls under 0.985 (lowest 0.988: % at S 32)."""
+    0.985, as the lowercase. One exception: the hyphen and the dashes (– —, the same bar T thick on the same line)
+    under T 32. Their top and bottom edges sit a fraction of a drawing unit off the oracle after the glyf table's
+    rounding, and a bar that thin loses IoU to that offset alone: 0.983 at S 32 (T 29.5), still under 0.985 at S 33
+    (measured every 0.5 S over the sizes and CRNR 0/100), 0.993 at S 40. They pass on the mean offset instead (symmetric
+    difference / perimeter <= 0.25; measured 0.21, – 0.23, — 0.24 at S 32). No other glyph falls under 0.985 (lowest
+    0.988: % at S 32)."""
     inst = instance(built.with_suffix(".ttf"), S * 10, fs, crnr)
     op = None if fs >= reference.NORMAL_FS else 0.73 * fs
     bad = []
@@ -216,10 +302,24 @@ def test_compiled_symbols_follow_the_oracle(built, S, fs, crnr):
         ours, ref = outline_of(inst, name, unscale=2.0), reference_ink(name, S, op, crnr / 100, E)
         d, iou = ours.boundary.hausdorff_distance(ref.boundary), area_iou(ours, ref)
         offset = ours.symmetric_difference(ref).area / ref.boundary.length
-        rounding_only = name == "hyphen" and offset <= 0.25  # the hyphen alone; every other glyph keeps IoU >= 0.985
+        rounding_only = name in BARS and symbols.T_(S) < 32 and offset <= 0.25  # the thinnest bars alone
         if d > 1.0 or (iou < 0.985 and not rounding_only):
             bad.append((name, round(d, 2), round(iou, 4), round(offset, 3)))
     assert not bad, bad
+
+
+@pytest.mark.parametrize("crnr", build.CORNERS)
+@pytest.mark.parametrize("fs,h", [(fs, h) for fs, h in build.OPSZ_MASTERS if h is not None])
+@pytest.mark.parametrize("S", build.WEIGHTS)
+def test_compiled_ellipsis_keeps_the_small_cut_white(built, S, fs, h, crnr):
+    """At every small master the compiled … has three dots at least 1.3 px apart, the glyf table's rounding included (its
+    floor sits on whole font units, symbols._ellipsis; unraised it compiled to 1.296 px at S 32, h 11.68)."""
+    ink = outline_of(instance(built.with_suffix(".ttf"), S * 10, fs, crnr), "ellipsis", unscale=2.0)
+    parts = getattr(ink, "geoms", [ink])
+    dots = sorted((q for q in parts if q.area > 0.5 * S * S), key=lambda q: q.bounds[0])  # the hair loops aside
+    assert len(dots) == 3, [round(q.area, 1) for q in parts]
+    gaps = [(b.bounds[0] - a.bounds[2]) * h / reference.H for a, b in zip(dots, dots[1:])]
+    assert min(gaps) >= 1.3 - 1e-9, gaps
 
 
 def test_tnum_sets_the_tabular_figures(built):
@@ -365,7 +465,7 @@ def test_ampersand_is_flagged_as_overlapping(built):
 @pytest.mark.parametrize("op", [op for _, op in build.OPSZ_MASTERS])
 def test_round_figures_and_symbols_overshoot_both_ways(S, op, r):
     """At every master: the figures fill their band (a round top O over 340, a round bottom O under the baseline,
-    2026-12-10); % and & reach both, ? and @ the round top (the @ hangs under the baseline anyway)."""
+    2026-12-10); % and & reach both, ?, @ and ° the round top (the @ hangs under the baseline anyway)."""
     O = reference.O
     for name in list(symbols.FIGURES) + [n + symbols.TABULAR for n in symbols.FIGURES]:
         _, y0, _, y1 = contours.to_polygon(symbols.contours(name, S, op, r)).bounds
@@ -373,7 +473,8 @@ def test_round_figures_and_symbols_overshoot_both_ways(S, op, r):
     for name, lo in (("percent", -O), ("ampersand", -O), ("question", 0.0)):
         _, y0, _, y1 = contours.to_polygon(symbols.contours(name, S, op, r)).bounds
         assert (y0, y1) == pytest.approx((lo, 340 + O), abs=0.02), name
-    assert contours.to_polygon(symbols.contours("at", S, op, r)).bounds[3] == pytest.approx(340 + O, abs=0.02)
+    for name in ("at", "degree"):
+        assert contours.to_polygon(symbols.contours(name, S, op, r)).bounds[3] == pytest.approx(340 + O, abs=0.02), name
     # only the round parts move: the &'s arm tip keeps 0.48 F and its leg's end stays on the baseline
     amp = contours.to_polygon(symbols.contours("ampersand", S, op, r))
     W = 0.92 * 340

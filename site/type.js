@@ -30,6 +30,7 @@ const SAMPLES = [
   "e-mail@betlab \"quoted\" & 'single'",
   "(a) [b] {c} <d> #14 $250 a*b ~10 c^2",
   "path/to\\file | a_b `x` why? yes!",
+  "it’s “warm” at 21–24 °c — 3 × 4 m · ‘sunlit’…",
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -193,16 +194,15 @@ function bind() {
   });
 }
 
-/** The characters the font maps (printable ASCII), read from the TTF with HarfBuzz; empty if it cannot be read. */
+/** The characters the font maps (the space aside), read from the TTF with HarfBuzz in code point order; empty if it
+ * cannot be read. */
 async function readCoverage() {
   try {
     const hb = await import("./vendor/harfbuzzjs/index.mjs");
     const res = await fetch(FONT_TTF);
     if (!res.ok) throw new Error(`${FONT_TTF}: ${res.status}`);
-    const font = new hb.Font(new hb.Face(new hb.Blob(await res.arrayBuffer())));
-    const out = new Set();
-    for (let cp = 0x21; cp <= 0x7e; cp++) if (font.glyph(cp)) out.add(String.fromCodePoint(cp));
-    return out;
+    const face = new hb.Face(new hb.Blob(await res.arrayBuffer()));
+    return new Set([...face.collectUnicodes()].filter((cp) => cp > 0x20).map((cp) => String.fromCodePoint(cp)));
   } catch (err) {
     console.warn(err);
     return new Set();
