@@ -118,45 +118,46 @@ def test_letters_without_a_source_blend_the_weight_masters():
     assert max(abs(x - y) for a, b in zip(t72, paths["t"][1]["commands"]) for x, y in zip(a[1:], b[1:])) > 0.1
 
 
-def test_json_states_are_the_fonts_glyphs(built):
-    """Every JSON state is the font's own logo glyph at that location, up to the font's rounding to whole units
-    (HarfBuzz draws it at the location): the e from its own sources, the other letters at the e's weights from the
-    blend of the weight masters. The font rounds its points to whole units (up to 0.71 apart) and fontmake's gvar
-    optimisation drops deltas that interpolation recovers within 0.5, so they are up to 1.25 apart (measured 1.04, the
-    e at S 48, CRNR 0; the other letters 0.72). Between neighbouring states linear interpolation of the JSON
-    is the font's too: along the weight at CRNR 0 and 50 (with corner states at the e's weights only at S 32, 56 and 80
-    the e was 8.95 font units off at S 64, CRNR 0, and the t 5.72) and along the e bar (S 56: -10, -2, 4, 10, 16, the
-    font's e sources)."""
+def _bracketed(data, ch, axis, value, at):
+    """Commands of glyph ch at `value` on `axis` (S, opsz, corner or ebar), with the other axes at `at`, by the JSON's
+    own `interpolation` rule: the two neighbouring states that bracket the value and share the other axis values."""
+    keys = ("S", "opsz", "corner", "ebar")
+    row = [st for st in data["glyphs"][ch] if all(st[k] == at[k] for k in keys if k != axis)]
+    lo = max((st for st in row if st[axis] <= value), key=lambda st: st[axis])
+    hi = min((st for st in row if st[axis] >= value), key=lambda st: st[axis])
+    t = 0 if hi is lo else (value - lo[axis]) / (hi[axis] - lo[axis])
+    return [[a[0], *((1 - t) * x + t * y for x, y in zip(a[1:], b[1:]))] for a, b in zip(lo["commands"], hi["commands"])]
+
+
+def test_json_states_are_the_fonts_glyphs(built, tmp_path):
+    """The written JSON against the font's own logo glyphs, which HarfBuzz draws at the location: every state (the e
+    from its own sources, the other letters at the e's weights from the blend of the weight masters), and the JSON's
+    linear interpolation between neighbouring states along the weight (every corner, the normal and the small cuts),
+    the corner and the e bar (S 56: -10, -2, 4, 10, 16, the font's e sources). With corner states only at S 32, 56 and
+    80 the e was 8.95 font units off at S 64, CRNR 0, and the t 5.72. The font turns the cubics into quadratics and
+    rounds its masters and its compiled variations to whole units, so they are up to 1.25 apart (measured 1.04: the e
+    at S 48, CRNR 0, 0.32 of it from the quadratics; the other letters 0.72)."""
+    import json
+    data = json.loads(export.write_paths_json(tmp_path).read_text())
     ttf = built.with_suffix(".ttf")
 
-    def ink(cmds):
-        return recording_ink(_recording(cmds))
+    def off(ch, cmds, S, opsz, corner, ebar):
+        font = _ink_of(_hb_font(ttf, 10 * S, opsz, corner, ebar), build.logo_name(ch))
+        return recording_ink(_recording(cmds)).boundary.hausdorff_distance(font.boundary)
 
-    def font_ink(ch, S, opsz, corner, ebar):
-        return _ink_of(_hb_font(ttf, 10 * S, opsz, corner, ebar), build.logo_name(ch))
-
-    for state in export.PATH_STATES:
-        S, opsz, _, corner, ebar = state
-        for ch, (st,) in export.glyph_paths([state]).items():
-            d = ink(st["commands"]).boundary.hausdorff_distance(font_ink(ch, S, opsz, corner, ebar).boundary)
-            assert d <= 1.25, (ch, S, opsz, corner, ebar, d)
-    for corner in (0, 50):  # along the weight at the sharp and half corners, between neighbouring weight states
-        rows = {st["S"]: st for st in export.glyph_paths([(S, 56, None, corner, E) for S in build.E_WEIGHTS])["e"]}
-        rows_t = {st["S"]: st for st in export.glyph_paths([(S, 56, None, corner, E) for S in build.E_WEIGHTS])["t"]}
-        for S, (lo, hi) in ((36, (32, 40)), (60, (56, 64)), (68, (64, 72)), (76, (72, 80))):
-            t = (S - lo) / (hi - lo)
-            for ch, rows_ch in (("e", rows), ("t", rows_t)):
-                a, b = rows_ch[lo]["commands"], rows_ch[hi]["commands"]
-                cmds = [[c[0], *((1 - t) * x + t * y for x, y in zip(c[1:], d[1:]))] for c, d in zip(a, b)]
-                d = ink(cmds).boundary.hausdorff_distance(font_ink(ch, S, 56, corner, E).boundary)
-                assert d <= 1.25, (ch, S, corner, d)
-    e = {st["ebar"]: st["commands"] for st in export.glyph_paths(
-        [(56, 56, None, 100, eb) for eb in build.EBAR_SOURCES])["e"]}
-    for eb, (lo, hi) in ((-6, (-10, -2)), (1, (-2, 4)), (7, (4, 10)), (13, (10, 16))):
-        t = (eb - lo) / (hi - lo)
-        cmds = [[a[0], *((1 - t) * x + t * y for x, y in zip(a[1:], b[1:]))] for a, b in zip(e[lo], e[hi])]
-        d = ink(cmds).boundary.hausdorff_distance(font_ink("e", 56, 56, 100, eb).boundary)
-        assert d <= 1.25, (eb, d)
+    for ch, states in data["glyphs"].items():
+        for st in states:
+            d = off(ch, st["commands"], st["S"], st["opsz"], st["corner"], st["ebar"])
+            assert d <= 1.25, (ch, st["S"], st["opsz"], st["corner"], st["ebar"], d)
+    between = ([("S", S, dict(opsz=56, corner=c, ebar=E)) for c in (0, 50, 100) for S in (36, 44, 52, 60, 68, 76)]
+               + [("S", S, dict(opsz=op, corner=100, ebar=E)) for op in (16, 21.9178) for S in (44, 60, 76)]
+               + [("corner", c, dict(S=56, opsz=56, ebar=E)) for c in (25, 75)]
+               + [("ebar", eb, dict(S=56, opsz=56, corner=100)) for eb in (-6, 1, 7, 13)])
+    for axis, value, at in between:
+        loc = dict(at, **{axis: value})
+        for ch in data["glyphs"]:
+            d = off(ch, _bracketed(data, ch, axis, value, at), loc["S"], loc["opsz"], loc["corner"], loc["ebar"])
+            assert d <= 1.25, (ch, axis, value, at, d)
 
 
 def test_ebar_midpoint_matches_reference():
