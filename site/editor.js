@@ -87,8 +87,8 @@ const previewOpsz = (h, s = state) => CUT_OPSZ[s.cut] ?? opszFor(h);
 const exportOpsz = (s) => CUT_OPSZ[s.cut] ?? LOGO_OPSZ;
 const variations = (h) =>
   `"wght" ${10 * state.S}, "opsz" ${fmt(previewOpsz(h))}, "CRNR" ${state.cr}, "EBAR" ${state.eb}`;
-// Wordmark height ≤ 24 px uses the small cut (the smaller, the wider the e slot and letter gaps), from 41 px
-// (opsz 56) the normal cut; in between the e slot narrows gradually to the normal cut.
+// Wordmark height ≤ 24 px uses the small cut (the smaller, the wider the letter gaps and, below 18.25 px, the e's
+// gap), from 41 px (opsz 56) the normal cut; in between the text spacing's minimum distance narrows to the normal cut.
 const SMALL_OPSZ = (24 * UPM) / BOX; // opsz at wordmark height 24 px, the largest small cut
 const cutName = (opsz) => (opsz <= SMALL_OPSZ ? "작은 판" : opsz >= OPSZ_RANGE[1] ? "보통 판" : "전환 구간");
 

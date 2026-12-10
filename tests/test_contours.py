@@ -98,35 +98,86 @@ def test_corner_fillet_is_tangent_quarter_circle():
     assert c1 == pytest.approx((8 + 2 * 0.5523, 0), abs=1e-3) and c2 == pytest.approx((10, 2 - 2 * 0.5523), abs=1e-3)
 
 
-@pytest.mark.parametrize("S,op", [(64, None), (64, 16), (80, None)])
-def test_e_slot_open(S, op):  # 틈이 열려 있어야 e가 o로 닫혀 보이지 않는다
+@pytest.mark.parametrize("S,op", [(64, None), (64, 16), (80, None), (80, 0.73 * 16)])
+def test_e_gap_open(S, op):  # 틈이 열려 있어야 e가 o로 닫혀 보이지 않는다
+    """White between the bar's underside and the curled end, ink along the stroke up to the end."""
     g = contours.to_polygon(contours.glyph_contours("e", S, op))
-    p = reference.full_params(S, op)
-    top, under = reference.e_levels(S)
-    O = reference.O  # 2026-12-10: the whole e sits O lower, the arm from -O to e_tb - O
-    y_mid = (under + p["e_tb"] - O) / 2  # 팔 윗변과 가로줄 아랫변 사이 틈의 가운데
-    assert not g.contains(Point(137 + 0.9 * 137, y_mid))
-    assert g.contains(Point(137 + 0.9 * 137, p["e_tb"] / 2 - O))  # 팔은 오른쪽 끝 가까이까지 잉크
+    q = reference.e_curl(S, op)
+    (ex, ey), T, phi = q["end"], q["T"], q["phi"]
+    inner_top = ey + T / 2 * math.cos(phi)  # the end's highest point (its inner corner)
+    assert not g.contains(Point(ex - T / 2 * math.sin(phi), (inner_top + q["y_bot"]) / 2))
+    for t in (0.1, 0.5, 0.95):  # the stroke's centreline, from the ring's bottom to just before the end
+        assert g.contains(Point(137 + q["rho"] * math.sin(t * phi),
+                                T / 2 + q["rho"] * (1 - math.cos(t * phi)) - reference.O))  # the e drawn O lower
 
 
 @pytest.mark.parametrize("S", [32, 54, 80])
 @pytest.mark.parametrize("r", ROUNDS)
-def test_e_arm_end_is_vertical(S, r):
-    """The arm ends at x = 2 Rr (274) with a vertical cut: with sharp corners the right edge runs the arm's whole
-    thickness, with fillets the straight part between them. The arm lies O under the baseline with the rest of the e
-    (2026-12-10): -O .. e_tb - O."""
-    poly = contours.to_polygon(contours.glyph_contours("e", S, None, r, 4.0))
-    p, O = reference.full_params(S, None, r), reference.O
-    edge = [y for x, y in poly.exterior.coords if x > 274 - 1e-6 and y < p["e_tb"] + 1]  # not the circle's extreme
-    assert max(x for x, _ in poly.exterior.coords) == pytest.approx(274)
-    assert min(edge) == pytest.approx(p["corner"] - O, abs=1e-6)
-    assert max(edge) == pytest.approx(p["e_tb"] - p["corner"] - O, abs=1e-6)
+@pytest.mark.parametrize("ebar", [-10, 4, 16])
+def test_e_end_is_cut_square_to_the_stroke(S, r, ebar):
+    """The curl ends in a straight cut along the radius of its centreline circle (square to the stroke), from the
+    outer corner on x = 2 Rr (274) towards the inner one; with sharp corners the cut runs the stroke's whole thickness,
+    with fillets the straight part between them (each corner's fillet r * corner)."""
+    p = reference.full_params(S, None, r, ebar)
+    q = reference.e_curl(S, None, ebar)
+    (ex, ey), T, phi, c = q["end"], q["T"], q["phi"], p["corner"]
+    u = (math.sin(phi), -math.cos(phi))  # outward along the radius at the end
+    outer, cur, cuts = contours.glyph_contours("e", S, None, r, ebar)[0], None, []
+    cur = outer[-1][1][-1]
+    for kind, pts in outer:
+        if kind == "line" and cur[0] > 140 and pts[0][1] < q["y_bot"] - 1:
+            cuts.append((cur, pts[0]))
+        cur = pts[-1]
+    (a, b), = cuts
+    d = (b[0] - a[0], b[1] - a[1])
+    assert d[0] * u[1] - d[1] * u[0] == pytest.approx(0, abs=1e-9)  # along the radius
+    ro, ri = q["rho"] + T / 2, q["rho"] - T / 2  # each fillet's centre: c off the cut, c inside/outside its circle
+    assert math.hypot(*d) == pytest.approx(math.sqrt((ro - c) ** 2 - c * c) - math.sqrt((ri + c) ** 2 - c * c))
+    assert (d[0] * u[0] + d[1] * u[1]) < 0  # from the outer corner inwards
+    if c == 0:
+        assert a == pytest.approx((ex + T / 2 * u[0], ey + T / 2 * u[1])) and a[0] == pytest.approx(274)
+        assert b == pytest.approx((ex - T / 2 * u[0], ey - T / 2 * u[1]))
+        poly = contours.to_polygon(contours.glyph_contours("e", S, None, r, ebar))
+        assert max(x for x, _ in poly.exterior.coords) == pytest.approx(274)
 
 
-def test_e_is_the_same_at_every_size():
+@pytest.mark.parametrize("S,op", [(32, None), (54, None), (80, None), (54, 0.73 * 16), (80, 0.73 * 16)])
+@pytest.mark.parametrize("r", ROUNDS)
+def test_e_end_cut_switch(monkeypatch, S, op, r):
+    """reference.E_END_CUT is the one place that picks the e's end cut. "vertical" (the figures and punctuation rule
+    for a stroke lying flatter than 45 degrees, against the owner's "square") cuts the end on x = 2 Rr with its inner
+    corner the gap below the bar, flattening the curl (S 54: centreline radius 284.7 against 211.9); the oracle and
+    the font outline follow it together, with the same point structure as "square"."""
+    square = contours.signature(contours.glyph_contours("e", S, op, r, 4.0))
+    monkeypatch.setattr(reference, "E_END_CUT", "vertical")
+    q = reference.e_curl(S, op, 4.0)
+    ref = reference.glyph("e", S, op, r, 4.0)
+    ours = contours.glyph_contours("e", S, op, r, 4.0)
+    assert contours.signature(ours) == square
+    assert contours.to_polygon(ours).boundary.hausdorff_distance(ref.boundary) <= 0.5
+    assert ref.bounds[2] == pytest.approx(274) and reference.e_gap_white(S, op, 4.0) == pytest.approx(q["gap"])
+    if S == 54 and op is None:
+        assert q["rho"] == pytest.approx(284.7, abs=0.05)
+    if r == 0:  # the cut: a vertical line on x = 2 Rr across the stroke, its top the gap below the bar
+        poly = contours.to_polygon(ours)
+        right = [(x, y) for x, y in poly.exterior.coords if x > 274 - 1e-6]
+        assert min(y for _, y in right) == pytest.approx(q["centre"][1] - math.sqrt((q["rho"] + q["T"] / 2) ** 2 - 137 ** 2))
+        assert max(y for _, y in right if y < q["y_bot"]) == pytest.approx(q["y_bot"] - q["gap"])
+    monkeypatch.setattr(reference, "E_END_CUT", "slanted")
+    with pytest.raises(ValueError):
+        reference.e_curl(S, op, 4.0)
+
+
+def test_e_follows_the_letter_gap_below_h18():
+    """The e's gap is the letter gap G: the same e at h 24 as in the normal cut; at the small masters (G > 26) only
+    the curl moves, to the gap min(G, max(2/3 of the lower counter, min(1 px, 0.995 of it)))."""
     for S in build.WEIGHTS:
-        shapes = [contours.glyph_contours("e", S, op, 1.0, 4.0) for _, op in build.OPSZ_MASTERS]
-        assert all(s == shapes[-1] for s in shapes)
+        assert contours.glyph_contours("e", S, 24, 1.0, 4.0) == contours.glyph_contours("e", S, None, 1.0, 4.0)
+        for op in (0.73 * 16, 16):
+            q, G = reference.e_curl(S, op, 4.0), reference.params(S, op)["G"]
+            floor = min(365 / op, reference.E_GAP_MAX * q["counter"])
+            assert G > 26 and q["gap"] == pytest.approx(min(G, max(2 / 3 * q["counter"], floor)))
+            assert contours.glyph_contours("e", S, op, 1.0, 4.0) != contours.glyph_contours("e", S, None, 1.0, 4.0)
 
 
 def test_notdef_is_a_hollow_box_on_the_baseline():

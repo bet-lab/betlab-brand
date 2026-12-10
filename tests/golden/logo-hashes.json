@@ -2,24 +2,24 @@
   "update": "BETLAB_UPDATE_GOLDEN=1 uv run pytest tests/test_export.py -k golden",
   "files": {
     "betlab-wordmark-dark.png": {
-      "source_sha256": "45649a234f7364ec5c7ed24166b617cf9eccaccfbd9f4aa402353f8fde34fb3b",
+      "source_sha256": "9a9f11f08909452481e6afc2ff4e4ac4f466d081075a4c97302e39f62c71ba72",
       "size": [
         1004,
         256
       ]
     },
     "betlab-wordmark-dark.svg": {
-      "sha256": "45649a234f7364ec5c7ed24166b617cf9eccaccfbd9f4aa402353f8fde34fb3b"
+      "sha256": "9a9f11f08909452481e6afc2ff4e4ac4f466d081075a4c97302e39f62c71ba72"
     },
     "betlab-wordmark-light.png": {
-      "source_sha256": "cd86968b8fafb09f0a0e92c7f2c255e80b4f41a29c6344c2045c29f548d5bc32",
+      "source_sha256": "83c01b7f2c2a946b9ffde1a79a891847bfaf71164c81634ce742490ec7f3df78",
       "size": [
         1004,
         256
       ]
     },
     "betlab-wordmark-light.svg": {
-      "sha256": "cd86968b8fafb09f0a0e92c7f2c255e80b4f41a29c6344c2045c29f548d5bc32"
+      "sha256": "83c01b7f2c2a946b9ffde1a79a891847bfaf71164c81634ce742490ec7f3df78"
     },
     "favicon-16.png": {
       "source_sha256": "f6aed51b2fcaaf1da81b6fc9fba4cd0e48b8a5c595a67a5c4d3fa758ea339223",

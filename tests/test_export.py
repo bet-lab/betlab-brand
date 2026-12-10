@@ -168,11 +168,12 @@ def _lerp(a, b, t):
 def test_logo_files_stay_the_normal_cut(built):
     """The logo files (S 54, opsz LOGO_FS = 56, EBAR LOGO_EBAR = 4) are the normal-cut outline: every glyph of the
     light SVG within 0.6 font units (Hausdorff) of the opsz_h None contours at ebar 4, interpolated to S 54 the way
-    the font does, from the S 48 and S 64 masters (the glyf table rounds the masters' points and the instance's to
-    whole units: the e measures 0.52). Larger font-sizes clamp to the same file."""
+    the font does: from the S 48 and S 64 masters, the e from its own sources at S 48 and S 56 (build.E_WEIGHTS; the
+    glyf table rounds the sources' points and the instance's to whole units). Larger font-sizes clamp to the same
+    file."""
     from shapely import affinity
 
-    from betlab_font import contours, reference
+    from betlab_font import build, contours, reference
 
     assert export.LOGO_FS == export.OPSZ_RANGE[1] == reference.NORMAL_FS == 56
     svg = _svg(built, export.LOGO_S, export.LOGO_FS)
@@ -181,12 +182,16 @@ def test_logo_files_stay_the_normal_cut(built):
     E = export.LOGO_EBAR
     lo, hi = reference.sidebearings(48), reference.sidebearings(64)
     x = 0
+    weights = sorted(build.WEIGHTS)
     for ch, d in zip("betlab", paths):
-        top = 64
-        t = (export.LOGO_S - 48) / (top - 48)
+        t = (export.LOGO_S - 48) / (64 - 48)
         lsb, advance = ((1 - t) * lo[ch][i] + t * hi[ch][i] for i in (0, 1))  # spacing does not depend on S
-        truth = contours.to_polygon(_lerp(contours.glyph_contours(ch, 48, None, 1.0, E),
-                                          contours.glyph_contours(ch, top, None, 1.0, E), t))
+        ws = sorted(build.E_WEIGHTS) if ch == "e" else weights
+        w0 = max(w for w in ws if w <= export.LOGO_S)
+        w1 = min(w for w in ws if w > export.LOGO_S)
+        truth = contours.to_polygon(_lerp(contours.glyph_contours(ch, w0, None, 1.0, E),
+                                          contours.glyph_contours(ch, w1, None, 1.0, E),
+                                          (export.LOGO_S - w0) / (w1 - w0)))
         truth = affinity.affine_transform(truth, [2, 0, 0, -2, 2 * (x + lsb), 730])
         assert _svg_ink(d).boundary.hausdorff_distance(truth.boundary) <= 0.6, ch
         x += advance

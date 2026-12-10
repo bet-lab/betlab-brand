@@ -14,6 +14,7 @@ import math
 from functools import lru_cache
 
 from shapely import affinity
+from shapely.geometry import Polygon
 
 from . import reference as ref
 from .outline import Kit, centreline, loop_bounds, path_loop, stroke_loop
@@ -618,19 +619,26 @@ def _dollar(k, p):
     return g.union(k.box(w / 2 - bw / 2, Fh - 1, w / 2 + bw / 2, Fh + e)).union(k.box(w / 2 - bw / 2, -e, w / 2 + bw / 2, 1))
 
 
+def amp_loop(S):
+    """The & upper loop at weight S: (centre, centreline radius, stroke thickness); its inner circle (radius r - t / 2)
+    is the upper counter. Its top passes the figure height by O (2026-12-10)."""
+    t = ref.K_SZ * Hh(S)
+    rbo, ruo = 0.29 * FF + t / 4, 0.22 * FF + t / 4
+    return (rbo + 0.04 * FF, FF + O - ruo), ruo - t / 2, t
+
+
 def _ampersand(k, p):
     """The standard & (skeleton measured on Futura, Avenir, Helvetica) in circles and straights, one stroke 0.85 H:
     arm tip -> into the lower bowl's right side -> round the bottom and the left -> the inner common tangent up to the
     upper loop -> round the loop -> the leg from its lower left to the bottom right. Every join tangent, ends level.
-    The bowl's bottom and the loop's top pass the baseline and the figure height by O; the arm's tip (0.48 F) and the
-    leg's end (on the baseline) keep their heights, only the round parts move."""
-    S = p["S"]
-    t = ref.K_SZ * Hh(S)
+    The upper counter is the loop's inner circle (owner's choice 2026-12-10). The bowl's bottom and the loop's top pass
+    the baseline and the figure height by O; the arm's tip (0.48 F) and the leg's end (on the baseline) keep their
+    heights, only the round parts move."""
+    Cu, ru, t = amp_loop(p["S"])
     cap = FF
-    rbo, ruo = 0.29 * cap + t / 4, 0.22 * cap + t / 4
-    rb, ru = rbo - t / 2, ruo - t / 2
+    rbo = 0.29 * cap + t / 4
+    rb = rbo - t / 2
     Cb = (rbo, rbo - O)
-    Cu = (rbo + 0.04 * cap, FF + O - ruo)
     W = 0.92 * cap
     p_u, p_b = _internal_tangent(Cu, ru, Cb, rb, +1)
     if p_u[0] < Cu[0]:
@@ -658,7 +666,21 @@ def _ampersand(k, p):
     loop = k.path_stroke([("arc", Cu, ru, l0, l1)], t)
     leg = k.path_stroke([("arc", Cu, ru, l1 - lap, l1), ("line", q, _ext(Pe, q, 100))], t).intersection(
         k.box(-200, 0, A[0] + 200, FR + 50))
-    return [body, loop, leg]
+    # The upper counter is the loop's inner circle (owner's choice 2026-12-10). The body's and the leg's inner edges are
+    # tangent to that circle at l0 and l1 and cross below it, so the three parts alone leave a V under the counter
+    # (132 degrees inside, 3.8 drawing units out of the circle at S 54). A fourth part fills it: the annular sector
+    # between the inner circle and t/4 past the centreline, over the gap l1 .. l0 + 2 pi and on into the loop for half
+    # the run-on at each side. Its edges other than the inner circle lie inside the other parts' ink: the run-on inside
+    # the loop, the gap inside the body and the leg (each point at most 0.75 t past their inner edges). It is 0.75 t
+    # wide, more than twice the corner radius, so its own fillets do not meet and rounding leaves the circle whole
+    # across the gap. Its two rounded corners on the circle lie under the body's and the leg's run-ons, which keep the
+    # circle through l0 and l1: at S 80, CRNR 100 the fill's fillet takes the last 21 degrees of the circle before the
+    # fill's end and the loop's rounded end the first 21 past l0 (or before l1), so half the run-on (29 degrees) leaves
+    # 12 degrees between them that only the run-ons cover. It is no fillet: the counter keeps the construction's own
+    # circle, with no new radius. COUNTER_FILLS marks it (the oracle adds it without touching the outline).
+    run = lap / 2
+    fill = k.pie(Cu, ru + t / 4, l1 - run, l0 + 2 * math.pi + run).difference(k.disc(Cu, ru - t / 2))
+    return [body, loop, leg, fill]
 
 
 def _at(k, p):
@@ -693,6 +715,7 @@ _BUILD = dict(zero=_zero, one=_one, two=_two, three=_three, four=_four, five=_fi
               braceleft=_braceleft, braceright=_braceright, asterisk=_asterisk, numbersign=_numbersign,
               percent=_percent, dollar=_dollar, ampersand=_ampersand, at=_at)
 assert set(_BUILD) == set(CHARS)
+COUNTER_FILLS = dict(ampersand=1)  # the glyph's last parts that lie inside its outline and only shape a counter
 
 
 def base(name: str) -> str:
@@ -712,15 +735,43 @@ def overlapping(name: str) -> bool:
     return len(_make(base(name), 54.0, None)[1]) > 1
 
 
+def _one_part(g, error):
+    """The one polygon of g, specks dropped (under 1e-6 drawing units square: a corner radius of a few 1e-15 leaves
+    some of 1e-28 after the opening); more than one real part raises ValueError(error)."""
+    parts = [r for r in getattr(g, "geoms", [g]) if r.area > 1e-6]
+    if len(parts) != 1:
+        raise ValueError(error)
+    return parts[0]
+
+
+def _fill_counter(g, q):
+    """g with the part q, which lies inside g's outline and joins its ink, added: only the counters change, the outer
+    ring keeps its points and their order. The kerning measures that ring simplified (`spacing._placed`), and a ring
+    re-noded by a union starts elsewhere and simplifies a little differently: it moved a kern across a rounding edge
+    (q& at S 32, h 16, CRNR 0 by a font unit) though the outline was the same."""
+    g = _one_part(g, "a counter's fill needs one outline around it")
+    if not Polygon(g.exterior).covers(q):
+        raise ValueError("a counter's fill reaches out of the outline")
+    u = _one_part(g.union(q), "a counter's fill must join the ink around it")
+    out = Polygon(g.exterior.coords, [r.coords for r in u.interiors])
+    if not out.is_valid:
+        raise ValueError("a counter's fill leaves an invalid glyph")
+    return out
+
+
 @lru_cache(maxsize=None)
 def oracle(name: str, S: float, opsz_h: float | None = None, round: float = 1.0):
     """The glyph as a dense polygon, its convex corners rounded by the corner radius (the lowercase oracle's way); the
-    parts of an overlapping glyph each rounded, then united."""
+    parts of an overlapping glyph each rounded, then united (the last COUNTER_FILLS[name] parts, inside the outline,
+    by `_fill_counter`)."""
     p = ref.full_params(S, opsz_h, round)
     _, parts = _make(name, S, opsz_h)
+    n = len(parts) - COUNTER_FILLS.get(base(name), 0)
     g = ref._open(parts[0], p)
-    for q in parts[1:]:
+    for q in parts[1:n]:
         g = g.union(ref._open(q, p))
+    for q in parts[n:]:
+        g = _fill_counter(g, ref._open(q, p))
     return g
 
 
