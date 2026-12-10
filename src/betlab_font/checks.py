@@ -13,8 +13,9 @@ def white_features(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> 
     ry = Rr - p["e_tb"]
     up = ry + p["bar"][0]
     lo = ry - p["bar"][1]
-    # the e's right gap runs from its level arm (thickness e_tb) to the bar's underside: the lower counter's height
-    out = {"e 위 속공간": up, "e 틈": lo, "e 아래 속공간": lo, "a 속공간": 2 * (Rr - S), "b 속공간": 2 * (R - S),
+    # the e's right gap runs from its curled end's highest point (sharp corners) up to the bar's underside
+    gap = reference.e_gap_white(S, opsz_h, ebar)
+    out = {"e 위 속공간": up, "e 틈": gap, "e 아래 속공간": lo, "a 속공간": 2 * (Rr - S), "b 속공간": 2 * (R - S),
            "글자 사이": p["G"] - ((p["lw"] - S) / 2), "t 가로획 아래": (p["H"] - S) - p["tbar"][1]}
     return out | lowercase_white(S, opsz_h)
 
@@ -56,9 +57,9 @@ def verdict(S: float, h: float | None, opsz_h: float | None = None, ebar: float 
 
 def ebar_room(S: float) -> tuple[float, float]:
     """(down, up): how far (drawing units) the e bar can move from its original position (ebar 0) before the
-    lower opening (the lower counter, which is also the e's right gap) or the upper counter falls below LIMIT * S. The
-    letter gaps do not depend on the bar position, so this is the whole e envelope of `verdict` for the bar height. The EBAR axis
-    (-10..16) fits inside it up to S 70, the editor's heaviest weight; at S 72 EBAR -10 closes the lower
-    opening (room 9.14) and at S 80 EBAR 16 the upper counter too (room 7.09)."""
+    lower counter or the upper counter falls below LIMIT * S: the e envelope of `verdict` at large sizes. (At small
+    sizes the e's gap, which takes a share of the lower counter when the bar is low, also counts: see build.EBAR_RANGE.)
+    The EBAR axis (-10..16) fits inside it up to S 70, the editor's heaviest weight; at S 72 EBAR -10 closes the lower
+    counter (room 9.14) and at S 80 EBAR 16 the upper counter too (room 7.09)."""
     f = white_features(S, None, ebar=0.0)  # room is measured from the original bar, not the font's default EBAR 4
     return f["e 아래 속공간"] - LIMIT * S, f["e 위 속공간"] - LIMIT * S

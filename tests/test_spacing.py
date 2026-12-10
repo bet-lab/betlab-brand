@@ -17,9 +17,10 @@ def test_side_white_of_a_bar_and_a_disc():
 
 
 def test_half_gap_from_the_logo_pairs():
-    """h = half the mean white of betlab's five pairs under the logo spacing, measured with today's logo e (EBAR 4):
-    20.82 at S 54 (the specimens' 21.11 was measured with the old e at EBAR 0). The small cut adds (G - 26) / 2."""
-    assert spacing.half_gap(54) == pytest.approx(20.82, abs=0.01)
+    """h = half the mean white of betlab's five pairs under the logo spacing, measured with today's logo e (EBAR 4,
+    the curled lower stroke of 2026-12-10): 21.04 at S 54 (20.82 with the level arm before it; the specimens' 21.11
+    was measured with the e at EBAR 0). The small cut adds (G - 26) / 2."""
+    assert spacing.half_gap(54) == pytest.approx(21.04, abs=0.01)
     G = R.full_params(54, 11.68)["G"]
     assert spacing.half_gap(54, 11.68) == pytest.approx(spacing.half_gap(54) + (G - 26) / 2)
     assert spacing.half_gap(54, 30) == pytest.approx(spacing.half_gap(54))  # G is 26 again from h 18.25
@@ -89,14 +90,15 @@ def test_kerning_brings_close_pairs_to_min_gap(S, op):
 
 
 def test_kerning_at_the_logo_weight():
-    """At S 54 in the normal cut the rule moves 41 pairs apart (the specimens had 39 with their slightly looser h):
+    """At S 54 in the normal cut the rule moves 42 pairs apart (the specimens had 39 with their slightly looser h):
     j after a descender, and diagonals and open sides whose top corners nearly meet. Nothing among b e t l a; in the
-    small cut the 1.3 px rule also moves the round pairs (b-e 9.58 at h 11.68)."""
+    small cut the 1.3 px rule also moves the round pairs (b-e 9.65 at h 11.68). (With the e's level arm, before
+    2026-12-10: 41, with e-x and without e-d and e-q, both under 0.06 now.)"""
     kern = spacing.kerning(54, names=LETTER_NAMES)
-    assert len(kern) == 41
+    assert len(kern) == 42
     assert {("g", "j"), ("q", "j"), ("y", "j"), ("j", "j"), ("v", "v"), ("x", "x"), ("k", "v"), ("r", "v")} <= set(kern)
     assert not any(a in "betla" and b in "betla" for a, b in kern)
-    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(9.58, abs=0.05)
+    assert spacing.kerning(54, 11.68, names=LETTER_NAMES)[("b", "e")] == pytest.approx(9.65, abs=0.05)
 
 
 def test_logo_glyphs_keep_the_logo_spacing():

@@ -171,20 +171,21 @@ def export_logos(out_dir: Path, font: Path | None = None) -> list[Path]:
 # Every state carries its CRNR value (`corner`, round = CRNR / 100) and its EBAR value (`ebar`): the weight
 # states are fully rounded (CRNR 100) with the logo's e bar (LOGO_EBAR), plus normal-cut corner states S 32/56/80
 # at CRNR 0 and 50 and e bar states S 56 at EBAR -10 and 16 (the axis ends). Command structure is identical in all.
-# The small cut has states at the font's opsz masters, font-size 16 (h 11.68), h 16 and h 24 (opsz 16 / 0.73 and
-# 24 / 0.73, rounded to 4 decimals in the JSON), at the font's weight masters S 32/48/64/80. Only the letter gap
-# changes with the size (the e no longer has a size-dependent slot), and the font interpolates it linearly in opsz
-# between those masters and on to the normal cut at 56, so linear interpolation between neighbouring states is the
-# font's own.
+# The weight states sit at the font's e weights (build.E_WEIGHTS, every 8 from S 32): the e's curl changes
+# nonlinearly with the weight, so the font carries e-only sources between its weight masters. The small cut has
+# states at the font's opsz masters, font-size 16 (h 11.68), h 16 and h 24 (opsz 16 / 0.73 and 24 / 0.73, rounded to
+# 4 decimals in the JSON). The letter gap changes with the size, and below h 18.25 the e's gap with it (it is the
+# letter gap); the font interpolates both linearly in opsz between those masters and on to the normal cut at 56, so
+# linear interpolation between neighbouring states is the font's own.
 PATH_SCALE = 2  # drawing units -> font units (build.FONT_SCALE)
 PATH_SMALL_OPSZ = ((16, 0.73 * 16),) + tuple((round(h / 0.73, 4), h) for h in (16, 24))  # (opsz, opsz_h)
-PATH_SMALL_WEIGHTS = (32, 48, 64, 80)  # the font's weight masters (build.WEIGHTS)
+PATH_WEIGHTS = (32, 40, 48, 56, 64, 72, 80)  # the font's e weights (build.E_WEIGHTS)
 
 
 def path_states() -> tuple:
     """(S, opsz, opsz_h, CRNR, EBAR) of every state."""
-    return tuple((S, 56, None, 100, LOGO_EBAR) for S in (32, 48, 56, 64, 72, 80)) + \
-        tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in PATH_SMALL_WEIGHTS) + \
+    return tuple((S, 56, None, 100, LOGO_EBAR) for S in PATH_WEIGHTS) + \
+        tuple((S, opsz, opsz_h, 100, LOGO_EBAR) for opsz, opsz_h in PATH_SMALL_OPSZ for S in PATH_WEIGHTS) + \
         tuple((S, 56, None, c, LOGO_EBAR) for c in (0, 50) for S in (32, 56, 80)) + \
         tuple((56, 56, None, 100, e) for e in (-10, 16))  # (S, opsz, opsz_h, CRNR, EBAR)
 
@@ -250,10 +251,10 @@ def write_paths_json(out_dir: Path) -> Path:
         interpolation="Pick the axis to interpolate (S, opsz, corner or ebar), then use the two neighbouring "
                       "states that bracket the target and share the other axis values; linear interpolation between "
                       "them is what the font does. opsz states: 16, 21.9178 (h 16), 32.8767 (h 24) and 56 (the normal "
-                      "cut), h = 0.73 x opsz; only the letter gap changes with opsz. Small-cut states exist at S 32, "
-                      "48, 64 and 80. The full weight ladder (32, 48, 56, 64, 72, 80) exists only at opsz 56, corner "
-                      "100, ebar 4 (the logo's e bar); ebar -10, 4 and 16 exist at S 56, opsz 56, corner 100. ebar "
-                      "moves only the e.",
+                      "cut), h = 0.73 x opsz; the letter gap changes with opsz, and below h 18.25 the e's gap below "
+                      "its bar with it. The weight states (S 32, 40, 48, 56, 64, 72, 80) exist at every opsz state, "
+                      "corner 100, ebar 4 (the logo's e bar); corner 0 and 50 exist at S 32, 56 and 80, opsz 56, ebar "
+                      "4; ebar -10, 4 and 16 exist at S 56, opsz 56, corner 100. ebar moves only the e.",
         glyphs=glyph_paths())
     path = out_dir / "betlab-paths.json"
     path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False) + "\n")

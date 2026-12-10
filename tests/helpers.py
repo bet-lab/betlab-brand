@@ -4,41 +4,48 @@ from pathlib import Path
 
 from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
-from fontTools.pens.recordingPen import RecordingPen, replayRecording
+from fontTools.pens.recordingPen import replayRecording
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from shapely import affinity
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
 from betlab_font import build, reference
 
 
 class _FlattenPen(BasePen):
-    """Collects each contour as a closed polyline (curves cut into `steps` straight pieces)."""
+    """Collects each contour as a closed polyline (curves cut into `steps` straight pieces). A point within 1e-6 of
+    the one before is dropped: a zero-length fillet (CRNR 0) flattens to one point repeated with last-digit jitter,
+    which GEOS reads as a self-intersection, and buffer(0) can then drop the whole ring (the e's cut at fractional
+    locations, e.g. wght 560, opsz 28.77, CRNR 0, EBAR 10)."""
 
     def __init__(self, glyphset, steps: int = 32):
         super().__init__(glyphset)
         self.steps, self.rings, self._ring = steps, [], []
 
+    def _add(self, p):
+        if not self._ring or abs(p[0] - self._ring[-1][0]) > 1e-6 or abs(p[1] - self._ring[-1][1]) > 1e-6:
+            self._ring.append(p)
+
     def _moveTo(self, p):
         self._ring = [p]
 
     def _lineTo(self, p):
-        self._ring.append(p)
+        self._add(p)
 
     def _curveToOne(self, c1, c2, p):
         p0 = self._getCurrentPoint()
         for i in range(1, self.steps + 1):
             t = i / self.steps; s = 1 - t
-            self._ring.append(tuple(s ** 3 * a + 3 * s * s * t * b + 3 * s * t * t * c + t ** 3 * d
-                                    for a, b, c, d in zip(p0, c1, c2, p)))
+            self._add(tuple(s ** 3 * a + 3 * s * s * t * b + 3 * s * t * t * c + t ** 3 * d
+                            for a, b, c, d in zip(p0, c1, c2, p)))
 
     def _qCurveToOne(self, c, p):
         p0 = self._getCurrentPoint()
         for i in range(1, self.steps + 1):
             t = i / self.steps; s = 1 - t
-            self._ring.append(tuple(s * s * a + 2 * s * t * b + t * t * d for a, b, d in zip(p0, c, p)))
+            self._add(tuple(s * s * a + 2 * s * t * b + t * t * d for a, b, d in zip(p0, c, p)))
 
     def _closePath(self):
         self.rings.append(self._ring)
@@ -161,18 +168,9 @@ def reference_gaps(S: float, opsz_h: float | None = None, text: str = "betlab") 
 
 
 def e_slot(font: TTFont) -> float:
-    """Height (font units) of the e slot: the white gap on the right of e between the bar's underside
-    and the top of the level arm.
-
-    Both edges are straight horizontal lines in the outline; the others are the bar top (the upper counter's
-    floor) and the arm's bottom on the baseline. The bar underside is the higher of the two lines with ink above
-    them; the slot bottom is the highest line with ink below it that lies under the bar. Where the two lines overlap
-    in x the slot has exactly their height (beyond them the corner fillets only widen it), and a
-    vertical probe there must cross white only - so a closed slot cannot pass.
-    """
-    rec = RecordingPen()
-    font.getGlyphSet()["e"].draw(rec)
-    return slot_of(_ink(font, "e"), rec.value)
+    """The e's gap (font units): the white between the bar's underside and the highest point of the curled lower
+    stroke's end, measured straight up from that point (slot_of)."""
+    return slot_of(_ink(font, "e"))
 
 
 def recording_ink(value) -> Polygon:
@@ -186,43 +184,27 @@ def recording_ink(value) -> Polygon:
     return ink
 
 
-def slot_of(ink: Polygon, value) -> float:
-    """The e slot (as in `e_slot`) of an e given as its ink and its RecordingPen recording, y up."""
-    lines, start, cur = [], None, None
-    for op, args in value:
-        if op == "moveTo":
-            start = cur = args[0]
-        elif op == "lineTo":
-            lines.append((cur, args[0])); cur = args[0]
-        elif op in ("qCurveTo", "curveTo"):
-            cur = args[-1]
-        elif op == "closePath":
-            if cur != start:
-                lines.append((cur, start))  # the implicit closing line
-    flat = [(min(p[0], q[0]), max(p[0], q[0]), (p[1] + q[1]) / 2)
-            for p, q in lines if abs(p[1] - q[1]) <= 1 and abs(p[0] - q[0]) >= 4]
+def slot_of(ink: Polygon) -> float:
+    """The e's gap (as in `e_slot`) of an e given as its ink, y up, in any units and placed anywhere.
 
-    def ink_at(x, y):
-        return ink.contains(Point(x, y))
-
-    def side(e):  # (ink above, ink below) just off the middle of the edge
-        xm = (e[0] + e[1]) / 2
-        return ink_at(xm, e[2] + 1), ink_at(xm, e[2] - 1)
-
-    # lines with ink above and white below: the bar's underside, and the level arm's bottom on the baseline
-    unders = sorted((e for e in flat if side(e) == (True, False)), key=lambda e: e[2])
-    assert len(unders) == 2 and abs(unders[0][2]) <= 1, f"expected the arm bottom and the bar underside, found {unders}"
-    under = unders[-1]
-    bottoms = [e for e in flat if side(e) == (False, True) and e[2] < under[2]]
-    assert bottoms, f"no slot bottom below the bar underside among {flat}"
-    bottom = max(bottoms, key=lambda e: e[2])
-    lo, hi = max(under[0], bottom[0]), min(under[1], bottom[1])
-    assert lo < hi, f"bar underside {under} and slot bottom {bottom} do not overlap in x"
-    xm = (lo + hi) / 2
-    probe = LineString([(xm, bottom[2] + 0.5), (xm, under[2] - 0.5)])
-    assert not ink.intersects(probe), f"the slot is not open at x = {xm}"
-    return under[2] - bottom[2]
-
+    Right of the ring's centre and below its middle the ink holds the curled stroke (from the baseline) and, when the
+    bar sits low, the bar and the circle above the gap; the curl is the part that reaches the bottom. The bar's
+    underside is level, so the shortest white from the curl to the bar runs straight up from the curl's highest
+    point; a probe there must cross white only up to the bar, so a closed gap cannot pass."""
+    x0, y0, x1, y1 = ink.bounds
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    parts = ink.intersection(box(cx + 0.01 * (x1 - x0), y0 - 1, x1 + 1, cy))
+    curl = min(getattr(parts, "geoms", [parts]), key=lambda g: g.bounds[1])
+    assert curl.bounds[1] <= y0 + 0.01 * (y1 - y0), f"no stroke along the bottom right of the ring: {curl.bounds}"
+    top = curl.bounds[3]
+    xs = [x for x, y in curl.exterior.coords if y >= top - 1e-9]
+    xm = sum(xs) / len(xs)
+    eps = 1e-6 * (y1 - y0)
+    hit = ink.intersection(LineString([(xm, top + eps), (xm, y1 + 1)]))
+    assert not hit.is_empty, f"nothing above the curl's top at x = {xm}"
+    under = hit.bounds[1]
+    assert under > top + eps, f"the gap is closed at x = {xm}"
+    return under - top
 
 
 def reference_ink(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> Polygon:

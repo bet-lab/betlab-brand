@@ -49,8 +49,9 @@ def test_midpoint_of_extremes_matches_s56():
         mid = [[a[0], *[(x + y) / 2 for x, y in zip(a[1:], b[1:])]] for a, b in zip(lo["commands"], hi["commands"])]
         shape = _poly(mid, lambda x, y: (x / 2 - lsb, (730 - y) / 2))
         iou = raster.iou(shape, reference.glyph(ch, 56, ebar=E))
-        # e is not linear in S (the font needs a S 48 master for it): the S 32/80 midpoint scores 0.957.
-        assert iou >= (0.95 if ch == 'e' else 0.97), (ch, iou)
+        # e is not linear in S (its curl's radius and sweep: the font has e-only sources every 8 from S 32): the
+        # S 32/80 midpoint scores 0.947.
+        assert iou >= (0.94 if ch == 'e' else 0.97), (ch, iou)
 
 
 def test_d_matches_contours():
@@ -80,19 +81,19 @@ def test_paths_json_state_contract(tmp_path):
     data = json.loads(export.write_paths_json(tmp_path).read_text())
     assert data["upm"] == 1000 and data["ascender"] == 730
     assert "spacing" in data and "interpolation" in data
+    assert export.PATH_WEIGHTS == build.E_WEIGHTS
     expected = (
-        {(S, 56, 100, 4) for S in (32, 48, 56, 64, 72, 80)}
-        | {(S, op, 100, 4) for S in (32, 48, 64, 80) for op in (16, 21.9178, 32.8767)}
+        {(S, op, 100, 4) for S in build.E_WEIGHTS for op in (16, 21.9178, 32.8767, 56)}
         | {(S, 56, c, 4) for S in (32, 56, 80) for c in (0, 50)}
         | {(56, 56, 100, e) for e in (-10, 16)}
     )
-    assert len(expected) == 26
+    assert len(expected) == 36
     for g in "betla":
         states = data["glyphs"][g]
         for st in states:
             assert {"S", "opsz", "corner", "ebar", "advance", "commands", "d"} <= set(st)
         got = [(st["S"], st["opsz"], st["corner"], st["ebar"]) for st in states]
-        assert len(got) == len(set(got)) == 26
+        assert len(got) == len(set(got)) == 36
         assert set(got) == expected
         # the e bar states share the command structure of the default ones, and only the e moves
         assert len({tuple(c[0] for c in st["commands"]) for st in states}) == 1
@@ -150,10 +151,10 @@ def _json_gaps(data, S, opsz, text="betla"):
 @pytest.mark.parametrize("h", [13, 17, 19, 21, 23, 24, 26, 30, 36])
 @pytest.mark.parametrize("S", [32, 48, 64, 80])
 def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
-    """Interpolating the JSON linearly between neighbouring opsz states gives the font's e slot within 1 font unit and
-    its letter gaps within 1.5 at every size: the e does not change with the size, and the font interpolates the
-    letter gap linearly in opsz between the same states. (The gaps: the font rounds glyph points and advances to
-    whole units, measured up to 1.30 off at the t-l gap, S 48, h 17.)"""
+    """Interpolating the JSON linearly between neighbouring opsz states gives the font's e gap (below the bar, above
+    the curl's end) within 1 font unit and its letter gaps within 1.5 at every size: the font interpolates both
+    linearly in opsz between the same states. From h 24 the e is the normal cut's, the oracle's own gap. (The gaps:
+    the font rounds glyph points and advances to whole units, measured up to 1.30 off at the t-l gap, S 48, h 17.)"""
     import json
     data = json.loads(export.write_paths_json(tmp_path).read_text())
     opsz = h / 0.73
@@ -161,17 +162,17 @@ def test_json_opsz_interpolation_matches_the_font(built, tmp_path, S, h):
     rec = _recording(cmds)
     ttf = built.with_suffix(".ttf")
     font_slot = e_slot(instance(ttf, 10 * S, opsz))
-    json_slot = slot_of(recording_ink(rec), rec)
-    _, under = reference.e_levels(S, E)
-    assert json_slot == pytest.approx(2 * (under - reference.full_params(S)["e_tb"]), abs=1.0)
+    json_slot = slot_of(recording_ink(rec))
+    if h >= 24:
+        assert json_slot == pytest.approx(2 * slot_of(reference.glyph("e", S, None, 1.0, E)), abs=1.0)
     assert json_slot == pytest.approx(font_slot, abs=1.0)
     assert _json_gaps(data, S, opsz) == pytest.approx(ink_gaps(ttf, "betla", 10 * S, opsz, logo=True), abs=1.5)
 
 
 @pytest.mark.parametrize("h", [11.68, 16, 24])
 def test_json_weight_interpolation_in_small_band_matches_the_font(built, tmp_path, h):
-    """Between the JSON's weight stations at one small height (32, 48, 64, 80), linear interpolation in S gives the
-    font's e slot within 1.0 font unit at S 50..70."""
+    """Between the JSON's weight stations at one small height (the font's e weights, every 8 from S 32), linear
+    interpolation in S gives the font's e gap within 1.0 font unit at S 50..70."""
     import json
     data = json.loads(export.write_paths_json(tmp_path).read_text())
     opsz = 16 if h == 11.68 else round(h / 0.73, 4)
@@ -185,5 +186,5 @@ def test_json_weight_interpolation_in_small_band_matches_the_font(built, tmp_pat
         cmds = [[a[0], *((1 - t) * x + t * y for x, y in zip(a[1:], b[1:]))]
                 for a, b in zip(lo["commands"], hi["commands"])]
         rec = _recording(cmds)
-        err = abs(slot_of(recording_ink(rec), rec) - e_slot(instance(ttf, 10 * S, opsz)))
+        err = abs(slot_of(recording_ink(rec)) - e_slot(instance(ttf, 10 * S, opsz)))
         assert err <= 1.0, (h, S, err)

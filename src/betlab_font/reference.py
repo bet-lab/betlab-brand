@@ -20,8 +20,9 @@ _K = dict(bar=56 / 64, slot=0.36, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=
 # Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the
 # letter gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut. `slot` is the old e's slot rule
 # (0.36 S, owner decision 2026-12-05; 1.3 px in the small cut, shrinking linearly in h through the transition): the
-# e itself now opens through its level arm (its right gap is the lower counter) and no longer uses it; the c is
-# opened at the old e's lower terminal height of the normal cut, and the corner radius keeps its cap.
+# e itself now opens to its curled lower stroke, whose end stays the letter gap G below the bar (e_curl), and no
+# longer uses it; the c is opened at the old e's lower terminal height of the normal cut, and the corner radius keeps
+# its cap.
 SMALL_H = 24
 NORMAL_FS = 56
 NORMAL_H = 0.73 * NORMAL_FS  # 40.88
@@ -82,11 +83,98 @@ def _b(x0, p):
     return box(x0, 0, x0 + S, cy).union(outer.difference(inner)), 2 * R
 
 
+E_GAP_CAP = 2 / 3  # the e's gap never takes more than this share of the lower counter's height (see e_curl)
+
+# How the e's curled end is cut; the oracle (_curl, _curl_band, e_gap_white) and the font outline (contours._e) both
+# read this one switch. "square" (owner decision 2026-12-10, "2·자름"): along the radius, square to the rising stroke.
+# The figures and punctuation design cuts a stroke lying flatter than 45 degrees vertically, and this end rises at phi
+# from level (35 degrees at S 54), so "square" is an exception to that rule, which the owner is asked to confirm.
+# "vertical" follows the rule: the end cut on x = 2 Rr, its inner (upper) corner the gap below the bar, which flattens
+# the curl (S 54: centreline radius 285 against 212).
+E_END_CUT = "square"
+
+
+def _curl(p: dict) -> dict:
+    """The e's curled lower stroke for the params `p` (full_params), y up, the glyph's box from x = 0.
+
+    Owner decision 2026-12-10 ("2·자름", the B direction of a level bar and a Comfortaa-like curled end, with the gap G
+    and the end cut square to the stroke). The stroke (thickness T = e_tb) leaves the ring's bottom at 6 o'clock along a
+    centreline circle of radius rho centred (Rr, T/2 + rho): its outer edge (radius rho + T/2) meets the outer circle's
+    bottom and its inner edge (rho - T/2) the counter ellipse's bottom, both level at x = Rr. It ends at angle phi
+    (measured from straight down, so the stroke there rises at phi from level) with a cut square to the stroke, along
+    the radius, whose outer (lower) corner lies on the letter's right end x = 2 Rr. The gap is measured on the end's
+    centreline: the end's centre sits gap + T/2 below the bar's underside, so a level stroke would leave exactly the gap
+    under the bar; the rising stroke's cut lowers its inner corner by (T/2)(1 - cos phi) more (e_gap_white). gap = G
+    (the letter gap, which the small cut widens) but at most E_GAP_CAP of the lower counter's height (bar underside -
+    T), which keeps the stroke rising where a low bar, a heavy weight and the small cut's wide G meet (S 80, EBAR -10
+    at h 11.68: G alone would put the end below the start).
+
+    E_END_CUT "vertical" instead cuts the end on x = 2 Rr with its inner corner the gap below the bar: the inner edge
+    (radius rho - T/2) passes through (2 Rr, bar underside - gap).
+
+    Returns T, y_bot (bar underside), counter (y_bot - T), gap, rise h (counter - gap), rho, phi (radians, the
+    centreline's end), phi_out and phi_in (where the cut meets the outer and inner edges; both phi for "square"), s
+    (the end centre's x from Rr), centre (of the centreline circle) and end (the end's centre)."""
+    Rr = p["Rr"]
+    T = p["e_tb"] or p["S"]
+    y_bot = Rr - p["bar"][1]
+    counter = y_bot - T
+    gap = min(p["G"], E_GAP_CAP * counter)
+    h = counter - gap
+    if E_END_CUT == "vertical":
+        rho = (Rr * Rr + h * h) / (2 * h) + T / 2  # the inner edge through (2 Rr, T + h)
+        phi = math.asin(Rr / rho)
+        return dict(T=T, y_bot=y_bot, counter=counter, gap=gap, h=h, rho=rho, phi=phi,
+                    phi_out=math.asin(Rr / (rho + T / 2)), phi_in=math.asin(Rr / (rho - T / 2)), s=Rr,
+                    centre=(Rr, T / 2 + rho), end=(2 * Rr, T / 2 + rho * (1 - math.cos(phi))))
+    if E_END_CUT != "square":
+        raise ValueError(f"E_END_CUT {E_END_CUT!r}: 'square' or 'vertical'")
+    s = Rr - T / 2  # the end centre's reach: s + (T/2) sin(phi) = Rr puts the outer corner on x = 2 Rr
+    for _ in range(200):
+        rho = (s * s + h * h) / (2 * h)
+        s_new = Rr - T / 2 * (s / rho)
+        if abs(s_new - s) < 1e-13:
+            break
+        s = s_new
+    rho = (s * s + h * h) / (2 * h)
+    phi = math.asin(min(s / rho, 1.0))
+    return dict(T=T, y_bot=y_bot, counter=counter, gap=gap, h=h, rho=rho, phi=phi, phi_out=phi, phi_in=phi, s=s,
+                centre=(Rr, T / 2 + rho), end=(Rr + s, T / 2 + h))
+
+
+def e_curl(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> dict:
+    """The e's curled lower stroke at weight S, optical size opsz_h and EBAR `ebar` (see _curl); it does not depend on
+    the corner rounding."""
+    return _curl(full_params(S, opsz_h, 1.0, ebar))
+
+
+def e_gap_white(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> float:
+    """White (drawing units) between the e bar's underside and the highest point of its curled end with sharp
+    corners, the end's inner corner: with the "square" cut the gap plus (T/2)(1 - cos phi) (30.5 at S 54, EBAR 4, the
+    normal cut), with the "vertical" one the gap itself. Rounded corners lower that corner, so this is the smallest of
+    the CRNR axis."""
+    q = e_curl(S, opsz_h, ebar)
+    return q["y_bot"] - (q["centre"][1] - (q["rho"] - q["T"] / 2) * math.cos(q["phi_in"]))
+
+
+def _curl_band(x0: float, q: dict, n: int = 512) -> Polygon:
+    """The curled stroke as a polygon, y up, glyph box from x0: the band between rho -/+ T/2 from straight down to
+    the cut, which joins the outer edge's end (phi_out) to the inner edge's (phi_in). Angles run from straight down
+    (t = 0, where sin and cos are exact), so the start lies exactly on x = x0 + Rr, the ring's cut: a start a rounding
+    error off it leaves a hairline crack in the union, which the corner opening then widens into a split."""
+    (cx, cy), rho, T = q["centre"], q["rho"], q["T"]
+    outer = [(x0 + cx + (rho + T / 2) * math.sin(t), cy - (rho + T / 2) * math.cos(t))
+             for t in (q["phi_out"] * i / n for i in range(n + 1))]
+    inner = [(x0 + cx + (rho - T / 2) * math.sin(t), cy - (rho - T / 2) * math.cos(t))
+             for t in (q["phi_in"] * i / n for i in range(n, -1, -1))]
+    return Polygon(outer + inner)
+
+
 def _e(x0, p):
-    """Ring (outer circle, elliptical counter) + bar; below the bar the right half is open and the lower stroke runs
-    out from the ring's bottom (x = Rr) as a level arm of thickness e_tb to the right end x = 2 Rr, cut vertically
-    (owner decision 2026-12-05, round 12). The right gap is the lower counter's height, so the e does not depend on
-    the optical size."""
+    """Ring (outer circle, elliptical counter) + bar; below the bar the right half is open and the lower stroke curls
+    up from the ring's bottom (x = Rr) to the letter's right end x = 2 Rr, its end cut square to the stroke, the gap G
+    below the bar (owner decision 2026-12-10, "2·자름"; the curl in _curl). The gap follows the small cut's wider G, so
+    the e changes with the optical size below h 18.25 px, where G exceeds 26."""
     S, Rr, H_ = p["S"], p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H_ - Rr
     tb = p["e_tb"] or S
     inner = affinity.scale(_disc(cx, cy, 1), r, Rr - tb, origin=(cx, cy))
@@ -94,8 +182,8 @@ def _e(x0, p):
     bt, bb = cy + p["bar"][0], cy + p["bar"][1]
     bar = box(cx - r - 2, bt, cx + Rr, bb).intersection(_disc(cx, cy, Rr))
     opening = box(cx, bb, cx + Rr + 5, H_ + 5)  # the right half below the bar's underside (y down)
-    arm = box(cx, H_ - tb, x0 + 2 * Rr, H_)
-    return ring.union(bar).difference(opening).union(arm), 2 * Rr
+    curl = affinity.scale(_curl_band(x0, _curl(p)), 1, -1, origin=(0, H_ / 2))  # y up -> the picture's y down
+    return ring.union(bar).difference(opening).union(curl), 2 * Rr
 
 
 def _t(x0, p):
