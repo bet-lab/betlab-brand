@@ -176,11 +176,13 @@ def test_ebar_preview_matches_export(page_for, built, engine):
     bars = {}
     for eb, (p, text) in shots.items():
         drawn = {e2: _dark(p.screenshot(clip=p.evaluate(_OVERLAY, [svgs[e2], "svg"]))) for e2 in svgs}
-        # both captures reach below the baseline (row 200): the e's and a's round bottoms dip 9 font units (2.5 px)
-        # under it, under the b's flat foot, so neither image is cut at the 730-unit box
+        # both captures cover the whole 739-unit frame (202.5 px) and reach below the baseline (row 200): the e's and
+        # a's round bottoms dip 9 font units (2.47 px) under the b's flat foot, which rounds to at least 2 whole rows
+        # at any sub-pixel offset, so an image cut at the 730-unit box (or a row below it) fails
         for mask in (text, drawn[eb]):
+            assert mask.shape[0] >= 202, (eb, mask.shape)
             low = {ch: _lowest_ink(mask, d) for ch, d in letters.items()}
-            assert low["e"] >= 200 and low["a"] >= 200 and min(low["e"], low["a"]) > low["b"], (eb, low)
+            assert low["e"] >= 200 and low["a"] >= 200 and min(low["e"], low["a"]) >= low["b"] + 2, (eb, low)
         bars[eb] = _bar_centre(text, x)
         assert bars[eb] == pytest.approx(_bar_centre(drawn[eb], x), abs=1.0), eb
         diff = {e2: int((text ^ m).sum()) for e2, m in drawn.items()}

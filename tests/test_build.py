@@ -294,6 +294,27 @@ def test_logo_glyphs_overshoot_both_ways(built, wght, opsz, crnr):
             assert ys(moved, name) == pytest.approx((-9, 539), abs=0.5), (name, ebar)
 
 
+def test_sparse_sources_overshoot_both_ways(built):
+    """At every exact sparse source location of the built font (the e-only sources of build.sparse_sources() and the
+    c-only ones of build.C_WEIGHTS, at every (opsz, CRNR) master), e, e.logo and c dip 9 font units under the
+    baseline and rise 9 over the x-height. HarfBuzz reads the extents of the varied outline."""
+    from helpers import _hb_font
+    ttf = built.with_suffix(".ttf")
+    sparse = ([(S, ebar, ("e", build.logo_name("e"))) for S, ebar in build.sparse_sources()]
+              + [(S, build.EBAR_DEFAULT, ("c",)) for S in build.C_WEIGHTS])
+    seen = 0
+    for opsz, _ in build.OPSZ_MASTERS:
+        for crnr in build.CORNERS:
+            for S, ebar, names in sparse:
+                font = _hb_font(ttf, 10 * S, opsz, crnr, ebar)
+                for name in names:
+                    ext = font.get_glyph_extents(font.get_glyph_from_name(name))
+                    assert (ext.y_bearing + ext.height, ext.y_bearing) == pytest.approx((-9, 539), abs=0.5), (
+                        name, S, ebar, opsz, crnr)
+                    seen += 1
+    assert seen == len(build.OPSZ_MASTERS) * len(build.CORNERS) * (2 * 16 + 2) == 408
+
+
 def test_static_skips_axes_the_font_lacks(built, tmp_path):
     """A three-axis (wght/opsz/CRNR) variable font, made by pinning EBAR, still gives a static instance without
     fvar instead of raising KeyError."""
