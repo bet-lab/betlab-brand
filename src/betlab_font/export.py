@@ -1,9 +1,10 @@
 """Logo files from the variable wordmark font: SVG (outlines, y flipped upright) and PNG (Chromium).
 
-The wordmark box is exactly y 0..730 in font units (ascender 730, descender 0); the viewBox width is
-the word's total advance, sidebearings included. The word is drawn with the font's logo alternates (b.logo, ...),
-laid out by their hmtx advances: what a shaper does with "betlab" (the font's calt picks the alternates and no kern
-pair touches them).
+The wordmark box is y 0..730 in font units (ascender 730, the b·l tops, down to the baseline); the ring letter e
+dips UNDER (9) below the baseline as it rises 9 above the x-height (2026-12-10; the a's bowl stands on the baseline
+and only rises, A2), so the files' frame is y 0..739 (FRAME). The viewBox width is the word's total advance,
+sidebearings included. The word is drawn with the font's logo alternates (b.logo, ...), laid out by their hmtx
+advances: what a shaper does with "betlab" (the font's calt picks the alternates and no kern pair touches them).
 
 Usage: python -m betlab_font.export OUT_DIR   (needs dist/font/ from betlab_font.build)
        python -m betlab_font.export --paths OUT_DIR   (betlab-paths.json; no font needed)
@@ -25,7 +26,9 @@ from . import reference
 from .contours import glyph_contours
 
 DEFAULT_FONT = Path(__file__).resolve().parents[2] / "dist/font/betlabSans-VF.ttf"
-HEIGHT = 730  # wordmark box height in font units
+HEIGHT = 730  # wordmark box height in font units: the b·l tops down to the baseline
+UNDER = round(2 * reference.O)  # the e's undershoot below the baseline, font units (9)
+FRAME = HEIGHT + UNDER  # the logo files' frame: the box plus the undershoot, so no curve is clipped
 OPSZ_RANGE = (16, reference.NORMAL_FS)  # font-size 56 and up: the normal cut
 
 # Logo colours and weight, kept in one place. The colours are the only standard ones (owner decision 2026-12-05:
@@ -68,7 +71,7 @@ def _opsz(font_size: float) -> float:
 
 def _glyph_path(font: TTFont, name: str, x: float, y: float = 0) -> str:
     """Outline of glyph `name` with its origin at x, y flipped so the SVG is upright: the y 0..730 box
-    lands on SVG y = y..y + 730."""
+    lands on SVG y = y..y + 730 (the undershoot below it on y + 730..y + 739)."""
     glyphs = font.getGlyphSet()
     pen = SVGPathPen(glyphs, ntos=lambda v: f"{v:g}")
     glyphs[name].draw(TransformPen(pen, (1, 0, 0, -1, x, HEIGHT + y)))
@@ -97,7 +100,7 @@ def wordmark_svg(S: float, fs: float, fg: str = FG_LIGHT_BG, bg: str | None = No
         name = reference.logo_name(ch) if reference.logo_name(ch) in order else cmap[ord(ch)]  # an older font has none
         paths.append(f'<path fill="{fg}" d="{_glyph_path(ttf, name, x)}"/>')
         x += hmtx[name][0] + tracking
-    return _svg(x - tracking, HEIGHT, "".join(paths), bg)
+    return _svg(x - tracking, FRAME, "".join(paths), bg)
 
 
 def png(svg: str, height_px: int) -> bytes:
@@ -266,9 +269,11 @@ def write_paths_json(out_dir: Path) -> Path:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     data = dict(
-        upm=1000, ascender=HEIGHT, descender=0,
+        upm=1000, ascender=HEIGHT, descender=-UNDER,
         spacing=dict(
-            unit="font units (2 x drawing units); x includes the left sidebearing, y is down (y = 730 - 2 y_draw)",
+            unit="font units (2 x drawing units); x includes the left sidebearing, y is down (y = 730 - 2 y_draw); "
+                 "the box is y 0..730 (b·l tops to the baseline) and the ring letter e reaches y 739, 9 under "
+                 "the baseline (descender -9); the a stands on the baseline (y 730)",
             gap="normal cut: 52 (= 2 x 26); small cut: max(52, 2 x 1.3 x 365 / h), h = wordmark height in px, at "
                 "the states' heights; the font interpolates the gap linearly in opsz between them",
             sidebearings="LSB = RSB = gap / 2 around each glyph's nominal box; l is 1.05 S wide, so its "

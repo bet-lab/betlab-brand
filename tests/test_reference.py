@@ -16,6 +16,17 @@ def test_values_at_S64():
     assert R.params(54)["slot"] == pytest.approx(0.36 * 54)
 
 
+@pytest.mark.parametrize("S", [32, 54, 80])
+def test_a_counter_is_the_drawn_one(S):
+    """The a's counter in the checks is its drawn hole: A2's bowl (a_bowl, 134.75) less the stroke, twice (S 54: 161.5,
+    not the 2 (Rr - S) = 166 of the o-sized bowl it had before 2026-12-10)."""
+    (hole,) = R.glyph("a", S).interiors
+    ys = [y for _, y in hole.coords]
+    assert C.white_features(S)["a 속공간"] == pytest.approx(max(ys) - min(ys), abs=1e-3)  # the drawn disc is a polygon
+    if S == 54:
+        assert C.white_features(S)["a 속공간"] == pytest.approx(161.5)
+
+
 @pytest.mark.parametrize("S,rho,phi", [(44, 167.0, 47.0), (54, 211.9, 35.35), (64, 328.6, 22.49)])
 def test_new_e_curl(S, rho, phi):
     """"2·자름" (owner decision 2026-12-10): the lower stroke leaves the ring's bottom at 6 o'clock along a centreline
@@ -25,16 +36,16 @@ def test_new_e_curl(S, rho, phi):
     q = R.e_curl(S, None, 4)
     T = R.params(S)["e_tb"]
     top, under = R.e_levels(S, 4)
-    assert q["gap"] == 26 and q["y_bot"] == pytest.approx(under) and q["counter"] == pytest.approx(under - T)
+    assert q["gap"] == 26 and q["y_bot"] == pytest.approx(under) and q["counter"] == pytest.approx(under - (T - R.O))  # the counter's bottom T, drawn O lower
     assert q["rho"] == pytest.approx(rho, abs=0.05) and math.degrees(q["phi"]) == pytest.approx(phi, abs=0.01)
     ex, ey = q["end"]
-    assert ey + T / 2 == pytest.approx(under - 26)  # the end's top, by its centre: 88.84 at S 54
+    assert ey + T / 2 == pytest.approx(under - 26)  # the end's top, by its centre: 84.34 at S 54 (88.84 before the drop)
     assert ex - q["centre"][0] == pytest.approx(q["rho"] * math.sin(q["phi"]))
-    assert ey == pytest.approx(T / 2 + q["rho"] * (1 - math.cos(q["phi"])))
+    assert ey == pytest.approx(T / 2 + q["rho"] * (1 - math.cos(q["phi"])) - R.O)  # the e drawn O lower
     assert ex + T / 2 * math.sin(q["phi"]) == pytest.approx(274)  # the outer corner on the right end
     e = R.glyph("e", S, ebar=4, round=0)
-    assert e.bounds[2] == pytest.approx(274) and e.bounds[1] == pytest.approx(0, abs=1e-6)
-    back = (137 + q["rho"] * math.sin(0.9 * q["phi"]), T / 2 + q["rho"] * (1 - math.cos(0.9 * q["phi"])))
+    assert e.bounds[2] == pytest.approx(274) and e.bounds[1] == pytest.approx(-R.O, abs=1e-6)
+    back = (137 + q["rho"] * math.sin(0.9 * q["phi"]), T / 2 + q["rho"] * (1 - math.cos(0.9 * q["phi"])) - R.O)
     assert e.contains(Point(back)) and not e.contains(Point(ex, under - 13))  # ink just before the end, white above
     inner = (ex - T / 2 * math.sin(q["phi"]), ey + T / 2 * math.cos(q["phi"]))  # the end's highest point
     assert R.e_gap_white(S, None, 4) == pytest.approx(under - inner[1])
@@ -42,14 +53,15 @@ def test_new_e_curl(S, rho, phi):
 
 
 def test_e_curl_meets_the_ring_level():
-    """The curl's outer edge (rho + T/2) touches the baseline and its inner edge (rho - T/2) the counter's bottom
-    (y = T) at x = Rr, both level, so the stroke leaves the ring without a corner."""
+    """The curl's outer edge (rho + T/2) touches the ring's bottom and its inner edge (rho - T/2) the counter's bottom
+    (T above it) at x = Rr, both level, so the stroke leaves the ring without a corner. The ring's bottom is O under
+    the baseline (the e drawn O lower, 2026-12-10)."""
     for S in (32, 54, 80):
         for ebar in (-10, 4, 16):
             q = R.e_curl(S, None, ebar)
             cx, cy = q["centre"]
-            assert cx == 137 and cy - (q["rho"] + q["T"] / 2) == pytest.approx(0, abs=1e-9)
-            assert cy - (q["rho"] - q["T"] / 2) == pytest.approx(q["T"])
+            assert cx == 137 and cy - (q["rho"] + q["T"] / 2) == pytest.approx(-R.O, abs=1e-9)
+            assert cy - (q["rho"] - q["T"] / 2) == pytest.approx(q["T"] - R.O)
 
 
 def test_e_gap_cap():

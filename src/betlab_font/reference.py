@@ -16,13 +16,42 @@ _P0 = dict(S=64, R=132.5, Rr=137, H=H, G=26, bar=(-25, 31), slot=18, tbar=(150, 
            lw=None, x0=0, e_tb=None, a_S=None, corner=0, px=0.0)
 _K = dict(bar=56 / 64, slot=0.36, e_tb=59 / 64, lw=67 / 64, corner=0.2, bar_off=3 / 64)
 
+# Overshoot (owner decision 2026-12-10, B "위아래 대칭", the logo included): a round stroke passes the line it reaches (the
+# x-height, the baseline, the figures' height) by O, above and below alike. The ring letters' circle (Rr: c e o; the
+# a's and g's bowl follows A2, below) is the stemmed letters' (R = X/2) plus O; it is centred on the x-height's
+# middle, so it passes the x-height and the baseline by O each. Until then it stood on the baseline and passed only
+# the x-height, by 2 O (18 font units). The stemmed letters' bowls (R: b d h m n p q u) meet the lines exactly and do
+# not overshoot either way.
+O = _P0["Rr"] - _P0["R"]  # 4.5 drawing units (9 font units)
+# Ring letters: each is built standing on the baseline, as before, then drawn O lower as a whole (`_drop`), the e's
+# lower stroke with its ring (the reviewed proposal moved the whole e, the logo e too).
+DROPPED = ("c", "e", "o")
+# The a and g (owner decision 2026-12-10, A2 "바닥 0, 꼭대기 +9", the logo a too): their bowl ends in a straight bottom
+# and a square foot on the baseline, so it stands on the baseline like the stemmed letters' bowls and passes only the
+# x-height by O, as the o does: radius (X + O) / 2 = Rr - O / 2 (a_bowl), the round bottom meeting the straight one
+# level. (Lowering the bowl O like the o's left a 9 font units step where it met the straight bottom.)
 
-# Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the
-# letter gaps >= 1.3 px on screen; from NORMAL_H (font-size 56) it is the normal cut. `slot` is the old e's slot rule
-# (0.36 S, owner decision 2026-12-05; 1.3 px in the small cut, shrinking linearly in h through the transition): the
-# e itself now opens to its curled lower stroke, whose end stays the letter gap G below the bar (e_curl), and no
-# longer uses it; the c is opened at the old e's lower terminal height of the normal cut, and the corner radius keeps
-# its cap.
+
+def a_bowl(p: dict) -> float:
+    """The a's and g's bowl radius: (X + O) / 2, from the baseline to O over the x-height (134.75)."""
+    return p["Rr"] - O / 2
+
+# t and f crossbars: T = 0.92 H like every other independent horizontal (e's strokes, z, the 5's and 7's top, the
+# hyphen; owner decision 2026-12-10, A: t, f and the logo t). Until then they kept the old logo's measured bar, 65 at
+# S 64 (TBAR_OLD H, "1.0 H"), heavier than the stem. Each keeps its top edge and raises its bottom edge: the t's top
+# stays 150 below the ascender (215), the f's (the old bar turned over) at 150 + TBAR_OLD H.
+TBAR_OLD = 65 / 64
+
+
+# Optical sizes, as wordmark heights h in px (CSS font-size = h / 0.73). Up to SMALL_H the small cut keeps the letter
+# gaps >= 1.3 px on screen (G = max(26, 1.3 px), wider than 26 below h 18.25); from NORMAL_H (font-size 56) it is the
+# normal cut. `slot` is the old e's slot rule (0.36 S, owner decision 2026-12-05; in the small cut at least 1.3 px, and
+# through the transition it ran linearly in h from its h 24 value down to 0.36 S, so it shrank only where that floor
+# had widened it). The e no longer uses it: the e's construction gap below the bar (the end's centreline, _curl) is G,
+# at most E_GAP_CAP of the lower counter; in the small cut a 1 px floor overrides that cap, the floor itself limited to
+# E_GAP_MAX of the counter (S 80, h 16, EBAR -10: the cap 0.77 px, the gap 1.00 px); the visible gap at the square-cut
+# tip is larger by (T/2)(1 - cos phi) (e_gap_white; S 54: 26 against 30.6). The c is opened at the old e's lower
+# terminal height of the normal cut, and the corner radius keeps its cap.
 SMALL_H = 24
 NORMAL_FS = 56
 NORMAL_H = 0.73 * NORMAL_FS  # 40.88
@@ -35,10 +64,11 @@ def _hthick(S: float) -> float:
 
 
 def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> dict:
-    """Ratio-defined parameters (keys S, bar, slot, e_tb, lw, corner, tbar, G, px).
+    """Ratio-defined parameters (keys S, bar, slot, e_tb, lw, corner, tbar, fbar, G, px).
 
     PoC image coordinates, y down: `bar` = (top, bottom) offsets from the e circle centre
-    (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box.
+    (+ = down); `tbar` = (top, bottom) of the t crossbar measured from the top of the 365 box, e_tb (T) thick; `fbar`
+    the same for the f, in the t's frame before the f turns it over (see TBAR_OLD).
     `opsz_h` (rendered height in px) picks the optical size: up to SMALL_H (24) the small cut, slot (the old e slot
     rule, see the note on SMALL_H) and G >= 1.3 px on screen; between SMALL_H and NORMAL_H (40.88, font-size 56) the transition, the slot linear in
     h from its SMALL_H value down to the normal 0.36 S (never below) and G as at SMALL_H; None or
@@ -62,15 +92,18 @@ def params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: floa
         if opsz_h <= SMALL_H:
             px = H / opsz_h
     c = round * min(k["corner"] * S, 0.45 * bar_t, 0.45 * slot + 6)
-    return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=k["e_tb"] * Hh,
-                lw=k["lw"] * S, corner=c, tbar=(150, 150 + 65 / 64 * Hh), G=G, px=px)
+    T = k["e_tb"] * Hh
+    f_top = 150 + TBAR_OLD * Hh  # the f's bar keeps this edge (its top once turned over)
+    return dict(S=S, bar=(off - bar_t / 2, off + bar_t / 2), slot=slot, e_tb=T,
+                lw=k["lw"] * S, corner=c, tbar=(150, 150 + T), fbar=(f_top - T, f_top), G=G, px=px)
 
 
 def e_levels(S: float, ebar: float = 0.0) -> tuple[float, float]:
-    """(top, underside) of the e bar, y up (baseline 0), at weight S and EBAR `ebar`; the bar does not depend on the
-    optical size."""
+    """(top, underside) of the e bar, y up (baseline 0), at weight S and EBAR `ebar`, in the e as drawn (O lower than
+    its ring's construction, DROPPED); the bar does not depend on the optical size."""
     bar = params(S, None, ebar=ebar)["bar"]
-    return _P0["Rr"] - bar[0], _P0["Rr"] - bar[1]
+    centre = _P0["Rr"] - O  # the x-height's middle
+    return centre - bar[0], centre - bar[1]
 
 
 def full_params(S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> dict:
@@ -158,8 +191,10 @@ def _curl(p: dict) -> dict:
 
 def e_curl(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> dict:
     """The e's curled lower stroke at weight S, optical size opsz_h and EBAR `ebar` (see _curl); it does not depend on
-    the corner rounding."""
-    return _curl(full_params(S, opsz_h, 1.0, ebar))
+    the corner rounding. Its heights (y_bot, centre, end) are in the e as drawn, O lower than _curl's construction on
+    the baseline (DROPPED), like e_levels; the lengths and angles are the construction's."""
+    q = _curl(full_params(S, opsz_h, 1.0, ebar))
+    return dict(q, y_bot=q["y_bot"] - O, centre=(q["centre"][0], q["centre"][1] - O), end=(q["end"][0], q["end"][1] - O))
 
 
 def e_gap_term(S: float, opsz_h: float | None = None, ebar: float = 0.0) -> str:
@@ -223,9 +258,12 @@ def _l(x0, p):
 
 
 def _a(x0, p):
-    S, Rr, H_ = (p["a_S"] or p["S"]), p["Rr"], p["H"]; r = Rr - S; cx, cy = x0 + Rr, H_ - Rr
-    outer = _disc(cx, cy, Rr).union(box(cx, cy, cx + Rr, H_)); inner = _disc(cx, cy, r).union(box(cx, cy, cx + r, cy + r))
-    return outer.difference(inner), 2 * Rr
+    """Ring squared off in its bottom-right quadrant (outer and counter). The bowl (radius a_bowl) stands on the
+    baseline and passes the x-height by O: its round bottom runs level into the straight bottom, and the counter's
+    into its straight bottom S above the baseline."""
+    S, Ra, H_ = (p["a_S"] or p["S"]), a_bowl(p), p["H"]; r = Ra - S; cx, cy = x0 + Ra, H_ - Ra
+    outer = _disc(cx, cy, Ra).union(box(cx, cy, cx + Ra, H_)); inner = _disc(cx, cy, r).union(box(cx, cy, cx + r, cy + r))
+    return outer.difference(inner), 2 * Ra
 
 
 _GLYPH = dict(b=_b, e=_e, t=_t, l=_l, a=_a)
@@ -321,9 +359,10 @@ def _lo(p):
 
 
 def c_levels(S: float) -> tuple[float, float]:
-    """(lower, upper) cut heights of the c, y up: the old logo e's lower terminal (bar underside - 0.36 S) at EBAR 4
-    and the normal cut, and its mirror about the centre; never below the counter's bottom (S), so heavier than about
-    S 78 the cut passes through the counter's bottom and the opening has no step."""
+    """(lower, upper) cut heights of the c, y up, in its ring's construction (standing on the baseline; the c is drawn
+    O lower, DROPPED): the old logo e's lower terminal (bar underside - 0.36 S) at EBAR 4 and the normal cut, and its
+    mirror about the centre; never below the counter's bottom (S), so heavier than about S 78 the cut passes through
+    the counter's bottom and the opening has no step."""
     q = params(S, None, ebar=4.0)
     lo = max(_P0["Rr"] - q["bar"][1] - q["slot"], S)
     return lo, 2 * _P0["Rr"] - lo
@@ -364,10 +403,11 @@ def _lq(p):
 
 
 def _lg(p):
-    """a's bowl (Rr, square bottom right) + the long foot from its stem: centre (2 Rr - D, 0), arm to x = 0.1 x 2 Rr."""
-    S, Rr = p["S"], p["Rr"]
+    """a's bowl (a_bowl, square bottom right) + the long foot from its stem: centre (2 Ra - D, 0), arm to x = 0.1 x 2 Ra
+    (Ra = a_bowl)."""
+    S, Ra = p["S"], a_bowl(p)
     a, w = _a(0, dict(p, a_S=None))
-    return _up(a).union(_foot(2 * Rr - D, S, FOOT_ARM * 2 * Rr)), w
+    return _up(a).union(_foot(2 * Ra - D, S, FOOT_ARM * 2 * Ra)), w
 
 
 def _ly(p):
@@ -391,8 +431,8 @@ def _lj(p):
 
 
 def _lf(p):
-    g, w = _t(0, p)
-    return g, w  # t turned upside down: t's y-down geometry read y up
+    g, w = _t(0, dict(p, tbar=p["fbar"]))
+    return g, w  # t turned upside down: t's y-down geometry read y up (its bar keeps its own top edge, TBAR_OLD)
 
 
 def _lr(p):
@@ -568,20 +608,25 @@ def _open(g, p):
     return g
 
 
+def _drop(ch: str, g):
+    """A ring letter (DROPPED) built on the baseline, drawn O lower: its round top and bottom pass both lines by O."""
+    return affinity.translate(g, 0, -O) if ch in DROPPED else g
+
+
 def glyph(ch: str, S: float, opsz_h: float | None = None, round: float = 1.0, ebar: float = 0.0) -> Polygon:
     """One glyph, y up (baseline 0, ascender top 365, descenders to -D). The wordmark letters' ink starts at x = 0 (for
     `l` it spans 0..lw, lw = 1.05 S); the others sit in their own box from x = 0 (j's foot and the long feet of g and
-    y reach left of their stem). `round` scales the corner radius (0 = sharp corners, no opening); `ebar` as in
-    `params` (only the e follows it)."""
+    y reach left of their stem). Round strokes pass the lines by O (the ring letters DROPPED; the a's and g's bowl only the x-height).
+    `round` scales the corner radius (0 = sharp corners, no opening); `ebar` as in `params` (only the e follows it)."""
     if ch not in _GLYPH and ch not in _LOWER:  # figures and symbols, by glyph name (docs/.../figures-punctuation)
         from . import symbols
         return symbols.oracle(ch, S, opsz_h, round)
     p = full_params(S, opsz_h, round, ebar)
     if ch in _GLYPH:
         g, _ = _GLYPH[ch](0, p)
-        return _finish(g, p)
+        return _drop(ch, _finish(g, p))
     g, _ = _LOWER[ch](dict(p, opsz_h=opsz_h))
-    return _open(g, p)
+    return _drop(ch, _open(g, p))
 
 
 def advance_box(ch: str, S: float) -> float:
@@ -594,7 +639,7 @@ def word(S: float, opsz_h: float | None = None, text: str = "betlab", round: flo
          ebar: float = 0.0) -> list[tuple[str, Polygon, float, float]]:
     """The word, y up, as (char, polygon, nominal box left x, nominal width w); first glyph x0 = 0.
 
-    PoC semantics: w is 2R (b), 2Rr (e, a), tw = R + S/2 + 0.5 (t), S (l); next x = x + w + G.
+    PoC semantics: w is 2R (b), 2Rr (e), 2 Ra = 269.5 (a, a_bowl), tw = R + S/2 + 0.5 (t), S (l); next x = x + w + G.
     The `l` polygon is wider (lw) and shifted left by (lw - S) / 2 from its nominal box,
     so it grows into the gaps without pushing the next glyph.
     """
@@ -604,7 +649,7 @@ def word(S: float, opsz_h: float | None = None, text: str = "betlab", round: flo
             g, _ = _l(x - (p["lw"] - p["S"]) / 2, p); w = p["S"]
         else:
             g, w = _GLYPH[ch](x, p)
-        out.append((ch, _finish(g, p), x, w)); x += w + p["G"]
+        out.append((ch, _drop(ch, _finish(g, p)), x, w)); x += w + p["G"]
     return out
 
 
