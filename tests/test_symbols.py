@@ -92,7 +92,7 @@ def test_figure_heights(name):
 def test_mid_line_symbols_share_one_middle_line():
     """- + = < > ~ centre on the x-height's middle raised by the o's overshoot (137, 4.5 over the o's ink centre as
     when the line was set; owner choice 2026-12-13); + = < > ~ as wide as k v x z (244, round corners), and the
-    rounded tips of < > stop the overshoot O under the x-height (they reached it at the old line 141.5)."""
+    rounded tips of < > stop about the overshoot O under the x-height at S 54 (they reached it at the old line 141.5)."""
     xb = reference.glyph("x", 54, None, 1.0).bounds
     ob = reference.glyph("o", 54, None, 1.0).bounds
     for name in ("hyphen", "plus", "equal", "less", "greater", "asciitilde"):

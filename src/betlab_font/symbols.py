@@ -30,7 +30,8 @@ A = X / 2 + O  # the middle line of - + = < > ~ · × – — (137): the x-heigh
 #                 Set 2026-12-06 as X / 2 + 9 (141.5), 4.5 over the o's ink centre while the o stood on the baseline
 #                 and rose 9; when the overshoot became 4.5 both ways (2026-12-10) the owner chose to keep that
 #                 relation to the o (PoC 283 | 274 | 265 font units, picked 274), so the line came down 4.5 with the
-#                 o's centre. The < > keep their size, so their rounded tips now stop O under the x-height
+#                 o's centre. The < > keep their size, so their rounded tips now stop about O under the x-height at
+#                 S 54 (260.8; the chevron grows with T: 252 at S 32, 267 at S 80)
 WM = 244.0  # + = < > ~ ink width: the narrow lowercase's (k v x z)
 HY, HYW = A, 146.0  # the hyphen on the same middle line; 0.6 of the operators
 PB, PT = -0.75 * D, H  # ( [ { from three quarters of the descender to the ascender: centred on the x-height's middle
