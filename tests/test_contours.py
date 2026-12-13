@@ -305,9 +305,9 @@ def test_round_letters_overshoot_both_ways_at_every_master(S, op, r):
 def test_a_and_g_bowls_stand_on_the_baseline(S, op, r):
     """A2 (owner decision 2026-12-10, "바닥 0, 꼭대기 +9"): the a's and g's bowl is a circle of radius (X + O) / 2
     standing on the baseline, so it rises O over the x-height like the o and runs level into the straight bottom: no
-    step where they meet (with the bowl lowered O like the o's there was one, 35 wide and 9 font units deep). The
-    counter keeps the stroke S all round: its circle (radius Ra - S, the same centre) runs level into its straight
-    bottom S over the baseline."""
+    step where they meet (with the bowl lowered O like the o's there was one, about 35 drawing units (70 font units)
+    wide and 9 font units deep). The counter keeps the stroke S all round: its circle (radius Ra - S, the same
+    centre) runs level into its straight bottom S over the baseline."""
     from shapely.geometry import LineString
     Ra = (reference.X + O) / 2
     assert reference.a_bowl(reference.full_params(S, op, r)) == pytest.approx(Ra)

@@ -90,15 +90,18 @@ def test_figure_heights(name):
 
 
 def test_mid_line_symbols_share_one_middle_line():
-    """- + = < > ~ centre on the x-height's middle raised by the o's overshoot (141.5); + = < > ~ as wide as k v x z
-    (244, round corners), and the rounded tips of < > reach the x-height."""
+    """- + = < > ~ centre on the x-height's middle raised by the o's overshoot (137, 4.5 over the o's ink centre as
+    when the line was set; owner choice 2026-12-13); + = < > ~ as wide as k v x z (244, round corners), and the
+    rounded tips of < > stop the overshoot O under the x-height (they reached it at the old line 141.5)."""
     xb = reference.glyph("x", 54, None, 1.0).bounds
+    ob = reference.glyph("o", 54, None, 1.0).bounds
     for name in ("hyphen", "plus", "equal", "less", "greater", "asciitilde"):
         x0, y0, x1, y1 = reference.glyph(name, 54, None, 0.0).bounds
-        assert (y0 + y1) / 2 == pytest.approx(reference.X / 2 + 9, abs=0.05), name
+        assert (y0 + y1) / 2 == pytest.approx(reference.X / 2 + reference.O, abs=0.05), name
+        assert (y0 + y1) / 2 == pytest.approx((ob[1] + ob[3]) / 2 + reference.O, abs=0.05), name
         if name != "hyphen":
             assert x1 - x0 == pytest.approx(xb[2] - xb[0], abs=0.5), name
-    assert reference.glyph("less", 54, None, 1.0).bounds[3] == pytest.approx(reference.X, abs=0.5)
+    assert reference.glyph("less", 54, None, 1.0).bounds[3] == pytest.approx(reference.X - reference.O, abs=0.5)
 
 
 def test_symbol_widths_follow_the_letters():

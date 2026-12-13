@@ -13,7 +13,8 @@ default e bar (EBAR 4); spacing does not follow EBAR.
   h - w_mean as before. A pair's white is 2h + (1 - ALPHA)(wr_a + wl_b - 2 w_mean). h is half the mean white of
   betlab's five pairs (be, et, tl, la, ab) under the logo spacing; the small cut adds (G - 26) / 2.
 - Figures and symbols (docs/superpowers/specs/2026-12-06-betlab-sans-figures-punctuation-design.md) measure the white
-  over their own band (a figure 0 .. its height, a symbol its ink's height) and keep SB >= h / 2, so a side with much
+  over their own band (a figure symbols.fig_band: from 0, or -O under a round bottom, to its height, or +O over a
+  round top; a symbol its ink's height) and keep SB >= h / 2, so a side with much
   white (1, 4, 7, brackets) is not pulled in. The tabular figures (tnum) share the widest figure's advance, ink
   centred.
 - Glyphs are placed by the band's ink extremes; ink outside the band (descender tails) may reach past them.

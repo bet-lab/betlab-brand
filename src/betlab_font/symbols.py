@@ -26,9 +26,11 @@ FR = FF + 2 * O  # a round figure's full height (349: 0 3 8 from -O to FF + O); 
 INK_TOP = 1.16 * FF  # the highest ink: the $'s stem, 0.16 F above the figure height (394.4)
 # Positions and sizes of the symbols, anchored on the lowercase and the figures they are set with (owner review
 # 2026-12-06: the medians of installed fonts sat the operators too high next to betlab's large x-height).
-A = X / 2 + 9  # the middle line of - + = < > ~ (141.5): the x-height's middle raised by the o's overshoot as it was
-#                 when the owner set the line (9 over the x-height, 2026-12-06); kept when the overshoot became 4.5
-#                 both ways (2026-12-10). The lowercase's ink centres at 135, the figures' at 177
+A = X / 2 + O  # the middle line of - + = < > ~ · × – — (137): the x-height's middle raised by the o's overshoot.
+#                 Set 2026-12-06 as X / 2 + 9 (141.5), 4.5 over the o's ink centre while the o stood on the baseline
+#                 and rose 9; when the overshoot became 4.5 both ways (2026-12-10) the owner chose to keep that
+#                 relation to the o (PoC 283 | 274 | 265 font units, picked 274), so the line came down 4.5 with the
+#                 o's centre. The < > keep their size, so their rounded tips now stop O under the x-height
 WM = 244.0  # + = < > ~ ink width: the narrow lowercase's (k v x z)
 HY, HYW = A, 146.0  # the hyphen on the same middle line; 0.6 of the operators
 PB, PT = -0.75 * D, H  # ( [ { from three quarters of the descender to the ascender: centred on the x-height's middle

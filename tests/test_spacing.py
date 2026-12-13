@@ -171,14 +171,15 @@ def test_closing_at_the_logo_weight():
     """S 54, the normal cut, CRNR 100, font units: n. (and n-) 67.5 apart (67.3 before the undershoot of 2026-12-10,
     66.5 under the e's level arm, whose h was 0.21 narrower: see test_partial_fit_at_the_logo_weight); the closing kerns
     match the review's simulation of the rule (r. -100, 7. -98, v. -63, k- -53; f. -73 there, -77 since the f bar's
-    underside rose to y 155 with the bar thickness T on 2026-12-10). The ink distances after them are not d - kern
+    underside rose to y 155 with the bar thickness T on 2026-12-10; k- -56 since the middle line came down to 137 on
+    2026-12-13: the hyphen nears the k's waist at the x-height's middle, 173 -> 180 apart). The ink distances after them are not d - kern
     where the punctuation slides under an overhang and the nearest ink is no longer beside it (f.: the period goes under
     the bar, whose underside is then nearest, 221 -> 191)."""
     kern = spacing.kerning(54)
     fu = {p: 2 * kern.get(p, 0.0) for p in [("r", "period"), ("seven", "period"), ("f", "period"), ("v", "period"),
                                             ("k", "hyphen"), ("n", "period"), ("n", "hyphen")]}
     assert fu == pytest.approx({("r", "period"): -100.4, ("seven", "period"): -98.2, ("f", "period"): -76.9,
-                                ("v", "period"): -63.4, ("k", "hyphen"): -52.8, ("n", "period"): 0.0,
+                                ("v", "period"): -63.4, ("k", "hyphen"): -56.3, ("n", "period"): 0.0,
                                 ("n", "hyphen"): 0.0}, abs=0.5)
     assert 2 * spacing.ink_distance("n", "period", 54) == pytest.approx(67.5, abs=0.5)
     assert 2 * spacing.ink_distance("r", "period", 54, kern=kern[("r", "period")]) == pytest.approx(168.0, abs=0.5)
