@@ -187,7 +187,7 @@ def recording_ink(value) -> Polygon:
 def slot_of(ink: Polygon) -> float:
     """The e's gap (as in `e_slot`) of an e given as its ink, y up, in any units and placed anywhere.
 
-    Right of the ring's centre and below its middle the ink holds the curled stroke (from the baseline) and, when the
+    Right of the ring's centre and below its middle the ink holds the curled stroke (from the e's bottom, O under the baseline) and, when the
     bar sits low, the bar and the circle above the gap; the curl is the part that reaches the bottom. The gap is the
     shortest white from the curl to the ink above its highest point (the bar, and the ring beyond the bar's end):
     straight up to the bar's level underside where the end lies under the bar. Where the end reaches past the bar's

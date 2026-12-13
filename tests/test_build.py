@@ -332,6 +332,59 @@ def test_small_sizes_keep_white_open_at_ebar_ends(built, S, h, ebar, crnr):
     assert e_slot(inst) * h / 730 >= 1.0
 
 
+@pytest.mark.parametrize("wght,opsz,crnr", [(320, 16, 0), (540, 56, 100), (800, 56, 0), (650, 30, 50)])
+def test_logo_glyphs_overshoot_both_ways(built, wght, opsz, crnr):
+    """In the built font the logo's ring letter e dips 9 font units under the baseline as it rises 9 over the x-height
+    (2026-12-10), like the text e, o and c; the a and a.logo stand on the baseline and rise 9 (A2); b, t, l stay on the
+    baseline. The e and e.logo keep it at every EBAR source (the sparse e-only sources sit at the non-default ones)."""
+    from fontTools.pens.boundsPen import BoundsPen
+
+    def ys(inst, name):
+        gs = inst.getGlyphSet()
+        pen = BoundsPen(gs)
+        gs[name].draw(pen)
+        return pen.bounds[1], pen.bounds[3]
+    ttf = built.with_suffix(".ttf")
+    inst = instance(ttf, wght, opsz, crnr)
+    for name in ("e.logo", "e", "o", "c"):
+        assert ys(inst, name) == pytest.approx((-9, 539), abs=0.5), name
+    for name in ("a.logo", "a"):
+        assert ys(inst, name) == pytest.approx((0, 539), abs=0.5), name
+    assert ys(inst, "g") == pytest.approx((-265, 539), abs=0.5)
+    for name in ("b.logo", "t.logo", "l.logo"):
+        assert ys(inst, name)[0] == pytest.approx(0, abs=0.5), name
+    for ebar in build.EBAR_SOURCES:
+        moved = instance(ttf, wght, opsz, crnr, ebar)
+        for name in ("e.logo", "e"):
+            assert ys(moved, name) == pytest.approx((-9, 539), abs=0.5), (name, ebar)
+
+
+def test_sparse_sources_overshoot_both_ways(built):
+    """At every exact sparse source location of the built font (the e-only sources of build.sparse_sources() and the
+    c-only ones of build.C_WEIGHTS, at every (opsz, CRNR) master), e, e.logo and c dip 9 font units under the
+    baseline and rise 9 over the x-height: the tight bounds of the varied outline HarfBuzz draws (its glyph extents
+    are the control-point box, which an off-curve point on the line would satisfy with the curve above it)."""
+    from fontTools.pens.boundsPen import BoundsPen
+
+    from helpers import _hb_font
+    ttf = built.with_suffix(".ttf")
+    sparse = ([(S, ebar, ("e", build.logo_name("e"))) for S, ebar in build.sparse_sources()]
+              + [(S, build.EBAR_DEFAULT, ("c",)) for S in build.C_WEIGHTS])
+    seen = 0
+    for opsz, _ in build.OPSZ_MASTERS:
+        for crnr in build.CORNERS:
+            for S, ebar, names in sparse:
+                font = _hb_font(ttf, 10 * S, opsz, crnr, ebar)
+                for name in names:
+                    pen = BoundsPen(None)
+                    font.draw_glyph_with_pen(font.get_glyph_from_name(name), pen)
+                    assert (pen.bounds[1], pen.bounds[3]) == pytest.approx((-9, 539), abs=0.5), (
+                        name, S, ebar, opsz, crnr)
+                    seen += 1
+    assert seen == len(build.OPSZ_MASTERS) * len(build.CORNERS) * (2 * len(build.sparse_sources()) + len(build.C_WEIGHTS))
+    assert len(build.sparse_sources()) == 31 and seen == 768
+
+
 def test_static_skips_axes_the_font_lacks(built, tmp_path):
     """A three-axis (wght/opsz/CRNR) variable font, made by pinning EBAR, still gives a static instance without
     fvar instead of raising KeyError."""

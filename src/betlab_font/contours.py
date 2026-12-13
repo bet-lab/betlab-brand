@@ -288,8 +288,9 @@ def _e(p: dict) -> list[Contour]:
 
 
 def _a(p: dict) -> list[Contour]:
-    """Teardrop ring: outer circle and counter, each squared off in the bottom-right quadrant."""
-    S, R, c = p["S"], p["Rr"], p["corner"]
+    """Teardrop ring: outer circle and counter, each squared off in the bottom-right quadrant. The bowl (radius
+    reference.a_bowl) stands on the baseline and passes the x-height by O (reference._a)."""
+    S, R, c = p["S"], reference.a_bowl(p), p["corner"]
     r = R - S
     outer = (Pen((2 * R, R))
              .arc((R, R), R, 0, 270, pieces=3)
@@ -501,7 +502,7 @@ def _q(p: dict) -> list[Contour]:
 
 def _g(p: dict) -> list[Contour]:
     """a's bowl with the long foot in place of its square bottom-right corner; a's counter."""
-    S, R, c = p["S"], p["Rr"], p["corner"]
+    S, R, c = p["S"], reference.a_bowl(p), p["corner"]  # a's bowl, on the baseline
     outer = Pen((2 * R, R)).arc((R, R), R, 0, 270, pieces=3)
     _foot_path(outer, 2 * R - _D, S, reference.FOOT_ARM * 2 * R, c)
     outer = outer.line_to((2 * R, R)).close()
@@ -538,7 +539,7 @@ def _j(p: dict) -> list[Contour]:
 
 
 def _f(p: dict) -> list[Contour]:
-    return _mapped(_t(p), lambda q: (q[0], _A - q[1]), True)
+    return _mapped(_t(dict(p, tbar=p["fbar"])), lambda q: (q[0], _A - q[1]), True)
 
 
 def _r(p: dict) -> list[Contour]:
@@ -789,7 +790,10 @@ def glyph_contours(ch: str, S: float, opsz_h: float | None = None, round: float 
     symbols (glyph names, `symbols.NAMES`, and the tabular figures) come from `symbols` and do not follow `ebar`."""
     if ch not in _GLYPH:
         return symbols.contours(ch, S, opsz_h, round)
-    return _GLYPH[ch](dict(full_params(S, opsz_h, round, ebar), opsz_h=opsz_h))
+    out = _GLYPH[ch](dict(full_params(S, opsz_h, round, ebar), opsz_h=opsz_h))
+    if ch in reference.DROPPED:  # a ring letter built on the baseline, drawn O lower (reference._drop)
+        out = _mapped(out, lambda q: (q[0], q[1] - reference.O), False)
+    return out
 
 
 def signature(contours: list[Contour]) -> tuple:
